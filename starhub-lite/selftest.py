@@ -408,6 +408,8 @@ def test_shell(env):
     check("回覆有模型同 tokens", bool(done.get("model")) and done.get("tokens", 0) > 0, done)
 
     msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
+    check("訊息同步：歷史 API 保留 client turn ID 供斷線恢復",
+          any(m.get("client_turn_id") == "shell1" for m in msgs), msgs)
     check("新對話只有自己嘅訊息", len(msgs) == 2, len(msgs))
 
     ev = sse(env.base + "/api/regenerate", {"conversation_id": cid})
