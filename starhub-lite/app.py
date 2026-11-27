@@ -2012,6 +2012,20 @@ class Handler(BaseHTTPRequestHandler):
             c = cfg()
             return self._json({"provider": c["provider"], "api_base": c["api_base"], "model": c["model"],
                                "vision_model": c["vision_model"], "has_key": bool(c["api_key"])})
+        if p == "/api/gateway":
+            con = db()
+            try:
+                events = [dict(r) for r in con.execute(
+                    "SELECT requested_provider,attempted_provider,model,outcome,error,latency_ms,created_at "
+                    "FROM gateway_events ORDER BY id DESC LIMIT 20").fetchall()]
+            finally:
+                con.close()
+            return self._json({
+                "enabled": get_setting("gateway_failover_enabled", "1") == "1",
+                "fallbacks": gateway_fallback_order(cfg()["provider"]),
+                "providers": list(PROVIDER_DEFAULTS.keys()),
+                "events": events
+            })
         if p == "/api/messages":
             con = db()
             q = parse_qs(urlparse(self.path).query)
@@ -2701,6 +2715,24 @@ class Handler(BaseHTTPRequestHandler):
             ok, result = clock_builtin({"start":"stopwatch_start","stop":"stopwatch_stop",
                                         "lap":"stopwatch_lap"}.get(action, ""), body)
             return self._json({"ok": ok, "message": result}, 200 if ok else 400)
+        if p == "/api/gateway":
+            body = self._body()
+            enabled = body.get("enabled", True)
+            if not isinstance(enabled, bool):
+                return self._json({"error": "enabled 必須為 true 或 false"}, 400)
+            fallbacks = body.get("fallbacks", [])
+            if not isinstance(fallbacks, list):
+                return self._json({"error": "fallbacks 必須是陣列"}, 400)
+            primary = cfg()["provider"]
+            clean = []
+            for item in fallbacks:
+                name = str(item).lower()
+                if name not in PROVIDER_DEFAULTS or name == primary or name in clean:
+                    return self._json({"error": "備援服務商清單包含無效或重複項目"}, 400)
+                clean.append(name)
+            set_setting("gateway_failover_enabled", "1" if enabled else "0")
+            set_setting("gateway_fallbacks", json.dumps(clean))
+            return self._json({"ok": True, "enabled": enabled, "fallbacks": clean})
         if p == "/api/config":
             body = self._body()
             provider = (body.get("provider") or get_setting("provider","deepseek")).lower()
@@ -2714,6 +2746,8 @@ class Handler(BaseHTTPRequestHandler):
             else: set_setting("api_base",PROVIDER_DEFAULTS[provider][0])
             if model: set_setting("model",model)
             else: set_setting("model",PROVIDER_DEFAULTS[provider][1])
+            set_setting(provider+"_api_base", base or PROVIDER_DEFAULTS[provider][0])
+            set_setting(provider+"_model", model or PROVIDER_DEFAULTS[provider][1])
             if key: set_setting(provider+"_api_key",key)  # key remains server-side in SQLite
             if "vision_model" in body: set_setting("vision_model",(body.get("vision_model") or "").strip())
             return self._json({"ok":True})
