@@ -520,6 +520,8 @@ def tools_for_prompt(max_tools=24, with_thought_tool=False):
     if with_thought_tool:
         lines.append("- read_user_thought(message_id*)：讀取某條訊息附帶的人類心裡話")
         count += 1
+    lines.append("- search_messages(query*, limit)：搜尋你和我以前的訊息；引用來源時請用〔訊息 #ID〕格式")
+    count += 1
     lines.extend([
         "- clock_create_alarm(label, when_iso)：建立鬧鐘；when_iso 必須是帶時區的 ISO 8601 日期時間",
         "- clock_create_timer(label, duration_seconds)：建立倒數計時器，duration_seconds 為秒",
@@ -797,6 +799,31 @@ def clock_builtin(name, args):
 
 
 def run_builtin_tool(name, args):
+    if name == "search_messages":
+        query = str(args.get("query") or "").strip()[:160]
+        if not query:
+            return False, "請提供要搜尋的關鍵字"
+        try:
+            limit = max(1, min(10, int(args.get("limit", 6))))
+        except (TypeError, ValueError):
+            limit = 6
+        con = db()
+        try:
+            rows = con.execute(
+                "SELECT m.id,m.conversation_id,m.role,m.content,m.created_at,c.title "
+                "FROM messages m JOIN conversations c ON c.id=m.conversation_id "
+                "WHERE m.archived=0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT ?",
+                ("%" + query + "%", limit)).fetchall()
+            results = [{
+                "citation": "〔訊息 #" + str(row["id"]) + "〕",
+                "message_id": row["id"], "conversation_id": row["conversation_id"],
+                "speaker": "你" if row["role"] == "user" else "Mobicus",
+                "conversation": row["title"], "created_at": row["created_at"],
+                "content": row["content"][:900]
+            } for row in rows]
+            return True, json.dumps({"query": query, "results": results}, ensure_ascii=False)
+        finally:
+            con.close()
     if name == "read_user_thought":
         status, text = read_user_thought(args.get("message_id"))
         if status == "ok":
