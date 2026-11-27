@@ -37,7 +37,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import mcp_client
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "memory.db")
+DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
+DB_PATH = os.path.join(DATA_DIR, "memory.db")
+UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 PERSONA_PATH = os.path.join(BASE_DIR, "persona.md")
 
@@ -1323,7 +1325,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if p.startswith("/uploads/"):
             name = os.path.basename(p)
-            full = os.path.join(BASE_DIR, "uploads", name)
+            full = os.path.join(UPLOAD_DIR, name)
             if not os.path.exists(full):
                 return self._json({"error": "not found"}, 404)
             ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
@@ -1449,7 +1451,7 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchall()
             con.close()
             media = []
-            upload_dir = os.path.join(BASE_DIR, "uploads")
+            upload_dir = UPLOAD_DIR
             if os.path.isdir(upload_dir):
                 for name in sorted(os.listdir(upload_dir), reverse=True):
                     full = os.path.join(upload_dir, name)
@@ -2068,8 +2070,8 @@ class Handler(BaseHTTPRequestHandler):
             name = os.path.basename(body.get("name") or "file")
             ext = os.path.splitext(name)[1][:10] or ".bin"
             store = f"{int(time.time())}-{hashlib.md5(raw).hexdigest()[:8]}{ext}"
-            os.makedirs(os.path.join(BASE_DIR, "uploads"), exist_ok=True)
-            with open(os.path.join(BASE_DIR, "uploads", store), "wb") as fh:
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            with open(os.path.join(UPLOAD_DIR, store), "wb") as fh:
                 fh.write(raw)
             mime = body.get("mime") or mimetypes.guess_type(name)[0] or "application/octet-stream"
             return self._json({"ok": True, "url": "/uploads/" + store, "name": name,
@@ -2275,6 +2277,12 @@ def main():
     ap.add_argument("--https", action="store_true")
     args = ap.parse_args()
     load_env()
+    global DATA_DIR, DB_PATH, UPLOAD_DIR
+    DATA_DIR = os.path.abspath(os.environ.get("DATA_DIR", BASE_DIR))
+    DB_PATH = os.path.join(DATA_DIR, "memory.db")
+    UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
+    os.makedirs(DATA_DIR, exist_ok=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     if os.environ.get("APP_ENV", "").lower() == "production":
         if len(os.environ.get("ADMIN_PASSWORD", "")) < 14:
             raise SystemExit("Production requires ADMIN_PASSWORD with at least 14 characters.")
