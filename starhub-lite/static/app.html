@@ -10,7 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="color-scheme" content="only light">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<title>小手機</title>
+<title>Mobicus</title>
 <style>
   :root{
     --bg:#f7f4ef; --card:#fffdfa; --ink:#2b2a2e; --muted:#8b8794;
@@ -563,10 +563,23 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 @media(prefers-color-scheme:dark){.mc-investigation{background:#25252a;border-color:#444}.mc-entry-source,.mc-evidence{background:#29292e;color:#ddd}.mc-tabs button{background:#29292e;color:#ccc;border-color:#444}.mc-tabs button.on{background:#19314b;color:#9dccff}}
 </style>
 
+<style id="mobicus-tool-approval-style">
+#toolApprovalOverlay{position:fixed;inset:0;z-index:10000;background:rgba(18,20,30,.48);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(5px)}
+#toolApprovalCard{width:min(520px,100%);max-height:min(82vh,720px);overflow:auto;background:#fff;border-radius:22px;padding:22px;box-shadow:0 24px 80px rgba(0,0,0,.25);color:#24232a}
+#toolApprovalCard h2{margin:0 0 8px;font-size:20px}
+#toolApprovalCard .ta-sub{color:#686575;font-size:13px;line-height:1.6}
+#toolApprovalCard pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:#f5f4f8;border-radius:12px;padding:12px;font-size:12px}
+#toolApprovalCard .ta-risk{font-size:12px;padding:5px 9px;border-radius:999px;background:#fff1d9;color:#875300;display:inline-block;margin:8px 0}
+#toolApprovalCard .ta-actions{display:flex;gap:10px;margin-top:18px}
+#toolApprovalCard button{flex:1;border:0;border-radius:12px;padding:13px;font-weight:650;cursor:pointer}
+#toolApprovalAllow{background:#1677e8;color:#fff}
+#toolApprovalDeny{background:#ececf1;color:#333}
+#toolApprovalCard button:disabled{opacity:.55;cursor:wait}
+</style>
 </head>
-<body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>StarHub Lite</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
+<body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
 <div class="phone">
-  <div id="boot"><div class="boot-mark">小</div><div class="boot-text">小手機</div></div>
+  <div id="boot"><div class="boot-mark">小</div><div class="boot-text">Mobicus</div></div>
   <div id="netbar" hidden>連唔到電腦上嘅 app · 檢查 app.py 仲開住、同一個 Wi-Fi</div>
 <aside class="imessage-sidebar" id="imessageSidebar" aria-label="對話列表">
 <div class="im-sidebar-top"><div class="im-sidebar-title">訊息</div><button class="im-new" id="imNewChat" title="新增對話">✎</button></div>
@@ -577,7 +590,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
   <header>
     <button class="icon-btn" id="homeBtn" title="Home Dashboard">⌂</button>
     <button class="icon-btn" id="menuBtn" title="選單">☰</button>
-    <div class="title" id="tbTitle">小手機</div>
+    <div class="title" id="tbTitle">Mobicus</div>
     <div class="spacer"></div>
     <button class="icon-btn" id="layoutBtn" title="佈局">▤</button><button class="icon-btn" id="visualEditorBtn" title="視覺編輯器">✦</button>
     <button class="icon-btn" id="convBtn" title="對話">◫</button>
@@ -595,11 +608,11 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <div class="home-card">
       <div class="home-avatar" id="homeAvatar">·</div>
       <div>
-        <div class="home-name" id="homeName">小機 <span style="opacity:.5">♡</span></div>
+        <div class="home-name" id="homeName">Mobicus <span style="opacity:.5">♡</span></div>
         <div class="home-days" id="homeDays">第 1 天</div>
       </div>
     </div>
-    <div class="home-greet" id="homeGreet">又見面了。今天從哪裡開始？</div>
+    <div class="home-greet" id="homeGreet">Welcome to Mobicus。今天從哪裡開始？</div>
     <div class="appgrid" id="appGrid">
       <button class="appicon" data-go="chat"><i style="background:#3f8cff">💬</i><span>對話</span></button>
       <button class="appicon" data-go="roles"><i style="background:#a78bfa">🎭</i><span>角色</span></button>
@@ -612,7 +625,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
       <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
     </div>
-    <div class="home-section-title">Your StarHub</div>
+    <div class="home-section-title">Your Mobicus</div>
     <div class="home-feature-grid">
       <button class="home-feature" data-go="archive"><span class="hf-icon" style="background:#f4e8dc">🖼️</span><span><strong>Archive</strong><small>相片、附件與記憶</small></span></button>
       <button class="home-feature" data-go="training"><span class="hf-icon" style="background:#e8e9fa">📋</span><span><strong>Training Slip</strong><small>專注場次與觀察摘要</small></span></button>
@@ -620,7 +633,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="home-feature" data-go="moments"><span class="hf-icon" style="background:#f8e5eb">🌸</span><span><strong>Moments</strong><small>生活動態與互動</small></span></button>
     </div>
     <div class="home-spacer"></div>
-    <div class="home-note" id="homeNote">同一隻小機，同一個記憶。</div>
+    <div class="home-note" id="homeNote">Mobicus · Your private AI workspace</div>
   </section>
 
   <main id="feed" hidden>
@@ -1263,6 +1276,38 @@ function visibleText(s){
   return out.replace(/^\s+/, '');
 }
 
+let activeToolApproval=null;
+function showToolApproval(evt){
+  activeToolApproval=evt.approval_id;
+  $('#toolApprovalName').textContent=(evt.server?evt.server+'.':'')+evt.name;
+  $('#toolApprovalArgs').textContent=JSON.stringify(evt.arguments||{},null,2);
+  $('#toolApprovalRisk').textContent=evt.risk==='high'?'高風險操作 · 請仔細檢查':'一般工具操作 · 仍需你批准';
+  $('#toolApprovalStatus').textContent='等待你的選擇；180 秒後自動取消。';
+  $('#toolApprovalOverlay').hidden=false;
+  $('#toolApprovalAllow').disabled=false;$('#toolApprovalDeny').disabled=false;
+}
+function closeToolApproval(){activeToolApproval=null;$('#toolApprovalOverlay').hidden=true;}
+async function decideToolApproval(decision){
+  if(!activeToolApproval)return;
+  const id=activeToolApproval,allow=$('#toolApprovalAllow'),deny=$('#toolApprovalDeny');
+  allow.disabled=true;deny.disabled=true;$('#toolApprovalStatus').textContent='正在提交你的選擇…';
+  try{
+    const r=await fetch('/api/tool-approval',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+      body:JSON.stringify({approval_id:id,decision})});
+    const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'提交失敗');
+    $('#toolApprovalStatus').textContent=decision==='approved'?'已批准這一次工具呼叫。':'已拒絕；工具不會執行。';
+    closeToolApproval();
+    addNote(decision==='approved'?'✅ 你已批准工具使用':'🛑 你已拒絕工具使用');
+  }catch(e){$('#toolApprovalStatus').textContent='提交失敗：'+e.message;allow.disabled=false;deny.disabled=false;}
+}
+$('#toolApprovalAllow').addEventListener('click',()=>decideToolApproval('approved'));
+$('#toolApprovalDeny').addEventListener('click',()=>decideToolApproval('denied'));
+async function restorePendingToolApprovals(){
+  try{const r=await fetch('/api/tool-approvals',{cache:'no-store',credentials:'same-origin'});if(!r.ok)return;
+    const j=await r.json();if(j.approvals&&j.approvals.length){const a=j.approvals[0];showToolApproval({...a,name:a.tool_name,arguments:a.arguments});}
+  }catch(e){}
+}
+
 function setBusy(v){ busy = v; sendBtn.disabled = v; input.disabled = v; }
 
 async function refreshConfig(){
@@ -1335,10 +1380,21 @@ async function send(){
           bubble.textContent = visibleText(acc);
           if (atBottom()) scroll();
         }
+        if (evt.type === 'approval_required'){
+          ph.remove();
+          showToolApproval(evt);
+          addNote('⏸ 等待你批准工具：' + evt.name);
+        }
+        if (evt.type === 'approval_wait'){
+          const s=$('#toolApprovalStatus');if(s&&$('#toolApprovalOverlay')&&!$('#toolApprovalOverlay').hidden)s.textContent='等待批准… '+evt.seconds_left+' 秒後逾時。';
+        }
+        if (evt.type === 'approval_expired'){
+          closeToolApproval();addSys('工具批准已逾時，沒有執行。你可以重新提出要求。');
+        }
         if (evt.type === 'tool'){
           ph.remove(); box = null; bubble = null; acc = '';
           if (evt.name === 'read_user_thought') touchedThought = true;
-          addNote('🔧 呼叫 ' + evt.name);
+          addNote('🔧 已批准，正在呼叫 ' + evt.name);
         }
         if (evt.type === 'reset'){
           if (box){ box.parentElement.remove(); box = null; bubble = null; acc = ''; }
@@ -2670,7 +2726,7 @@ window.addEventListener('beforeunload', (e) => {
 
 /* init → initStarHub() 喺下面 */
 </script>
-<section class="sheet" id="visualEditorSheet"><div class="sheet-head"><h2>視覺編輯器</h2><div class="spacer"></div><button class="icon-btn" data-close="visualEditorSheet">✕</button></div><div class="sheet-body"><p class="hint">即時調整外觀；設定保存在這個瀏覽器。</p><label>訊息主色</label><input id="uieAccent" type="color" value="#0a84ff"><label>字體大小</label><input id="uieFont" type="range" min="13" max="19" value="15"><div class="hint" id="uieFontValue">15 px</div><label>氣泡圓角</label><input id="uieRadius" type="range" min="12" max="28" value="20"><div class="hint" id="uieRadiusValue">20 px</div><label>訊息欄寬度</label><select id="uieWidth"><option value="78">窄</option><option value="86" selected>標準</option><option value="94">寬</option></select><label>預覽</label><div class="uie-preview"><div class="uie-bubble incoming">你好！這是 StarHub Lite 的新外觀。</div><div class="uie-bubble outgoing">可以自己調整顏色和樣式 ✨</div></div><button class="btn" id="uieReset">重設預設外觀</button><div class="result" id="uieResult"></div></div></section><script>
+<section class="sheet" id="visualEditorSheet"><div class="sheet-head"><h2>視覺編輯器</h2><div class="spacer"></div><button class="icon-btn" data-close="visualEditorSheet">✕</button></div><div class="sheet-body"><p class="hint">即時調整外觀；設定保存在這個瀏覽器。</p><label>訊息主色</label><input id="uieAccent" type="color" value="#0a84ff"><label>字體大小</label><input id="uieFont" type="range" min="13" max="19" value="15"><div class="hint" id="uieFontValue">15 px</div><label>氣泡圓角</label><input id="uieRadius" type="range" min="12" max="28" value="20"><div class="hint" id="uieRadiusValue">20 px</div><label>訊息欄寬度</label><select id="uieWidth"><option value="78">窄</option><option value="86" selected>標準</option><option value="94">寬</option></select><label>預覽</label><div class="uie-preview"><div class="uie-bubble incoming">你好！這是 Mobicus 的新外觀。</div><div class="uie-bubble outgoing">可以自己調整顏色和樣式 ✨</div></div><button class="btn" id="uieReset">重設預設外觀</button><div class="result" id="uieResult"></div></div></section><script>
 /* ================= StarHub shell v2 ================= */
 var SH = { view: 'home', conv: 1, convs: [], atts: [], prefs: null, models: null };
 
@@ -3211,6 +3267,7 @@ async function netWatch(){
     }catch(e){ setNet(false); }
   };
   await ping();
+  restorePendingToolApprovals();
   netTimer = setInterval(ping, 15000);
   window.addEventListener('online', ping);
 }
@@ -3623,5 +3680,18 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
 }
 initStarHub();
 </script>
+<section id="toolApprovalOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="toolApprovalTitle">
+  <div id="toolApprovalCard">
+    <div class="ta-sub">Mobicus · AI 工具使用請求</div>
+    <h2 id="toolApprovalTitle">AI 想使用一項工具</h2>
+    <p class="ta-sub" id="toolApprovalDescription">請先檢查操作內容。只有你批准後，工具才會執行。</p>
+    <div class="ta-risk" id="toolApprovalRisk">需要逐次批准</div>
+    <p><strong id="toolApprovalName"></strong></p>
+    <pre id="toolApprovalArgs"></pre>
+    <p class="ta-sub">這次批准只適用於上面顯示的這一項呼叫，不會永久開放工具權限。</p>
+    <div class="ta-actions"><button id="toolApprovalDeny" type="button">No / 拒絕</button><button id="toolApprovalAllow" type="button">Yes / 只允許這次</button></div>
+    <p class="ta-sub" id="toolApprovalStatus" aria-live="polite"></p>
+  </div>
+</section>
 </body>
 </html>
