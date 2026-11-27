@@ -179,6 +179,34 @@ def test_chat_and_memory(env):
     check("混合召回：中文三元組檢索 API 可用",
           isinstance(trigram.get("results"), list), trigram)
 
+    library = get(env.base + "/api/memory/entries")
+    entry = next((x for x in library.get("entries", []) if "豆豆" in x.get("summary", "") + (x.get("detail") or "")), None)
+    check("Memory Center：條目列表及來源欄位", bool(entry and "source_msg_id" in entry), library)
+    if entry:
+        detail = get(env.base + f"/api/memory/entries/{entry['id']}")
+        check("Memory Center：條目詳情及標籤", detail.get("entry", {}).get("id") == entry["id"], detail)
+        st, changed = post(env.base + f"/api/memory/entries/{entry['id']}",
+                           {"kind": "fact", "confidence": 0.85}, method="PATCH")
+        check("Memory Center：條目 metadata 可更新", st == 200 and changed.get("ok"), changed)
+        st, investigation = post(env.base + "/api/memory/investigations",
+                                 {"title": "豆豆線索測試", "question": "豆豆是誰？"})
+        check("Memory Center：建立調查", st == 200 and investigation.get("id"), investigation)
+        if investigation.get("id"):
+            iid = investigation["id"]
+            st, clue = post(env.base + f"/api/memory/investigations/{iid}/clues",
+                            {"kind": "clue", "content": "對話提到豆豆是一隻貓"})
+            check("Memory Center：新增調查線索", st == 200 and clue.get("ok"), clue)
+            st, evidence = post(env.base + f"/api/memory/investigations/{iid}/evidence",
+                                {"memory_entry_id": entry["id"], "judgment": "supports",
+                                 "rationale": "來源記憶包含相關描述"})
+            check("Memory Center：新增有來源證據", st == 200 and evidence.get("ok"), evidence)
+            full = get(env.base + f"/api/memory/investigations/{iid}")
+            check("Memory Center：調查詳情包含線索與證據",
+                  len(full.get("clues", [])) == 1 and len(full.get("evidence", [])) == 1, full)
+            st, update = post(env.base + f"/api/memory/investigations/{iid}",
+                              {"status": "resolved"}, method="PATCH")
+            check("Memory Center：調查狀態可更新", st == 200 and update.get("ok"), update)
+
     ev = sse(env.base + "/api/chat", {"text": "豆豆今日點呀", "client_turn_id": "t2"})
     done = [e for e in ev if e["type"] == "done"][0]
     check("磁鐵召回命中舊事", bool(done.get("memories_used")), done.get("memories_used"))
