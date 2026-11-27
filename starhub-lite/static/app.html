@@ -2233,10 +2233,48 @@ const providerDefaults = {
   anthropic: ['https://api.anthropic.com/v1','claude-sonnet-4-5'],
   gemini: ['https://generativelanguage.googleapis.com/v1beta','gemini-2.5-flash']
 };
-$('#cfgProvider').addEventListener('change', () => {
-  const d = providerDefaults[$('#cfgProvider').value];
+async function loadProviderProfile(provider){
+  const d = providerDefaults[provider];
   if (d) { $('#cfgBase').value = d[0]; $('#cfgModel').value = d[1]; }
-});
+  try{
+    const r = await fetch('/api/provider-profile?provider=' + encodeURIComponent(provider), {cache:'no-store'});
+    const p = await r.json();
+    if(r.ok){ $('#cfgBase').value = p.api_base || (d && d[0]) || ''; $('#cfgModel').value = p.model || (d && d[1]) || ''; }
+  }catch(e){}
+}
+$('#cfgProvider').addEventListener('change', () => loadProviderProfile($('#cfgProvider').value));
+
+async function loadGatewaySettings(){
+  const status = $('#gatewayStatus'), events = $('#gatewayEvents');
+  try{
+    const g = await (await fetch('/api/gateway', {cache:'no-store'})).json();
+    $('#gatewayEnabled').checked = !!g.enabled;
+    const primary = $('#cfgProvider').value;
+    const options = [...$('#gatewayFallbacks').options];
+    options.forEach(o => { o.disabled = o.value === primary; o.selected = (g.fallbacks || []).includes(o.value); });
+    events.textContent = (g.events || []).length
+      ? g.events.map(e => `${e.created_at} · ${e.requested_provider} → ${e.attempted_provider} · ${e.outcome}${e.error ? ' · ' + e.error : ''}`).join('\n')
+      : '尚無故障切換紀錄。';
+    status.className = 'result ok';
+    status.textContent = g.enabled ? '自動切換已啟用' : '自動切換已停用';
+  }catch(e){ status.className='result bad'; status.textContent='讀取 Gateway 設定失敗：'+e.message; }
+}
+$('#saveGateway').onclick = async () => {
+  const status = $('#gatewayStatus'), btn = $('#saveGateway');
+  btn.disabled = true;
+  try{
+    const fallbacks = [...$('#gatewayFallbacks').selectedOptions].map(o=>o.value).filter(v=>v!==$('#cfgProvider').value);
+    const response = await fetch('/api/gateway', {method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({enabled:$('#gatewayEnabled').checked,fallbacks})});
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error || '儲存失敗');
+    status.className='result ok'; status.textContent='Gateway 設定已儲存。';
+    await loadGatewaySettings();
+  }catch(e){status.className='result bad';status.textContent='儲存失敗：'+e.message;}
+  finally{btn.disabled=false;}
+};
+$('#cfgBtn').addEventListener('click', () => loadGatewaySettings());
+document.querySelectorAll('[data-close="cfgSheet"]').forEach(b=>b.addEventListener('click',()=>{}));
 
 $('#saveCfg').onclick = async () => {
   const body = {provider: $('#cfgProvider').value, api_base: $('#cfgBase').value, model: $('#cfgModel').value,
