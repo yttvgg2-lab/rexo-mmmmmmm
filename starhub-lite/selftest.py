@@ -432,6 +432,9 @@ def test_shell(env):
     if up.get("ok"):
         with urllib.request.urlopen(env.base + up["url"]) as fh:
             check("附件下載得返", fh.read() == b"hello")
+    st, audio = post(env.base + "/api/upload", {"name": "voice-test.webm", "mime": "audio/webm",
+                                                "data": b64encode(b"fake-audio").decode()})
+    check("語音訊息：音訊上傳會標記為 audio", st == 200 and audio.get("type") == "audio", audio)
 
     led = get(env.base + f"/api/ledger?conv={cid}")
     check("上下文賬本有指紋同 tokens", bool(led.get("fingerprint")) and led.get("tokens_in", 0) > 0, led)
