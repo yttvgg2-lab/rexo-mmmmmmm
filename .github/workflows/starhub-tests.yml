@@ -23,5 +23,20 @@ jobs:
           python-version: "3.12"
       - name: Compile Python files
         run: python -m py_compile app.py mcp_client.py selftest.py dev/*.py
+      - name: Check inline JavaScript
+        run: |
+          python - <<'PY'
+          import pathlib, re, subprocess, tempfile
+          html = pathlib.Path("static/app.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline scripts found")
+          for index, source in enumerate(scripts, 1):
+              with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as f:
+                  f.write(source)
+                  f.flush()
+                  subprocess.run(["node", "--check", f.name], check=True)
+              print(f"Inline script {index}: syntax OK")
+          PY
       - name: Run application self-tests
         run: python selftest.py
