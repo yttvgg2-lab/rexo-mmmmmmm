@@ -2362,7 +2362,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
-        if re.fullmatch(r"/api/mobicus/groups/\\d+/run", p):
+        if re.fullmatch(r"/api/mobicus/groups/\d+/run", p):
             return self.run_mobicus_group()
         if mobicus_features.handle_post(self, p, db) is not False:
             return
@@ -3244,7 +3244,7 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=self._bg_tag, daemon=True).start()
 
     def run_mobicus_group(self):
-        match = re.fullmatch(r"/api/mobicus/groups/(\\d+)/run", self.path.split("?")[0])
+        match = re.fullmatch(r"/api/mobicus/groups/(\d+)/run", self.path.split("?")[0])
         if not match:
             return self._json({"error": "群組路徑無效"}, 400)
         gid = int(match.group(1))
