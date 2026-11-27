@@ -3906,11 +3906,19 @@ function initStarHub(){
   document.querySelector('#imMore')?.addEventListener('click',()=>openSheet('menuSheet'));
   document.querySelector('#imEditor')?.addEventListener('click',()=>document.querySelector('#visualEditorBtn')?.click());
   document.querySelector('#imSearch')?.addEventListener('input',renderImessageConversations);
-  loadPrefs().then(loadConvs).then(loadHistory).then(()=>{renderHome();showView('home');}).finally(() => {
-    setTimeout(() => {
-      const b = document.querySelector('#boot');
-      if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 450); }
-    }, 120);
+  const revealDashboard=()=>{
+    renderHome(); showView('home');
+    setTimeout(()=>{
+      const boot=document.querySelector('#boot');
+      if(boot){boot.classList.add('gone');setTimeout(()=>boot.remove(),450);}
+    },120);
+  };
+  loadPrefs().then(()=>{
+    revealDashboard();
+    Promise.all([loadConvs(),loadHistory()]).then(()=>renderHome()).catch(()=>{});
+  }).catch(()=>{
+    revealDashboard();
+    Promise.all([loadConvs(),loadHistory()]).catch(()=>{});
   });
   netWatch();
 }
