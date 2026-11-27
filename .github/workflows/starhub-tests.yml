@@ -1,0 +1,27 @@
+name: StarHub Lite tests
+
+on:
+  push:
+    paths:
+      - "starhub-lite/**"
+      - ".github/workflows/starhub-tests.yml"
+  pull_request:
+    paths:
+      - "starhub-lite/**"
+      - ".github/workflows/starhub-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: starhub-lite
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python files
+        run: python -m py_compile app.py mcp_client.py selftest.py dev/*.py
+      - name: Run application self-tests
+        run: python selftest.py
