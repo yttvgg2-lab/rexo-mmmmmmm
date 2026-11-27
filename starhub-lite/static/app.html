@@ -1059,6 +1059,23 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <input type="url" id="cfgBase" placeholder="服務商預設 API 地址" autocomplete="off" spellcheck="false">
       <label>視覺模型（留空＝用上面嗰個；要支援睇圖，例如 gpt-4o-mini）</label>
       <input type="text" id="cfgVision" placeholder="留空＝同上面一樣" autocomplete="off" spellcheck="false">
+      <div class="mem" style="margin-top:16px">
+        <strong>Gateway 自動故障切換</strong>
+        <p class="hint">主要供應商暫時無法服務時，才按順序嘗試備援；不會改動主要供應商。</p>
+        <label style="display:flex;align-items:center;gap:8px;margin:10px 0">
+          <input type="checkbox" id="gatewayEnabled" checked style="width:auto"> 啟用自動故障切換
+        </label>
+        <label>備援供應商順序（可多選；按住 Ctrl／Command 選取）</label>
+        <select id="gatewayFallbacks" multiple size="4" style="min-height:112px">
+          <option value="openai">OpenAI</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="gemini">Google Gemini</option>
+        </select>
+        <button class="btn ghost" id="saveGateway" type="button">儲存 Gateway 設定</button>
+        <div class="result" id="gatewayStatus"></div>
+        <div class="hint" id="gatewayEvents" style="white-space:pre-wrap;margin-top:8px">尚無故障切換紀錄。</div>
+      </div>
       <button class="btn" id="saveCfg">儲存</button>
       <button class="btn ghost" id="testCfg">連線測試</button>
       <button class="btn ghost" id="diagBtn">環境檢查（HTTPS／API／MCP／麥克風）</button>
