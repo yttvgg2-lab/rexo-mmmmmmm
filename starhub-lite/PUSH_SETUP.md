@@ -42,6 +42,7 @@ The user must explicitly enable push on each device. Removing a subscription in 
 
 - New assistant replies.
 - Due Knock reminders.
+- Due alarms and countdown timers, processed by the server background worker even when the Mobicus page is closed.
 - The scheduled 30-minute no-reply follow-up.
 
-The app always displays a visible notification for each received push. Push delivery depends on the browser's push service and is not guaranteed by the platform.
+The app always displays a visible notification for each received push. Push delivery depends on the browser's push service and is not guaranteed by the platform. Alarm/timer scheduling is server-side, but a notification can only be delivered after VAPID is configured and that device has an active push subscription.
