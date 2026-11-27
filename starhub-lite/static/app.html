@@ -511,7 +511,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 .im-conv:hover{background:#e9e9ee}.im-conv.active{background:#dcecff}.im-avatar{flex:0 0 39px;width:39px;height:39px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#b7c9df,#8199b8);color:white;font-weight:650;font-size:15px}
 .im-conv-copy{min-width:0;flex:1;border-bottom:1px solid #e2e2e7;padding:0 0 9px}.im-conv-name{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.im-conv-preview{font-size:11px;color:#85858c;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.im-conv-time{font-size:10px;color:#999;align-self:flex-start;padding-top:3px}
 .im-empty{padding:18px 10px;color:#999;font-size:12px}.im-sidebar-bottom{display:grid;gap:5px;border-top:1px solid #dddde3;padding:12px 4px 0}.im-sidebar-bottom button{border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:8px;color:#555;font-size:12px;cursor:pointer}.im-sidebar-bottom button:hover{background:#e8e8ed}
-#home{display:none!important}#feed{display:block!important;flex:1;min-height:0;overflow:auto;margin:0 0 0 306px;padding:22px max(24px,calc((100% - 900px)/2)) 30px;box-sizing:border-box;background:#fff!important}
+#feed{flex:1;min-height:0;overflow:auto;margin:0 0 0 306px;padding:22px max(24px,calc((100% - 900px)/2)) 30px;box-sizing:border-box;background:#fff!important}
 #feed .day{color:#929299;font-size:11px;text-align:center;margin:0 0 22px}#feed .row{max-width:900px;margin-left:auto;margin-right:auto}#feed .row.me{justify-content:flex-end}
 #feed .bubble{max-width:min(72%,680px)!important;padding:10px 15px!important;border-radius:19px!important;font-size:15px!important;line-height:1.42;box-shadow:none!important}
 #feed .row.me .bubble,#feed .msg.me .bubble{background:var(--im-blue)!important;color:white!important;border-radius:19px 19px 5px 19px!important}
@@ -522,6 +522,30 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 .phone.home-mode{background:#fff!important}#netbar{margin-left:306px}
 @media(max-width:700px){.imessage-sidebar{display:none}.phone>header{padding:0 12px}#feed{margin:0;padding:16px 13px 22px}.phone>footer{margin:0;padding:9px 10px calc(9px + env(safe-area-inset-bottom))}#netbar{margin:0}#feed .bubble{max-width:84%!important}.phone>header .title{font-size:15px}}
 @media(min-width:701px) and (max-width:900px){.imessage-sidebar{width:260px}.phone>header{padding-left:280px}#feed{margin-left:260px}.phone>footer{margin-left:260px}#netbar{margin-left:260px}}
+</style>
+<style id="dashboard-clock-upgrade">
+#home[hidden],#feed[hidden]{display:none!important}
+#home:not([hidden]){display:flex!important;flex-direction:column;flex:1;min-height:0;overflow:auto;margin:0;padding:24px max(20px,calc((100% - 920px)/2)) 30px;box-sizing:border-box}
+.phone.home-mode .imessage-sidebar{display:none!important}
+.phone.home-mode>header{padding-left:20px}
+.phone.home-mode>footer{display:none!important}
+.phone.home-mode #netbar{margin-left:0}
+.phone:not(.home-mode) #home{display:none!important}
+.phone:not(.home-mode) #feed:not([hidden]){display:block!important}
+.phone:not(.home-mode) .imessage-sidebar{display:flex}
+.clock-tabs{display:flex;gap:7px;margin:16px 0 12px}
+.clock-tabs button{flex:1;border:1px solid #e1e1e7;background:#f7f7f9;border-radius:12px;padding:10px 6px;color:#555;font:inherit;font-size:13px}
+.clock-tabs button.on{background:#e4f1ff;border-color:#9ccaff;color:#0868c7;font-weight:650}
+.clock-form{padding:4px 0 12px}
+.clock-form input{width:100%;padding:11px 12px;border:1px solid #dddde4;border-radius:12px;background:#fff;font:inherit}
+.clock-stopwatch-actions{display:flex;gap:7px}.clock-stopwatch-actions .btn{flex:1;margin-top:4px;padding:10px 6px}
+.clock-list-head{display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px}
+.clock-item{display:flex;align-items:center;gap:10px;padding:12px 10px;margin:8px 0;border:1px solid #e7e7ec;border-radius:14px;background:#fff}
+.clock-item-main{min-width:0;flex:1}.clock-item-title{font-weight:650;font-size:14px}.clock-item-meta{font-size:12px;color:#777;margin-top:4px}
+.clock-item-time{font-variant-numeric:tabular-nums;font-size:17px;font-weight:700;color:#1677d2}
+.clock-item button{border:0;border-radius:9px;padding:7px 9px;background:#f4f4f6;color:#555}
+.phone.home-mode #home{padding-top:30px}
+@media(max-width:700px){#home:not([hidden]){padding:20px 16px calc(24px + env(safe-area-inset-bottom))}.clock-stopwatch-actions{gap:5px}}
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>StarHub Lite</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
@@ -535,11 +559,13 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 <div class="im-sidebar-bottom"><button id="imAllChats">全部對話</button><button id="imMore">更多功能</button><button id="imEditor">✦ 外觀編輯</button></div></aside>
 
   <header>
+    <button class="icon-btn" id="homeBtn" title="Home Dashboard">⌂</button>
     <button class="icon-btn" id="menuBtn" title="選單">☰</button>
     <div class="title" id="tbTitle">小手機</div>
     <div class="spacer"></div>
     <button class="icon-btn" id="layoutBtn" title="佈局">▤</button><button class="icon-btn" id="visualEditorBtn" title="視覺編輯器">✦</button>
     <button class="icon-btn" id="convBtn" title="對話">◫</button>
+    <button class="icon-btn" id="clockBtn" title="鬧鐘、計時器、秒錶">◷</button>
     <button class="icon-btn" id="cfgBtn" title="設定">⚙</button>
   </header>
 
@@ -566,6 +592,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="memory"><i style="background:#fbbf24">❀</i><span>記憶</span></button>
       <button class="appicon" data-go="voice"><i style="background:#f472b6">🎙</i><span>語音</span></button>
       <button class="appicon" data-go="focus"><i style="background:#818cf8">◉</i><span>專注</span></button>
+      <button class="appicon" data-go="clock"><i style="background:#0a84ff">◷</i><span>鬧鐘／計時</span></button>
       <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
       <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
     </div>
@@ -601,6 +628,39 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <button id="memBtn"></button><button id="focusBtn"></button><button id="voiceBtn"></button>
     <button id="mcpBtn"></button><button id="codeBtn"></button><button id="thoughtBtn"></button>
   </div>
+  <section class="sheet tall" id="clockSheet" aria-label="Clock tools">
+    <div class="sheet-head"><h2>時間工具</h2><div class="spacer"></div><button class="icon-btn" data-close="clockSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">你可以手動設定，也可以直接在聊天中請 AI 幫你建立或管理。</p>
+      <button class="btn ghost" id="clockNotifyBtn" style="margin-top:4px">啟用瀏覽器通知</button>
+      <div class="result" id="clockNotifyStatus"></div>
+      <div class="clock-tabs">
+        <button class="on" data-clock-mode="alarm">鬧鐘</button>
+        <button data-clock-mode="timer">計時器</button>
+        <button data-clock-mode="stopwatch">秒錶</button>
+      </div>
+      <div id="clockAlarmForm" class="clock-form">
+        <label for="clockAlarmLabel">鬧鐘名稱</label><input id="clockAlarmLabel" type="text" maxlength="80" placeholder="例如：起床、開會">
+        <label for="clockAlarmWhen">日期和時間</label><input id="clockAlarmWhen" type="datetime-local">
+        <button class="btn" id="clockAlarmSave">建立鬧鐘</button>
+      </div>
+      <div id="clockTimerForm" class="clock-form" hidden>
+        <label for="clockTimerLabel">計時器名稱</label><input id="clockTimerLabel" type="text" maxlength="80" placeholder="例如：休息、煮咖啡">
+        <label for="clockTimerMinutes">倒數分鐘</label><input id="clockTimerMinutes" type="number" min="0.0167" max="10080" step="0.1" value="25">
+        <button class="btn" id="clockTimerSave">開始倒數</button>
+      </div>
+      <div id="clockStopwatchForm" class="clock-form" hidden>
+        <label>秒錶控制</label>
+        <div class="clock-stopwatch-actions">
+          <button class="btn" id="clockWatchStart">開始</button>
+          <button class="btn ghost" id="clockWatchLap">計圈</button>
+          <button class="btn ghost" id="clockWatchStop">停止</button>
+        </div>
+      </div>
+      <div class="clock-list-head"><strong>目前項目</strong><button class="mini" id="clockRefresh">重新整理</button></div>
+      <div id="clockItems"><div class="empty">載入時間工具…</div></div>
+    </div>
+  </section>
   <div class="scrim" id="scrim"></div>
 
   <!-- 專注模式 -->
@@ -1182,6 +1242,7 @@ async function send(){
           if (evt.reply) addReply(evt.reply, evt.thought);
           else addSys('（這次沒有回覆內容）');
           refreshConfig();
+          if (acc.includes('clock_') || acc.includes('stopwatch_') || thought) loadClock();
           if (thought || touchedThought) loadHistory();
         }
         if (evt.type === 'error'){
@@ -2506,6 +2567,92 @@ async function send(){
 }
 sendBtn.onclick = send;
 
+let clockItems = [];
+const clockNotified = new Set();
+let clockPoller = null;
+function clockFormat(seconds){
+  seconds = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+  return (h ? String(h).padStart(2,'0') + ':' : '') +
+    String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+}
+function openClock(){ openSheet('clockSheet'); loadClock(); }
+async function loadClock(){
+  const box = document.querySelector('#clockItems');
+  try{
+    const r = await fetch('/api/clock',{cache:'no-store'});
+    if(!r.ok) throw new Error('讀取失敗');
+    const j = await r.json(); clockItems = j.items || [];
+    clockItems.filter(x=>x.status==='fired').forEach(x=>{
+      if(clockNotified.has(x.id)) return;
+      clockNotified.add(x.id);
+      if('Notification' in window && Notification.permission==='granted'){
+        try{ new Notification('StarHub 提醒：'+x.label,{body:x.kind==='timer'?'倒數時間到了':'鬧鐘時間到了',tag:'starhub-clock-'+x.id}); }catch(e){}
+      }
+    });
+    renderClockItems();
+  }catch(e){ if(box) box.innerHTML='<div class="empty">時間工具暫時無法載入：'+e.message+'</div>'; }
+}
+function renderClockItems(){
+  const box=document.querySelector('#clockItems'); if(!box)return;
+  box.innerHTML='';
+  if(!clockItems.length){box.innerHTML='<div class="empty">目前沒有鬧鐘或計時項目。</div>';return;}
+  const now=Date.now()/1000;
+  clockItems.forEach(item=>{
+    const row=el('div','clock-item'),main=el('div','clock-item-main');
+    main.appendChild(el('div','clock-item-title',item.label||'時間工具'));
+    let meta='',time='';
+    if(item.kind==='stopwatch'){
+      const elapsed=(item.elapsed_seconds||0)+(item.status==='active'?Math.max(0,now-(item.started_at||now)):0);
+      time=clockFormat(elapsed);meta=item.status==='active'?'秒錶運行中': '秒錶已停止';
+    }else{
+      const remaining=Math.max(0,(item.due_at||now)-now);
+      time=clockFormat(remaining);
+      meta=(item.kind==='alarm'?'鬧鐘':'倒數計時')+' · '+(item.status==='fired'?'時間已到':item.status==='active'?'進行中':'已結束');
+      if(item.due_at) meta+=' · '+new Date(item.due_at*1000).toLocaleString();
+    }
+    main.appendChild(el('div','clock-item-meta',meta));
+    const t=el('div','clock-item-time',time);row.append(main,t);
+    if(item.status==='active'&&item.kind!=='stopwatch'){
+      const cancel=el('button',null,'取消');cancel.onclick=async()=>{await fetch('/api/clock/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id})});loadClock();};row.appendChild(cancel);
+    }
+    box.appendChild(row);
+  });
+}
+async function clockPost(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||j.message||'操作失敗');
+  await loadClock();return j;
+}
+document.querySelectorAll('[data-clock-mode]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('[data-clock-mode]').forEach(x=>x.classList.toggle('on',x===b));
+  ['alarm','timer','stopwatch'].forEach(k=>document.querySelector('#clock'+k[0].toUpperCase()+k.slice(1)+'Form').hidden=k!==b.dataset.clockMode);
+}));
+document.querySelector('#clockAlarmSave').onclick=async()=>{
+  const when=document.querySelector('#clockAlarmWhen').value;
+  if(!when){alert('請先選擇鬧鐘日期和時間');return;}
+  try{await clockPost('/api/clock/create',{kind:'alarm',label:document.querySelector('#clockAlarmLabel').value,when:new Date(when).toISOString()});}
+  catch(e){alert(e.message);}
+};
+document.querySelector('#clockTimerSave').onclick=async()=>{
+  const minutes=Number(document.querySelector('#clockTimerMinutes').value);
+  if(!Number.isFinite(minutes)||minutes<=0){alert('請輸入有效的倒數分鐘');return;}
+  try{await clockPost('/api/clock/create',{kind:'timer',label:document.querySelector('#clockTimerLabel').value,duration_seconds:Math.round(minutes*60)});}
+  catch(e){alert(e.message);}
+};
+document.querySelector('#clockWatchStart').onclick=async()=>{try{await clockPost('/api/clock/stopwatch',{action:'start',label:'秒錶'});}catch(e){alert(e.message);}};
+document.querySelector('#clockWatchStop').onclick=async()=>{try{await clockPost('/api/clock/stopwatch',{action:'stop'});}catch(e){alert(e.message);}};
+document.querySelector('#clockWatchLap').onclick=async()=>{try{const j=await clockPost('/api/clock/stopwatch',{action:'lap'});document.querySelector('#clockNotifyStatus').textContent=j.message;}catch(e){alert(e.message);}};
+document.querySelector('#clockRefresh').onclick=loadClock;
+document.querySelector('#clockNotifyBtn').onclick=async()=>{
+  const out=document.querySelector('#clockNotifyStatus');
+  if(!('Notification' in window)){out.textContent='此瀏覽器不支援通知。';return;}
+  try{const p=await Notification.requestPermission();out.textContent=p==='granted'?'通知已啟用。':'通知未獲允許。';}
+  catch(e){out.textContent='無法啟用通知：'+e.message;}
+};
+if(!clockPoller){clockPoller=setInterval(()=>{if(!document.hidden)loadClock();},5000);}
+setInterval(()=>{if(!document.querySelector('#clockSheet')?.classList.contains('show'))return;renderClockItems();},1000);
+
 function initStarHub(){
   document.querySelector('#plusBtn').onclick = () => openSheet('plusSheet');
   document.querySelector('#micBtn').onclick = () => openCall();
@@ -2616,6 +2763,7 @@ function initStarHub(){
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
     const go = b.dataset.go;
     if (go === 'chat'){ showView('chat'); input.focus(); return; }
+    if (go === 'clock'){ openClock(); return; }
     if (go === 'archive'){ openSheet('archiveSheet'); loadArchive(); return; }
     if (go === 'training'){ openSheet('trainingSheet'); loadTrainingSlips(); return; }
     if (go === 'hub'){ openSheet('hubSheet'); loadDeviceHub(); return; }
@@ -2629,17 +2777,15 @@ function initStarHub(){
     if (go === 'cfg'){ openSheet('cfgSheet'); return; }
     if (go === 'search'){ loadConvs(); openSheet('convSheet'); return; }
   });
-  document.querySelector('#home').onclick = (e) => {
-    if (e.target.closest('.hchip')) return;
-    showView('chat'); input.focus();
-  };
+  document.querySelector('#homeBtn').onclick = () => showView('home');
+  document.querySelector('#clockBtn').onclick = openClock;
   document.querySelector('.phone').classList.add('home-mode');
   document.querySelector('#imNewChat')?.addEventListener('click',()=>document.querySelector('#newConv')?.click());
   document.querySelector('#imAllChats')?.addEventListener('click',()=>{loadConvs();openSheet('convSheet');});
   document.querySelector('#imMore')?.addEventListener('click',()=>openSheet('menuSheet'));
   document.querySelector('#imEditor')?.addEventListener('click',()=>document.querySelector('#visualEditorBtn')?.click());
   document.querySelector('#imSearch')?.addEventListener('input',renderImessageConversations);
-  loadPrefs().then(loadConvs).then(loadHistory).then(()=>{renderHome();showView('chat');}).finally(() => {
+  loadPrefs().then(loadConvs).then(loadHistory).then(()=>{renderHome();showView('home');}).finally(() => {
     setTimeout(() => {
       const b = document.querySelector('#boot');
       if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 450); }
