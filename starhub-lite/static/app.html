@@ -729,12 +729,12 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
   <!-- 語音通話 -->
   <div class="call" id="callScreen" hidden>
     <div class="call-top">
-      <span>小手機 · 語音</span>
+      <span>Mobicus · 語音</span>
       <button class="icon-btn dark" id="callClose">✕</button>
     </div>
     <div class="call-mid">
       <div class="orb" id="orb">·</div>
-      <div class="call-name" id="callName">小手機</div>
+      <div class="call-name" id="callName">Mobicus</div>
       <div class="call-status" id="callStatus">準備中…</div>
     </div>
     <div class="call-log" id="callLog"></div>
@@ -752,7 +752,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 
   <!-- 選單 -->
   <section class="sheet" id="menuSheet">
-    <div class="sheet-head"><h2 id="menuName">小機</h2><div class="spacer"></div>
+    <div class="sheet-head"><h2 id="menuName">Mobicus</h2><div class="spacer"></div>
       <button class="icon-btn" data-close="menuSheet">✕</button></div>
     <div class="sheet-body">
       <div class="srow" data-menu="conv"><div>對話設置<small>改名、重設、切換對話</small></div><span class="go">›</span></div>
@@ -768,6 +768,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <div class="srow" data-menu="voice"><div>語音通話</div><span class="go">›</span></div>
       <div class="srow" data-menu="focus"><div>專注模式</div><span class="go">›</span></div>
       <div class="srow" data-menu="diag"><div>環境檢查</div><span class="go">›</span></div>
+      <div class="srow" data-menu="guide"><div>使用教程<small>首次接入、MCP、工具批准與日常操作</small></div><span class="go">›</span></div>
     </div>
   </section>
 
@@ -1279,7 +1280,7 @@ function visibleText(s){
 let activeToolApproval=null;
 function showToolApproval(evt){
   activeToolApproval=evt.approval_id;
-  $('#toolApprovalName').textContent=(evt.server?evt.server+'.':'')+evt.name;
+  $('#toolApprovalName').textContent=String(evt.name||'工具').includes('.')?evt.name:(evt.server?evt.server+'.':'')+evt.name;
   $('#toolApprovalArgs').textContent=JSON.stringify(evt.arguments||{},null,2);
   $('#toolApprovalRisk').textContent=evt.risk==='high'?'高風險操作 · 請仔細檢查':'一般工具操作 · 仍需你批准';
   $('#toolApprovalStatus').textContent='等待你的選擇；180 秒後自動取消。';
@@ -2727,7 +2728,29 @@ window.addEventListener('beforeunload', (e) => {
 /* init → initStarHub() 喺下面 */
 </script>
 <section class="sheet" id="visualEditorSheet"><div class="sheet-head"><h2>視覺編輯器</h2><div class="spacer"></div><button class="icon-btn" data-close="visualEditorSheet">✕</button></div><div class="sheet-body"><p class="hint">即時調整外觀；設定保存在這個瀏覽器。</p><label>訊息主色</label><input id="uieAccent" type="color" value="#0a84ff"><label>字體大小</label><input id="uieFont" type="range" min="13" max="19" value="15"><div class="hint" id="uieFontValue">15 px</div><label>氣泡圓角</label><input id="uieRadius" type="range" min="12" max="28" value="20"><div class="hint" id="uieRadiusValue">20 px</div><label>訊息欄寬度</label><select id="uieWidth"><option value="78">窄</option><option value="86" selected>標準</option><option value="94">寬</option></select><label>預覽</label><div class="uie-preview"><div class="uie-bubble incoming">你好！這是 Mobicus 的新外觀。</div><div class="uie-bubble outgoing">可以自己調整顏色和樣式 ✨</div></div><button class="btn" id="uieReset">重設預設外觀</button><div class="result" id="uieResult"></div></div></section><script>
-/* ================= StarHub shell v2 ================= */
+/* Mobicus resilient API reads: avoid stale API cache and retry transient GET failures. */
+{
+  const nativeFetch=window.fetch.bind(window);
+  window.fetch=async function(input,init={}){
+    const url=typeof input==='string'?input:(input&&input.url)||'';
+    const method=String(init.method||(input&&input.method)||'GET').toUpperCase();
+    if(url.startsWith('/api/')&&method==='GET'){
+      const opts={...init,cache:'no-store',credentials:'same-origin'};
+      let last;
+      for(let attempt=0;attempt<3;attempt++){
+        try{
+          const response=await nativeFetch(input,opts);
+          if([502,503,504].includes(response.status)&&attempt<2){await new Promise(r=>setTimeout(r,250*(attempt+1)));continue;}
+          return response;
+        }catch(err){last=err;if(attempt===2)throw err;await new Promise(r=>setTimeout(r,250*(attempt+1)));}
+      }
+      throw last;
+    }
+    return nativeFetch(input,init);
+  };
+}
+
+/* ================= Mobicus shell v2 ================= */
 var SH = { view: 'home', conv: 1, convs: [], atts: [], prefs: null, models: null };
 
 function showView(v){
@@ -2735,7 +2758,7 @@ function showView(v){
   document.querySelector('.phone').classList.toggle('home-mode', v === 'home');
   document.querySelector('#home').hidden = v !== 'home';
   feed.hidden = v !== 'chat';
-  document.querySelector('#tbTitle').textContent = v === 'home' ? '小手機' : (SH.convTitle || '對話');
+  document.querySelector('#tbTitle').textContent = v === 'home' ? 'Mobicus' : (SH.convTitle || '對話');
 }
 function hhmm(ts){
   if (!ts) return '';
@@ -3133,6 +3156,7 @@ function initStarHub(){
     if (k === 'voice'){ closeSheet('menuSheet'); openCall(); }
     if (k === 'focus'){ closeSheet('menuSheet'); openFocus(); }
     if (k === 'diag'){ closeSheet('menuSheet'); openSheet('diagSheet'); runDiag(false, false); }
+    if (k === 'guide'){ closeSheet('menuSheet'); window.open('/guide.html','_blank','noopener'); }
   });
 
   document.querySelector('#styleSeg').onclick = (e) => {
@@ -3269,7 +3293,21 @@ async function netWatch(){
   await ping();
   restorePendingToolApprovals();
   netTimer = setInterval(ping, 15000);
-  window.addEventListener('online', ping);
+  window.addEventListener('online', async () => {
+    await ping();
+    try{await Promise.all([refreshConfig(),loadConvs(),loadHistory()]);}catch(e){}
+  });
+  let mobicusLastVisible=Date.now();
+  document.addEventListener('visibilitychange',async()=>{
+    if(document.hidden){mobicusLastVisible=Date.now();return;}
+    if(Date.now()-mobicusLastVisible>30000){
+      mobicusLastVisible=Date.now();
+      try{await Promise.all([ping(),refreshConfig(),loadConvs(),loadHistory()]);}catch(e){}
+    }
+  });
+  window.addEventListener('pageshow',e=>{
+    if(e.persisted){Promise.all([ping(),refreshConfig(),loadConvs(),loadHistory()]).catch(()=>{});}
+  });
 }
 
 /* ---------- Phase 2: Archive / Training Slip / Device Hub ---------- */
