@@ -207,6 +207,34 @@ def test_chat_and_memory(env):
                               {"status": "resolved"}, method="PATCH")
             check("Memory Center：調查狀態可更新", st == 200 and update.get("ok"), update)
 
+    st, doc = post(env.base + "/api/memory/documents",
+                   {"title": "測試長期文件", "doc_type": "note", "body": "第一版正文"})
+    check("Memory Center：建立長期文件", st == 200 and doc.get("version") == 1, doc)
+    if doc.get("id"):
+        st, revised = post(env.base + f"/api/memory/documents/{doc['id']}",
+                           {"title": "測試長期文件", "body": "第二版正文"}, method="PATCH")
+        detail = get(env.base + f"/api/memory/documents/{doc['id']}")
+        check("Memory Center：文件更新建立新版本",
+              st == 200 and revised.get("version") == 2 and len(detail.get("versions", [])) == 2,
+              (revised, detail))
+    st, card = post(env.base + "/api/memory/cards",
+                    {"title": "豆豆資訊卡", "topic": "寵物", "description": "測試卡片"})
+    check("Memory Center：建立資訊卡", st == 200 and card.get("id"), card)
+    if card.get("id") and entry:
+        st, linked = post(env.base + f"/api/memory/cards/{card['id']}/links",
+                          {"source_type": "memory", "source_id": entry["id"], "note": "測試來源"})
+        detail = get(env.base + f"/api/memory/cards/{card['id']}")
+        check("Memory Center：資訊卡連結來源", st == 200 and linked.get("ok") and len(detail.get("links", [])) == 1,
+              (linked, detail))
+    st, diary1 = post(env.base + "/api/memory/diary",
+                      {"entry_date": "2026-01-02", "kind": "daily_review", "content": "第一版回顧"})
+    st2, diary2 = post(env.base + "/api/memory/diary",
+                       {"entry_date": "2026-01-02", "kind": "daily_review", "content": "第二版回顧"})
+    diaries = get(env.base + "/api/memory/diary?date=2026-01-02")
+    check("Memory Center：日記版本追加保存",
+          st == 200 and st2 == 200 and diary1.get("version") == 1 and diary2.get("version") == 2
+          and len(diaries.get("entries", [])) == 2, diaries)
+
     ev = sse(env.base + "/api/chat", {"text": "豆豆今日點呀", "client_turn_id": "t2"})
     done = [e for e in ev if e["type"] == "done"][0]
     check("磁鐵召回命中舊事", bool(done.get("memories_used")), done.get("memories_used"))
