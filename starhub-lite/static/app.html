@@ -3868,7 +3868,7 @@ function initStarHub(){
     if (go === 'roles'){ loadRoles(); openSheet('rolesSheet'); return; }
     if (go === 'lore'){ loadLore(); openSheet('loreSheet'); return; }
     if (go === 'mcp'){ openSheet('mcpSheet'); loadMcp(); return; }
-    if (go === 'cfg'){ openSheet('cfgSheet'); return; }
+    if (go === 'cfg'){ openSheet('cfgSheet'); loadGatewaySettings(); return; }
     if (go === 'search'){ loadConvs(); openSheet('convSheet'); return; }
   });
   document.querySelector('#homeBtn').onclick = () => showView('home');
