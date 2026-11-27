@@ -94,7 +94,9 @@ def process_due_knock_pushes(db):
         rows = con.execute(
             "SELECT id,event_type,title,payload FROM mobicus_knock_events "
             "WHERE status='delivered' AND (due_at IS NULL OR due_at<=?) "
-            "AND push_sent_at IS NULL ORDER BY COALESCE(due_at,0),id LIMIT 30", (now,)).fetchall()
+            "AND push_sent_at IS NULL "
+            "AND created_at>=strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 day') "
+            "ORDER BY COALESCE(due_at,0),id LIMIT 30", (now,)).fetchall()
         out = []
         for row in rows:
             item = dict(row)
