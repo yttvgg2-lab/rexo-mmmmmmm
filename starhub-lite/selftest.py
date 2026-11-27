@@ -771,7 +771,21 @@ except app.LLMError:
 else:
     raise AssertionError("401 should fail")
 assert calls == ["deepseek"], calls
-print("gateway fallback and non-retryable auth tests passed")
+con = app.db()
+cur = con.execute("INSERT INTO clock_items(kind,label,due_at,status) VALUES('timer','test timer',?,'active')",
+                  (time.time() - 1,))
+clock_id = cur.lastrowid
+con.commit()
+con.close()
+due = app.process_due_clock_pushes()
+assert any(x["id"] == clock_id for x in due), due
+app.mark_clock_push_sent(clock_id)
+assert not any(x["id"] == clock_id for x in app.process_due_clock_pushes())
+con = app.db()
+clock_state = con.execute("SELECT status,push_sent_at FROM clock_items WHERE id=?", (clock_id,)).fetchone()
+con.close()
+assert clock_state["status"] == "fired" and clock_state["push_sent_at"] is not None, dict(clock_state)
+print("gateway fallback, auth boundary, and background clock push tests passed")
 os.unlink(dbfile)
 """
     probe_result = subprocess.run([sys.executable, "-c", probe], cwd=env.dir,
