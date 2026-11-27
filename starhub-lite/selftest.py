@@ -737,6 +737,23 @@ def test_mobicus_features(env):
 
 
 
+def test_gateway(env):
+    status, current = post(env.base + "/api/gateway", {"enabled": True, "fallbacks": ["openai", "anthropic"]})
+    config = get(env.base + "/api/gateway")
+    valid = status == 200 and current.get("ok") and config.get("enabled") is True
+    check("Gateway：可啟用自動故障切換及設定備援順序", valid, current)
+    primary = get(env.base + "/api/config").get("provider")
+    status, invalid = post(env.base + "/api/gateway",
+                           {"enabled": True, "fallbacks": [primary, "openai", "openai"]})
+    check("Gateway：拒絕主要供應商及重複備援", status == 400, invalid)
+    status, disabled = post(env.base + "/api/gateway", {"enabled": False, "fallbacks": ["gemini"]})
+    check("Gateway：可停用自動故障切換", status == 200 and disabled.get("enabled") is False, disabled)
+    profile = get(env.base + "/api/provider-profile?provider=openai")
+    check("Gateway：只回傳備援供應商設定狀態、不洩漏 API Key",
+          profile.get("provider") == "openai" and "api_key" not in profile and
+          isinstance(profile.get("has_key"), bool), profile)
+
+
 def test_mobicus_messaging(env):
     push_config = get(env.base + "/api/mobicus/push/config")
     bad_status, bad_push = post(env.base + "/api/mobicus/push/subscribe", {
@@ -836,6 +853,8 @@ def main():
         test_mobicus_features(env)
         print("⑯ Mobicus message receipts / follow-ups")
         test_mobicus_messaging(env)
+        print("⑰ Gateway multi-provider failover")
+        test_gateway(env)
         print("⑭ 重啟")
         test_restart(env)
         print("⑮ 舊資料庫升級")
