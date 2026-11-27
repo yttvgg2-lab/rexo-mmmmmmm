@@ -132,6 +132,8 @@ def handle_post(handler, path, db):
         if not isinstance(subscription, dict):
             return handler._json({"error": "推播訂閱資料無效"}, 400)
         endpoint = str(subscription.get("endpoint") or "").strip()
+        if len(endpoint) > 2048:
+            return handler._json({"error": "推播端點過長"}, 400)
         parsed = urlparse(endpoint)
         host = (parsed.hostname or "").lower()
         allowed = ("push.apple.com", "fcm.googleapis.com",
@@ -275,7 +277,7 @@ def send_push_notifications(db, title, body, url='/', tag='mobicus'):
     for row in rows:
         try:
             webpush(subscription_info=json.loads(row['subscription_json']), data=payload,
-                    vapid_private_key=private_key, vapid_claims={'sub': subject}, ttl=3600)
+                    vapid_private_key=private_key, vapid_claims={'sub': subject}, ttl=3600, timeout=8)
             con = db()
             con.execute('UPDATE mobicus_push_subscriptions SET last_success_at=?,updated_at=? WHERE id=?',
                         (time.time(), time.time(), row['id']))
