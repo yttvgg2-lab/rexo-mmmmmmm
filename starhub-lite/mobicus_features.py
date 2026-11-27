@@ -247,9 +247,8 @@ def handle_get(handler, path, db):
 
 
 def handle_post(handler, path, db):
-    body = _json_body(handler)
-
     if path == "/api/mobicus/groups":
+        body = _json_body(handler)
         title = str(body.get("title") or "").strip()[:120]
         description = str(body.get("description") or "").strip()[:2000]
         if not title:
@@ -266,6 +265,7 @@ def handle_post(handler, path, db):
 
     match = re.fullmatch(r"/api/mobicus/groups/(\d+)/members", path)
     if match:
+        body = _json_body(handler)
         gid = int(match.group(1))
         name = str(body.get("display_name") or "").strip()[:100]
         role_id = body.get("role_id")
@@ -296,6 +296,7 @@ def handle_post(handler, path, db):
 
     match = re.fullmatch(r"/api/mobicus/groups/(\d+)/messages", path)
     if match:
+        body = _json_body(handler)
         gid = int(match.group(1))
         content = str(body.get("content") or "").strip()[:12000]
         author_type = str(body.get("author_type") or "user")
@@ -321,6 +322,7 @@ def handle_post(handler, path, db):
             con.close()
 
     if path == "/api/mobicus/knock/events":
+        body = _json_body(handler)
         event_type = str(body.get("event_type") or "reminder").strip()[:60]
         title = str(body.get("title") or "").strip()[:200]
         event_key = str(body.get("event_key") or "").strip()[:180] or None
@@ -353,6 +355,7 @@ def handle_post(handler, path, db):
             con.close()
 
     if path == "/api/mobicus/knock/ack":
+        body = _json_body(handler)
         try:
             eid = int(body.get("id"))
         except (TypeError, ValueError):
@@ -369,6 +372,7 @@ def handle_post(handler, path, db):
             con.close()
 
     if path == "/api/mobicus/meals":
+        body = _json_body(handler)
         action = body.get("action", "save")
         con = db()
         try:
@@ -417,6 +421,7 @@ def handle_post(handler, path, db):
             con.close()
 
     if path == "/api/mobicus/nutrition/goals":
+        body = _json_body(handler)
         try:
             calories = _number(body.get("calories"), "每日熱量目標", 20000)
             protein = _number(body.get("protein_g"), "每日蛋白質目標", 2000)
