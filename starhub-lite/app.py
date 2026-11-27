@@ -212,7 +212,8 @@ CREATE TABLE IF NOT EXISTS clock_items (
   status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   fired_at REAL,
-  conversation_id INTEGER
+  conversation_id INTEGER,
+  push_sent_at REAL
 );
 CREATE INDEX IF NOT EXISTS idx_clock_due ON clock_items(status, due_at);
 CREATE TABLE IF NOT EXISTS tool_calls (
@@ -362,6 +363,11 @@ def init_db():
                     "ON CONFLICT(k) DO UPDATE SET v=excluded.v",
                     ("unavailable: " + str(e)[:180],))
     con.commit()
+    # 舊資料庫升級：鬧鐘加入背景推送狀態，唔重建或清除既有紀錄
+    clock_cols = {r["name"] for r in con.execute("PRAGMA table_info(clock_items)")}
+    if "push_sent_at" not in clock_cols:
+        con.execute("ALTER TABLE clock_items ADD COLUMN push_sent_at REAL")
+        con.commit()
     # 舊資料庫升級：messages 表逐步加欄，唔可以 DROP 重建
     have = {r["name"] for r in con.execute("PRAGMA table_info(messages)")}
     for col, ddl in (("user_thought", "TEXT"), ("thought_seen_at", "TEXT"),
@@ -3585,6 +3591,35 @@ def main():
     print(f"  電腦：     {scheme}://127.0.0.1:{args.port}")
     print(f"  手機：     {scheme}://{ip}:{args.port}   ← 同一個 Wi-Fi 下開這個")
     print("  收工：Ctrl+C\n", flush=True)
+def process_due_clock_pushes():
+    """Mark due alarms/timers and return recent fired items not yet pushed."""
+    con = db()
+    try:
+        now = time.time()
+        con.execute(
+            "UPDATE clock_items SET status='fired',fired_at=COALESCE(fired_at,?) "
+            "WHERE status='active' AND kind IN ('alarm','timer') AND due_at<=?",
+            (now, now))
+        rows = [dict(r) for r in con.execute(
+            "SELECT id,kind,label,fired_at FROM clock_items "
+            "WHERE status='fired' AND push_sent_at IS NULL AND fired_at>=? "
+            "ORDER BY fired_at,id LIMIT 30", (now - 86400,)).fetchall()]
+        con.commit()
+        return rows
+    finally:
+        con.close()
+
+
+def mark_clock_push_sent(item_id):
+    con = db()
+    try:
+        con.execute("UPDATE clock_items SET push_sent_at=? WHERE id=? AND push_sent_at IS NULL",
+                    (time.time(), int(item_id)))
+        con.commit()
+    finally:
+        con.close()
+
+
     def followup_worker():
         while True:
             try:
@@ -3600,6 +3635,12 @@ def main():
                             "/", "mobicus-knock-" + str(event["id"]))
                         if not result.get("disabled"):
                             mobicus_features.mark_knock_push_sent(db, event["id"])
+                    for item in process_due_clock_pushes():
+                        result = mobicus_messaging.send_push_notifications(
+                            db, "Mobicus 時間提醒", "你的鬧鐘或計時器已到期，打開 Mobicus 查看。",
+                            "/", "mobicus-clock-" + str(item["id"]))
+                        if not result.get("disabled"):
+                            mark_clock_push_sent(item["id"])
             except Exception as exc:
                 log(f"Mobicus follow-up worker error: {exc}")
             time.sleep(15)
