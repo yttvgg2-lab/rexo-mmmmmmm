@@ -438,6 +438,73 @@ def test_restart(env):
     check("重啟後仲上得返", wait_health(env.base, 20))
 
 
+
+def test_admin_auth():
+    """Production admin login: public health, private API, session and logout."""
+    d = tempfile.mkdtemp(prefix="starhub-auth-")
+    proc = None
+    try:
+        for item in COPY:
+            src = os.path.join(ROOT, item)
+            dst = os.path.join(d, item)
+            if os.path.isdir(src):
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+        port = free_port()
+        env = dict(os.environ)
+        env.update({"APP_ENV": "production", "ADMIN_PASSWORD": "test-password-long-enough",
+                    "SESSION_SECRET": "test-session-secret-at-least-32-characters"})
+        proc = start([sys.executable, "app.py", "--port", str(port)], d, env, "auth.log")
+        base = f"http://127.0.0.1:{port}"
+        if not wait_health(base, 20):
+            raise RuntimeError("Auth test server did not start")
+        with urllib.request.urlopen(base + "/api/health") as r:
+            check("登入：健康檢查公開", r.status == 200)
+        try:
+            urllib.request.urlopen(base + "/api/conversations")
+            private_status = 200
+        except urllib.error.HTTPError as e:
+            private_status = e.code
+        check("登入：未登入 API 被拒絕", private_status == 401, private_status)
+
+        def login(password):
+            req = urllib.request.Request(base + "/api/auth/login",
+                data=json.dumps({"password": password}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, r.headers.get("Set-Cookie", "")
+            except urllib.error.HTTPError as e:
+                return e.code, ""
+
+        bad, _ = login("wrong-password")
+        check("登入：錯誤密碼被拒絕", bad == 401, bad)
+        good, cookie = login("test-password-long-enough")
+        check("登入：正確密碼建立 HttpOnly Session", good == 200 and "HttpOnly" in cookie and "SameSite=Strict" in cookie)
+        opener = urllib.request.build_opener()
+        opener.addheaders = [("Cookie", cookie.split(";", 1)[0])]
+        with opener.open(base + "/api/conversations") as r:
+            check("登入：有效 Session 可讀取 API", r.status == 200)
+        req = urllib.request.Request(base + "/api/auth/logout", data=b"{}",
+            headers={"Content-Type": "application/json", "Cookie": cookie.split(";", 1)[0]},
+            method="POST")
+        with urllib.request.urlopen(req) as r:
+            check("登入：登出成功", r.status == 200)
+        try:
+            opener.open(base + "/api/conversations")
+            after_logout = 200
+        except urllib.error.HTTPError as e:
+            after_logout = e.code
+        check("登入：登出後 Session 失效", after_logout == 401, after_logout)
+    finally:
+        if proc:
+            proc.terminate()
+            try: proc.wait(timeout=5)
+            except Exception: proc.kill()
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def test_migration():
     """舊 schema 升級：加欄但舊資料完整。"""
     d = tempfile.mkdtemp(prefix="starhub-migrate-")
@@ -567,6 +634,8 @@ def main():
         test_migration()
         print("⑯ HTTPS")
         test_https(env)
+        print("⑰ 管理員登入與 Session")
+        test_admin_auth()
     finally:
         env.stop()
 
