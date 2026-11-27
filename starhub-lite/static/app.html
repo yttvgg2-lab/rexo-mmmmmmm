@@ -703,9 +703,11 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <div class="home-section-title">我的群組</div><div id="mgList"><div class="empty">載入中…</div></div>
       <div id="mgDetail" hidden>
         <div class="divider"></div><h3 id="mgCurrentTitle"></h3>
-        <label>加入角色／成員名稱</label><div class="row"><input id="mgMemberName" placeholder="成員名稱"><button class="btn ghost" id="mgAddMember">加入</button></div>
+        <label>加入 AI 角色</label><select id="mgRole"><option value="">載入角色中…</option></select>
+        <div class="row"><input id="mgMemberName" placeholder="可自訂顯示名稱"><button class="btn ghost" id="mgAddMember">加入角色</button></div>
         <label>群組訊息</label><div id="mgMessages"></div>
         <div class="row"><input id="mgMessage" placeholder="輸入群組訊息"><button class="btn" id="mgSend">送出</button></div>
+        <button class="btn ghost" id="mgRun">讓 AI 角色輪流回應</button><div class="result" id="mgRunResult"></div>
       </div>
     </div>
   </section>
@@ -3237,7 +3239,14 @@ setInterval(()=>{if(!document.querySelector('#clockSheet')?.classList.contains('
 
 async function openMobicusGroups(){
   openSheet('mobicusGroupsSheet'); document.querySelector('#mgDetail').hidden=true;
-  await loadMobicusGroups();
+  await loadMobicusRoles(); await loadMobicusGroups();
+}
+async function loadMobicusRoles(){
+  const select=document.querySelector('#mgRole');select.innerHTML='';
+  try{const j=await fetch('/api/roles').then(r=>r.json());
+    (j.roles||[]).forEach(role=>{const o=document.createElement('option');o.value=role.id;o.textContent=role.name;select.appendChild(o);});
+    if(!select.options.length)select.appendChild(new Option('尚未建立角色',''));
+  }catch(e){select.appendChild(new Option('角色載入失敗',''));}
 }
 async function loadMobicusGroups(){
   const box=document.querySelector('#mgList'); if(!box)return;
@@ -3270,10 +3279,19 @@ document.querySelector('#mgCreate').onclick=async()=>{
 };
 document.querySelector('#mgAddMember').onclick=async()=>{
   if(!activeMobicusGroup)return;
-  const display_name=document.querySelector('#mgMemberName').value.trim();if(!display_name)return;
-  const r=await fetch('/api/mobicus/groups/'+activeMobicusGroup+'/members',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name})});
+  const display_name=document.querySelector('#mgMemberName').value.trim();
+  const role_id=document.querySelector('#mgRole').value;
+  if(!role_id){alert('請先建立並選擇一個 AI 角色。');return;}
+  const r=await fetch('/api/mobicus/groups/'+activeMobicusGroup+'/members',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name,role_id:Number(role_id)})});
   const j=await r.json();if(!r.ok){alert(j.error||'加入失敗');return;}
   document.querySelector('#mgMemberName').value='';await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
+};
+document.querySelector('#mgRun').onclick=async()=>{
+  if(!activeMobicusGroup)return;
+  const out=document.querySelector('#mgRunResult');out.textContent='AI 角色正在依序回應…';
+  const r=await fetch('/api/mobicus/groups/'+activeMobicusGroup+'/run',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const j=await r.json();out.textContent=r.ok?(j.replies||[]).map(x=>x.name+': '+(x.error||'已回應')).join(' · '):(j.error||'執行失敗');
+  await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
 };
 document.querySelector('#mgSend').onclick=async()=>{
   if(!activeMobicusGroup)return;
