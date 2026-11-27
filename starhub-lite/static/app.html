@@ -3429,13 +3429,14 @@ async function send(){
   body.appendChild(bubble); tmp.appendChild(body); feed.appendChild(tmp); feed.scrollTop = feed.scrollHeight;
   const atts = SH.atts.slice();
   SH.atts = []; updateAttBar();
+  const turnId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
   let acc = '';
   try{
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({text: text || '（語音訊息）', thought: thought || null, conversation_id: SH.conv,
         attachments: atts, reply_to_message_id: replyTo,
-        client_turn_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()))}),
+        client_turn_id: turnId}),
     });
     if (!res.ok || !res.body) throw new Error('伺服器沒有回應');
     const reader = res.body.getReader();
@@ -3473,10 +3474,29 @@ async function send(){
       }
     }
   }catch(e){
-    bubble.textContent = '⚠️ 連線失敗：' + e.message;
+    bubble.textContent = '⚠️ 連線中斷，正在嘗試恢復訊息…';
+    let recovered=false;
+    for(let attempt=0;attempt<12;attempt++){
+      try{
+        const response=await fetch('/api/messages?conv='+encodeURIComponent(SH.conv),{cache:'no-store'});
+        if(response.ok){
+          const data=await response.json(), rows=data.messages||[];
+          const userRow=rows.find(m=>m.client_turn_id===turnId);
+          if(userRow && rows.some(m=>m.role==='assistant'&&m.id>userRow.id)){
+            recovered=true; break;
+          }
+        }
+      }catch(ignore){}
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    await loadHistory();
+    if(recovered){
+      addNote('已自動恢復剛才的對話，無需重新載入網站。');
+    }else{
+      addSys('連線失敗：'+e.message+'。訊息可能尚未送達；可檢查網絡後再試。');
+    }
   }finally{
     setBusy(false);
-    await loadHistory();
     await loadConvs();
     input.focus();
   }
