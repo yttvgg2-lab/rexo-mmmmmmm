@@ -17,7 +17,9 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = new URL((event.notification.data || {}).url || '/', self.location.origin).href;
+  const rawTarget = (event.notification.data || {}).url || '/';
+  const parsedTarget = new URL(rawTarget, self.location.origin);
+  const target = parsedTarget.origin === self.location.origin ? parsedTarget.href : self.location.origin + '/';
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
     for (const client of windows) {
