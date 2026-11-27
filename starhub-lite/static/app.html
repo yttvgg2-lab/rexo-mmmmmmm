@@ -2888,6 +2888,67 @@ function appendCitedText(target,value){
   }
   if(last<source.length)target.appendChild(document.createTextNode(source.slice(last)));
 }
+let mobicusPushConfig = null;
+function base64UrlBytes(value){
+  const pad='='.repeat((4-value.length%4)%4);
+  const raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function loadMobicusPushConfig(){
+  try{
+    const r=await fetch('/api/mobicus/push/config',{cache:'no-store',credentials:'same-origin'});
+    mobicusPushConfig=r.ok?await r.json():null;
+  }catch(e){mobicusPushConfig=null;}
+  const btn=document.querySelector('#pushEnable'),out=document.querySelector('#pushStatus');
+  if(!btn||!out)return;
+  if(!mobicusPushConfig||!mobicusPushConfig.enabled){
+    btn.disabled=true;out.textContent='伺服器尚未設定 VAPID 推播金鑰，完成伺服器設定後即可啟用。';return;
+  }
+  btn.disabled=false;
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const sub=await reg.pushManager.getSubscription();
+    btn.textContent=sub?'停用推播':'啟用推播';
+    out.textContent=sub?'此裝置已訂閱 Mobicus 推播。':'尚未在此裝置啟用推播。';
+  }catch(e){out.textContent='此瀏覽器暫不支援推播。';}
+}
+async function toggleMobicusPush(){
+  const out=document.querySelector('#pushStatus'),btn=document.querySelector('#pushEnable');
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+    out.textContent='此瀏覽器不支援 Web Push。';return;
+  }
+  const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if(isIOS&&!standalone){
+    out.textContent='請先在 Safari 點「分享」→「加入主畫面」，再從主畫面開啟 Mobicus，然後回來啟用推播。';return;
+  }
+  if(!mobicusPushConfig)await loadMobicusPushConfig();
+  if(!mobicusPushConfig||!mobicusPushConfig.enabled){out.textContent='伺服器推播金鑰尚未設定。';return;}
+  btn.disabled=true;
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(sub){
+      const endpoint=sub.endpoint;
+      await sub.unsubscribe();
+      await fetch('/api/mobicus/push/unsubscribe',{method:'POST',headers:{'Content-Type':'application/json'},
+        credentials:'same-origin',body:JSON.stringify({endpoint})});
+      out.textContent='此裝置已停用推播。';
+    }else{
+      const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+      if(permission!=='granted'){out.textContent='未獲通知權限，推播沒有啟用。';return;}
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,
+        applicationServerKey:base64UrlBytes(mobicusPushConfig.public_key)});
+      const response=await fetch('/api/mobicus/push/subscribe',{method:'POST',
+        headers:{'Content-Type':'application/json'},credentials:'same-origin',
+        body:JSON.stringify({subscription:sub.toJSON()})});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error(result.error||'訂閱保存失敗');
+      out.textContent='推播已啟用。此裝置現在可以在 Mobicus 關閉時收到提醒。';
+    }
+  }catch(e){out.textContent='推播設定失敗：'+e.message;}
+  finally{btn.disabled=false;await loadMobicusPushConfig();}
+}
 function makeReadObserver(){
   if(!('IntersectionObserver' in window)) return null;
   return new IntersectionObserver(entries=>{
@@ -2932,6 +2993,8 @@ function renderHome(){
 async function loadPrefs(){
   try{ SH.prefs = await (await fetch('/api/prefs')).json(); }catch(e){ SH.prefs = {}; }
   const p = SH.prefs;
+  loadMobicusPushConfig();
+  document.querySelector('#pushEnable').onclick=toggleMobicusPush;
   try{
     const ms=await (await fetch('/api/mobicus/messages/settings',{cache:'no-store'})).json();
     const sw=document.querySelector('#followupSwitch');
