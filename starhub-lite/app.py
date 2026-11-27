@@ -3617,7 +3617,7 @@ def main():
         scheme = "https"
     srv.voice_tls = args.https
     ip = lan_ip()
-    print("\n  StarHub Lite 已啟動")
+    print("\n  Mobicus 已啟動")
     print(f"  電腦：     {scheme}://127.0.0.1:{args.port}")
     print(f"  手機：     {scheme}://{ip}:{args.port}   ← 同一個 Wi-Fi 下開這個")
     print("  收工：Ctrl+C\n", flush=True)
