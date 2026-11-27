@@ -207,6 +207,43 @@ CREATE TABLE IF NOT EXISTS tool_calls (
   server TEXT, tool TEXT, args TEXT, ok INTEGER, error TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
+CREATE TABLE IF NOT EXISTS memory_entry_meta (
+  entry_id INTEGER PRIMARY KEY REFERENCES memory_entries(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'fact',
+  confidence REAL NOT NULL DEFAULT 0.7,
+  status TEXT NOT NULL DEFAULT 'active',
+  valid_from TEXT,
+  valid_to TEXT,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_memory_meta_status ON memory_entry_meta(status, updated_at);
+CREATE TABLE IF NOT EXISTS memory_investigations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  question TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS memory_investigation_clues (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  investigation_id INTEGER NOT NULL REFERENCES memory_investigations(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('clue','question')),
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS memory_investigation_evidence (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  investigation_id INTEGER NOT NULL REFERENCES memory_investigations(id) ON DELETE CASCADE,
+  memory_entry_id INTEGER REFERENCES memory_entries(id),
+  source_msg_id INTEGER REFERENCES messages(id),
+  judgment TEXT NOT NULL CHECK(judgment IN ('supports','scattered','contradicts','undetermined')),
+  rationale TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  CHECK(memory_entry_id IS NOT NULL OR source_msg_id IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_memory_clues_investigation ON memory_investigation_clues(investigation_id, id);
+CREATE INDEX IF NOT EXISTS idx_memory_evidence_investigation ON memory_investigation_evidence(investigation_id, id);
 """
 
 
@@ -264,6 +301,12 @@ def init_db():
     con.executescript(
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_turn ON messages(client_turn_id) "
         "WHERE client_turn_id IS NOT NULL;")
+    # Backfill metadata for legacy memories without changing their source rows.
+    con.execute(
+        """INSERT OR IGNORE INTO memory_entry_meta(entry_id, kind, confidence, status)
+           SELECT id, 'fact', 0.7, CASE WHEN active=1 THEN 'active' ELSE 'archived' END
+           FROM memory_entries"""
+    )
     con.commit()
     con.close()
 
@@ -1729,6 +1772,126 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchall()[::-1]
             con.close()
             return self._json({"messages": [dict(r) for r in rows]})
+        if p == "/api/memory/entries":
+            q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0].strip()[:160]
+            status = (parse_qs(urlparse(self.path).query).get("status") or ["active"])[0]
+            if status not in ("active", "archived", "deleted", "all"):
+                status = "active"
+            con = db()
+            try:
+                sql = """SELECT e.id,e.summary,e.detail,e.source_msg_id,e.created_at,
+                                m.conversation_id,m.content AS source_content,m.created_at AS source_created_at,
+                                COALESCE(x.kind,'fact') AS kind,COALESCE(x.confidence,0.7) AS confidence,
+                                COALESCE(x.status,CASE WHEN e.active=1 THEN 'active' ELSE 'archived' END) AS status
+                         FROM memory_entries e
+                         LEFT JOIN memory_entry_meta x ON x.entry_id=e.id
+                         LEFT JOIN messages m ON m.id=e.source_msg_id"""
+                clauses, args = [], []
+                if status != "all":
+                    clauses.append("COALESCE(x.status,CASE WHEN e.active=1 THEN 'active' ELSE 'archived' END)=?")
+                    args.append(status)
+                if q:
+                    clauses.append("(e.summary LIKE ? OR COALESCE(e.detail,'') LIKE ?)")
+                    args.extend(["%" + q + "%", "%" + q + "%"])
+                if clauses:
+                    sql += " WHERE " + " AND ".join(clauses)
+                sql += " ORDER BY e.id DESC LIMIT 100"
+                rows = [dict(r) for r in con.execute(sql, args).fetchall()]
+                for item in rows:
+                    item["tags"] = [dict(t) for t in con.execute(
+                        "SELECT axis,tag,weight FROM memory_tags WHERE entry_id=? ORDER BY weight DESC",
+                        (item["id"],)).fetchall()]
+                return self._json({"entries": rows, "status": status, "query": q})
+            finally:
+                con.close()
+        if p.startswith("/api/memory/investigations/"):
+            try:
+                iid = int(p.rsplit("/", 1)[1])
+            except ValueError:
+                return self._json({"error": "invalid investigation id"}, 400)
+            body = self._body()
+            status = body.get("status")
+            if status is not None and status not in ("open", "resolved", "inconclusive", "archived"):
+                return self._json({"error": "invalid investigation status"}, 400)
+            fields, values = [], []
+            if "title" in body:
+                title = str(body.get("title") or "").strip()[:160]
+                if not title:
+                    return self._json({"error": "title cannot be empty"}, 400)
+                fields.append("title=?"); values.append(title)
+            if "question" in body:
+                fields.append("question=?"); values.append(str(body.get("question") or "").strip()[:2000])
+            if status is not None:
+                fields.append("status=?"); values.append(status)
+            if not fields:
+                return self._json({"error": "no fields to update"}, 400)
+            fields.append("updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')")
+            con = db()
+            try:
+                cur = con.execute("UPDATE memory_investigations SET " + ",".join(fields) +
+                                  " WHERE id=?", tuple(values) + (iid,))
+                con.commit()
+                return self._json({"ok": cur.rowcount > 0}, 200 if cur.rowcount else 404)
+            finally:
+                con.close()
+        if p.startswith("/api/memory/entries/"):
+            try:
+                eid = int(p.rsplit("/", 1)[1])
+            except ValueError:
+                return self._json({"error": "invalid memory id"}, 400)
+            con = db()
+            try:
+                row = con.execute(
+                    """SELECT e.*,m.conversation_id,m.content AS source_content,m.created_at AS source_created_at,
+                              COALESCE(x.kind,'fact') AS kind,COALESCE(x.confidence,0.7) AS confidence,
+                              COALESCE(x.status,CASE WHEN e.active=1 THEN 'active' ELSE 'archived' END) AS status
+                       FROM memory_entries e LEFT JOIN messages m ON m.id=e.source_msg_id
+                       LEFT JOIN memory_entry_meta x ON x.entry_id=e.id WHERE e.id=?""", (eid,)
+                ).fetchone()
+                if not row:
+                    return self._json({"error": "memory not found"}, 404)
+                item = dict(row)
+                item["tags"] = [dict(t) for t in con.execute(
+                    "SELECT axis,tag,weight FROM memory_tags WHERE entry_id=? ORDER BY weight DESC",
+                    (eid,)).fetchall()]
+                return self._json({"entry": item})
+            finally:
+                con.close()
+        if p == "/api/memory/investigations":
+            con = db()
+            try:
+                rows = [dict(r) for r in con.execute(
+                    """SELECT i.*,
+                              (SELECT COUNT(*) FROM memory_investigation_clues c WHERE c.investigation_id=i.id) AS clue_count,
+                              (SELECT COUNT(*) FROM memory_investigation_evidence e WHERE e.investigation_id=i.id) AS evidence_count
+                       FROM memory_investigations i ORDER BY i.updated_at DESC,i.id DESC LIMIT 100"""
+                ).fetchall()]
+                return self._json({"investigations": rows})
+            finally:
+                con.close()
+        if p.startswith("/api/memory/investigations/"):
+            try:
+                iid = int(p.rsplit("/", 1)[1])
+            except ValueError:
+                return self._json({"error": "invalid investigation id"}, 400)
+            con = db()
+            try:
+                row = con.execute("SELECT * FROM memory_investigations WHERE id=?", (iid,)).fetchone()
+                if not row:
+                    return self._json({"error": "investigation not found"}, 404)
+                clues = [dict(x) for x in con.execute(
+                    "SELECT * FROM memory_investigation_clues WHERE investigation_id=? ORDER BY id",
+                    (iid,)).fetchall()]
+                evidence = [dict(x) for x in con.execute(
+                    """SELECT v.*,e.summary AS memory_summary,e.source_msg_id AS memory_source_msg_id,
+                              m.content AS source_content,m.conversation_id AS source_conversation_id
+                       FROM memory_investigation_evidence v
+                       LEFT JOIN memory_entries e ON e.id=v.memory_entry_id
+                       LEFT JOIN messages m ON m.id=COALESCE(v.source_msg_id,e.source_msg_id)
+                       WHERE v.investigation_id=? ORDER BY v.id DESC""", (iid,)).fetchall()]
+                return self._json({"investigation": dict(row), "clues": clues, "evidence": evidence})
+            finally:
+                con.close()
         if p == "/api/memory/status":
             con = db()
             fts = bool(con.execute(
@@ -1888,6 +2051,54 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             code, msg = edit_user_thought(body.get("message_id"), body.get("thought"))
             return self._json({"ok": code == 200, "message": msg, "code": code}, code)
+        if p.startswith("/api/memory/entries/"):
+            try:
+                eid = int(p.rsplit("/", 1)[1])
+            except ValueError:
+                return self._json({"error": "invalid memory id"}, 400)
+            body = self._body()
+            status = body.get("status")
+            kind = body.get("kind")
+            if status is not None and status not in ("active", "archived", "deleted"):
+                return self._json({"error": "invalid status"}, 400)
+            if kind is not None and kind not in ("fact", "preference", "event", "note", "other"):
+                return self._json({"error": "invalid kind"}, 400)
+            try:
+                confidence = float(body["confidence"]) if "confidence" in body else None
+                if confidence is not None and not 0 <= confidence <= 1:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                return self._json({"error": "confidence must be between 0 and 1"}, 400)
+            con = db()
+            try:
+                row = con.execute("SELECT id FROM memory_entries WHERE id=?", (eid,)).fetchone()
+                if not row:
+                    return self._json({"error": "memory not found"}, 404)
+                if "summary" in body:
+                    summary = str(body.get("summary") or "").strip()[:500]
+                    if not summary:
+                        return self._json({"error": "summary cannot be empty"}, 400)
+                    con.execute("UPDATE memory_entries SET summary=? WHERE id=?", (summary, eid))
+                if "detail" in body:
+                    con.execute("UPDATE memory_entries SET detail=? WHERE id=?",
+                                (str(body.get("detail") or "")[:10000] or None, eid))
+                fields, values = [], []
+                if kind is not None:
+                    fields.append("kind=?"); values.append(kind)
+                if confidence is not None:
+                    fields.append("confidence=?"); values.append(confidence)
+                if status is not None:
+                    fields.append("status=?"); values.append(status)
+                    con.execute("UPDATE memory_entries SET active=? WHERE id=?", (1 if status == "active" else 0, eid))
+                if fields:
+                    fields.append("updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')")
+                    con.execute("INSERT OR IGNORE INTO memory_entry_meta(entry_id) VALUES(?)", (eid,))
+                    con.execute("UPDATE memory_entry_meta SET " + ",".join(fields) + " WHERE entry_id=?",
+                                tuple(values) + (eid,))
+                con.commit()
+                return self._json({"ok": True})
+            finally:
+                con.close()
         return self._json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -1902,6 +2113,78 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
+        if p == "/api/memory/investigations":
+            body = self._body()
+            title = str(body.get("title") or "").strip()[:160]
+            question = str(body.get("question") or "").strip()[:2000]
+            if not title:
+                return self._json({"ok": False, "error": "請輸入調查標題"}, 400)
+            con = db()
+            try:
+                cur = con.execute("INSERT INTO memory_investigations(title,question) VALUES(?,?)",
+                                  (title, question))
+                con.commit()
+                return self._json({"ok": True, "id": cur.lastrowid})
+            finally:
+                con.close()
+        if p.startswith("/api/memory/investigations/") and p.endswith("/clues"):
+            parts = p.strip("/").split("/")
+            try:
+                iid = int(parts[3])
+            except (IndexError, ValueError):
+                return self._json({"ok": False, "error": "invalid investigation id"}, 400)
+            body = self._body()
+            kind = body.get("kind", "clue")
+            content = str(body.get("content") or "").strip()[:2000]
+            if kind not in ("clue", "question") or not content:
+                return self._json({"ok": False, "error": "線索類型或內容無效"}, 400)
+            con = db()
+            try:
+                if not con.execute("SELECT 1 FROM memory_investigations WHERE id=?", (iid,)).fetchone():
+                    return self._json({"ok": False, "error": "investigation not found"}, 404)
+                cur = con.execute(
+                    "INSERT INTO memory_investigation_clues(investigation_id,kind,content) VALUES(?,?,?)",
+                    (iid, kind, content))
+                con.execute("UPDATE memory_investigations SET updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                            (iid,))
+                con.commit()
+                return self._json({"ok": True, "id": cur.lastrowid})
+            finally:
+                con.close()
+        if p.startswith("/api/memory/investigations/") and p.endswith("/evidence"):
+            parts = p.strip("/").split("/")
+            try:
+                iid = int(parts[3])
+            except (IndexError, ValueError):
+                return self._json({"ok": False, "error": "invalid investigation id"}, 400)
+            body = self._body()
+            judgment = body.get("judgment", "undetermined")
+            rationale = str(body.get("rationale") or "").strip()[:2000]
+            try:
+                mid = int(body["memory_entry_id"]) if body.get("memory_entry_id") is not None else None
+                sid = int(body["source_msg_id"]) if body.get("source_msg_id") is not None else None
+            except (TypeError, ValueError):
+                return self._json({"ok": False, "error": "invalid source id"}, 400)
+            if judgment not in ("supports", "scattered", "contradicts", "undetermined") or (mid is None and sid is None):
+                return self._json({"ok": False, "error": "證據來源或判斷無效"}, 400)
+            con = db()
+            try:
+                if not con.execute("SELECT 1 FROM memory_investigations WHERE id=?", (iid,)).fetchone():
+                    return self._json({"ok": False, "error": "investigation not found"}, 404)
+                if mid is not None and not con.execute("SELECT 1 FROM memory_entries WHERE id=?", (mid,)).fetchone():
+                    return self._json({"ok": False, "error": "memory source not found"}, 404)
+                if sid is not None and not con.execute("SELECT 1 FROM messages WHERE id=?", (sid,)).fetchone():
+                    return self._json({"ok": False, "error": "message source not found"}, 404)
+                cur = con.execute(
+                    """INSERT INTO memory_investigation_evidence
+                       (investigation_id,memory_entry_id,source_msg_id,judgment,rationale) VALUES(?,?,?,?,?)""",
+                    (iid, mid, sid, judgment, rationale))
+                con.execute("UPDATE memory_investigations SET updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                            (iid,))
+                con.commit()
+                return self._json({"ok": True, "id": cur.lastrowid})
+            finally:
+                con.close()
         if p == "/api/clock/create":
             body = self._body()
             kind = body.get("kind")
