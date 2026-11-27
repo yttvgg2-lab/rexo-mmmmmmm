@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#efeaf6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="小手機">
+<meta name="apple-mobile-web-app-title" content="Mobicus">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="color-scheme" content="only light">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -912,7 +912,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="icon-btn" id="hubRefresh" title="重新整理">↻</button>
       <button class="icon-btn" data-close="hubSheet">✕</button></div>
     <div class="sheet-body">
-      <p class="phase2-sheet-intro">查看 StarHub 本機服務、HTTPS／語音能力及已設定 MCP server。此頁不會自動執行任何工具。</p>
+      <p class="phase2-sheet-intro">查看 Mobicus 本機服務、HTTPS／語音能力及已設定 MCP server。此頁不會自動執行任何工具。</p>
       <div id="hubStatus"><div class="empty">載入中…</div></div>
     </div>
   </section>
@@ -3170,7 +3170,7 @@ async function loadPrefs(){
   const ss = document.querySelector('#statusSwitch');
   if (ss) ss.classList.toggle('on', (p.statusbar || '1') === '1');
   document.querySelector('#menuModel').textContent = (p.model || '') + ' · ' + ({off:'關閉',light:'輕度',medium:'中',unlimited:'不設限'}[p.reasoning] || '中');
-  document.querySelector('#tbTitle').textContent = '小手機';
+  document.querySelector('#tbTitle').textContent = 'Mobicus';
   renderHome();
 }
 
@@ -3523,7 +3523,7 @@ async function loadClock(){
       if(clockNotified.has(x.id)) return;
       clockNotified.add(x.id);
       if('Notification' in window && Notification.permission==='granted'){
-        const title='StarHub 提醒：'+x.label, options={body:x.kind==='timer'?'倒數時間到了':'鬧鐘時間到了',tag:'starhub-clock-'+x.id};
+        const title='Mobicus 提醒：'+x.label, options={body:x.kind==='timer'?'倒數時間到了':'鬧鐘時間到了',tag:'mobicus-clock-'+x.id};
         try{
           if('serviceWorker' in navigator){
             navigator.serviceWorker.getRegistration().then(reg=>{
@@ -4021,7 +4021,7 @@ async function loadDeviceHub(){
       row.appendChild(el('strong',null,icon+' '+title)); card.appendChild(row);
       card.appendChild(el('div','hub-sub',detail)); box.appendChild(card); return card;
     };
-    addCard('StarHub Server',!!health.ok,health.ok?'本機 API 正常回應':'API 未能確認','⌂');
+    addCard('Mobicus Server',!!health.ok,health.ok?'本機 API 正常回應':'API 未能確認','⌂');
     addCard('Voice / HTTPS',!!voice.secure,voice.secure?'HTTPS 已偵測到；瀏覽器可申請語音權限':'目前未確認 HTTPS；部分手機瀏覽器會限制麥克風','🎙');
     const servers=mcp.servers||[];
     if (!servers.length) addCard('MCP',false,'尚未設定 MCP server。','⌘');
