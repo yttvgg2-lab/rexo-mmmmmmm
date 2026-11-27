@@ -1,6 +1,6 @@
 {
-  "name": "小手機",
-  "short_name": "小手機",
+  "name": "Mobicus · Private AI Workspace",
+  "short_name": "Mobicus",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f7f4ef",
