@@ -961,7 +961,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
         <button class="switch" id="followupSwitch" type="button"><i></i></button></div>
       <div style="margin-top:14px">
         <div class="srow"><div>iPhone／桌面背景推播<small>需要 HTTPS；iPhone 請先加入主畫面，再從主畫面開啟</small></div></div>
-        <button class="btn" id="pushEnable" type="button">啟用推播</button>
+        <button class="btn" id="pushEnable" type="button" disabled>啟用推播</button>
         <div class="result" id="pushStatus"></div>
       </div>
       <button class="btn" id="saveLayout">儲存</button>
@@ -2902,7 +2902,11 @@ async function loadMobicusPushConfig(){
   const btn=document.querySelector('#pushEnable'),out=document.querySelector('#pushStatus');
   if(!btn||!out)return;
   if(!mobicusPushConfig||!mobicusPushConfig.enabled){
-    btn.disabled=true;out.textContent='伺服器尚未設定 VAPID 推播金鑰，完成伺服器設定後即可啟用。';return;
+    btn.disabled=true;
+    out.textContent=mobicusPushConfig&&mobicusPushConfig.reason==='pywebpush_not_installed'
+      ? '伺服器已設定金鑰，但尚未安裝 pywebpush 依賴。'
+      : '伺服器尚未設定 VAPID 推播金鑰，完成伺服器設定後即可啟用。';
+    return;
   }
   btn.disabled=false;
   try{
@@ -2917,7 +2921,8 @@ async function toggleMobicusPush(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
     out.textContent='此瀏覽器不支援 Web Push。';return;
   }
-  const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   if(isIOS&&!standalone){
     out.textContent='請先在 Safari 點「分享」→「加入主畫面」，再從主畫面開啟 Mobicus，然後回來啟用推播。';return;
@@ -2926,6 +2931,10 @@ async function toggleMobicusPush(){
   if(!mobicusPushConfig||!mobicusPushConfig.enabled){out.textContent='伺服器推播金鑰尚未設定。';return;}
   btn.disabled=true;
   try{
+    if(btn.textContent!=='停用推播'){
+      const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+      if(permission!=='granted'){out.textContent='未獲通知權限，推播沒有啟用。';return;}
+    }
     const reg=await navigator.serviceWorker.ready;
     let sub=await reg.pushManager.getSubscription();
     if(sub){
@@ -2935,8 +2944,6 @@ async function toggleMobicusPush(){
         credentials:'same-origin',body:JSON.stringify({endpoint})});
       out.textContent='此裝置已停用推播。';
     }else{
-      const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
-      if(permission!=='granted'){out.textContent='未獲通知權限，推播沒有啟用。';return;}
       sub=await reg.pushManager.subscribe({userVisibleOnly:true,
         applicationServerKey:base64UrlBytes(mobicusPushConfig.public_key)});
       const response=await fetch('/api/mobicus/push/subscribe',{method:'POST',
