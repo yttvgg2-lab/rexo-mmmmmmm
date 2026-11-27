@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import mcp_client
@@ -635,7 +635,7 @@ def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
         payload={"contents":contents,"generationConfig":{"temperature":temperature}}
         if max_tokens: payload["generationConfig"]["maxOutputTokens"]=max_tokens
         if system: payload["systemInstruction"]={"parts":[{"text":system}]}
-        url=norm_base(c["api_base"])+"/models/"+selected_model+":generateContent?key="+urllib.parse.quote(c["api_key"])
+        url=norm_base(c["api_base"])+"/models/"+selected_model+":generateContent?key="+quote(c["api_key"])
         data=_provider_json(url,payload,{})
         try: return "".join(p.get("text","") for p in data["candidates"][0]["content"]["parts"])
         except Exception: raise LLMError("Gemini 回傳格式不正確或沒有可用候選內容")
