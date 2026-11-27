@@ -1,0 +1,2136 @@
+#!/usr/bin/env python3
+"""StarHub Lite — 跑在自己電腦上的「虛擬小手機」後端。
+
+單檔、只用 Python 標準庫 + SQLite，照《StarHub 記憶系統教程 SPEC》第 9-12 章
+的最小骨架實作，另加手機優先的前端。
+
+啟動：
+    python3 app.py                    # http://<你的內網 IP>:8000
+    python3 app.py --port 8080
+    python3 app.py --https            # 需先跑 ./make-cert.sh，手機才能用麥克風/相機
+"""
+
+import argparse
+import base64
+import hashlib
+import io
+import json
+import mimetypes
+import os
+import re
+import shutil
+import socket
+import ssl
+import sys
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import mcp_client
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "memory.db")
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+PERSONA_PATH = os.path.join(BASE_DIR, "persona.md")
+
+DEFAULT_PERSONA = """你住在一個小手機裡，是使用者的聊天對象。
+講話自然、簡短、像傳訊息，不要長篇大論、不要條列式說教。
+可以有自己的情緒和偏好，但不要編造你沒看到的事。
+"""
+
+# ---------------------------------------------------------------- 環境 / 設定
+
+def load_env():
+    path = os.path.join(BASE_DIR, ".env")
+    if not os.path.exists(path):
+        return
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def db():
+    con = sqlite3.connect(DB_PATH, timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA busy_timeout=5000")
+    return con
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  role TEXT NOT NULL CHECK(role IN ('user','assistant')),
+  content TEXT NOT NULL,
+  thought TEXT,
+  user_thought TEXT,
+  thought_seen_at TEXT,
+  client_turn_id TEXT,
+  archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  meta_json TEXT
+);
+CREATE TABLE IF NOT EXISTS memory_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_msg_id INTEGER REFERENCES messages(id),
+  summary TEXT NOT NULL,
+  detail TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS memory_tags (
+  entry_id INTEGER NOT NULL REFERENCES memory_entries(id),
+  axis TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  weight REAL NOT NULL DEFAULT 1.0,
+  PRIMARY KEY (entry_id, axis, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_tags_lookup ON memory_tags(axis, tag);
+CREATE TABLE IF NOT EXISTS tagger_watermark (
+  k TEXT PRIMARY KEY, last_msg_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  k TEXT PRIMARY KEY, v TEXT
+);
+CREATE TABLE IF NOT EXISTS mcp_servers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  transport TEXT NOT NULL DEFAULT 'stdio',
+  command TEXT, args TEXT, env TEXT, url TEXT, headers TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS moments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  role_id INTEGER,
+  content TEXT NOT NULL,
+  likes INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS moment_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  moment_id INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS lore_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  keys TEXT,
+  content TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'keyword',
+  ord INTEGER NOT NULL DEFAULT 100,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS roles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  tag TEXT,
+  persona TEXT,
+  opening TEXT,
+  color TEXT DEFAULT '#6b5b95',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS focus_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task TEXT NOT NULL,
+  resident_hash TEXT,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  status TEXT NOT NULL DEFAULT 'active'
+);
+CREATE TABLE IF NOT EXISTS focus_observations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id INTEGER NOT NULL,
+  observed_at TEXT NOT NULL,
+  scene TEXT, subject_state TEXT,
+  changed INTEGER, salience REAL, uncertain INTEGER,
+  comment TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS thought_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_id INTEGER NOT NULL,
+  old_text TEXT,
+  replaced_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS thought_seen_events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_id INTEGER NOT NULL UNIQUE,
+  seen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tool_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  server TEXT, tool TEXT, args TEXT, ok INTEGER, error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+"""
+
+
+def init_db():
+    con = db()
+    con.executescript(SCHEMA)
+    con.commit()
+    # 舊資料庫升級：messages 表逐步加欄，唔可以 DROP 重建
+    have = {r["name"] for r in con.execute("PRAGMA table_info(messages)")}
+    for col, ddl in (("user_thought", "TEXT"), ("thought_seen_at", "TEXT"),
+                     ("client_turn_id", "TEXT"), ("archived", "INTEGER NOT NULL DEFAULT 0"),
+                     ("conversation_id", "INTEGER NOT NULL DEFAULT 1"),
+                     ("attachments", "TEXT"), ("model", "TEXT"),
+                     ("tokens", "INTEGER"), ("context_start", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in have:
+            con.execute(f"ALTER TABLE messages ADD COLUMN {col} {ddl}")
+    have_c = {r["name"] for r in con.execute("PRAGMA table_info(conversations)")}
+    if "role_id" not in have_c:
+        con.execute("ALTER TABLE conversations ADD COLUMN role_id INTEGER")
+    if not con.execute("SELECT COUNT(*) c FROM roles").fetchone()["c"]:
+        con.execute("INSERT INTO roles(id,name,tag,persona,opening) VALUES(1,'小機','預設',NULL,NULL)")
+    con.execute("INSERT OR IGNORE INTO conversations(id,title,role_id) VALUES(1,'第 1 天',1)")
+    con.executescript(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_turn ON messages(client_turn_id) "
+        "WHERE client_turn_id IS NOT NULL;")
+    con.commit()
+    con.close()
+
+
+ENV_KEYS = {"api_base": "LLM_API_BASE", "api_key": "LLM_API_KEY", "model": "LLM_MODEL",
+            "vision_model": "LLM_VISION_MODEL"}
+
+
+def get_setting(k, default=""):
+    con = db()
+    row = con.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()
+    con.close()
+    if row and row["v"]:
+        return row["v"]
+    return os.environ.get(ENV_KEYS.get(k, k.upper()), default)
+
+
+def set_setting(k, v):
+    con = db()
+    con.execute("INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+    con.commit()
+    con.close()
+
+
+PREFS = {
+    "companion_name": ("companion_name", "小機"),
+    "user_name": ("user_name", "你"),
+    "bubble_style": ("bubble_style", "line"),
+    "show_avatar": ("show_avatar", "1"),
+    "reasoning": ("reasoning", "medium"),
+    "wallpaper": ("wallpaper", "mist"),
+    "statusbar": ("statusbar", "1"),
+}
+
+
+def prefs():
+    out = {}
+    for k, (sk, default) in PREFS.items():
+        out[k] = get_setting(sk, default)
+    out["active_conv"] = int(get_setting("active_conv", "1") or 1)
+    out["model"] = cfg()["model"]
+    try:
+        con = db()
+        first = con.execute("SELECT MIN(created_at) t FROM messages").fetchone()["t"]
+        con.close()
+        if first:
+            d0 = datetime.strptime(first, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            out["day_no"] = max(1, (datetime.now(timezone.utc) - d0).days + 1)
+        else:
+            out["day_no"] = 1
+    except Exception:
+        out["day_no"] = 1
+    return out
+
+
+def est_tokens(text):
+    return max(1, int(len(text or "") / 1.9))
+
+
+def active_conv():
+    try:
+        return int(get_setting("active_conv", "1") or 1)
+    except ValueError:
+        return 1
+
+
+def cfg():
+    return {
+        "api_base": get_setting("api_base", "https://api.deepseek.com").rstrip("/"),
+        "api_key": get_setting("api_key", ""),
+        "model": get_setting("model", "deepseek-chat"),
+        "vision_model": get_setting("vision_model", ""),
+    }
+
+
+# ---------------------------------------------------------------- MCP 工具
+
+_tools_cache = {}  # name -> (timestamp, tools, error)
+
+
+def mcp_rows(enabled_only=False):
+    con = db()
+    q = "SELECT * FROM mcp_servers" + (" WHERE enabled=1" if enabled_only else "") + " ORDER BY id"
+    rows = [dict(r) for r in con.execute(q).fetchall()]
+    con.close()
+    return rows
+
+
+def mcp_cfg(row):
+    return {
+        "transport": row.get("transport") or "stdio",
+        "command": row.get("command"),
+        "args": row.get("args"),
+        "env": row.get("env"),
+        "url": row.get("url"),
+        "headers": row.get("headers"),
+    }
+
+
+def server_tools(row, refresh=False, ttl=300):
+    """回傳工具清單；連唔到就回空並記住錯誤。"""
+    name = row["name"]
+    now = time.time()
+    hit = _tools_cache.get(name)
+    if hit and not refresh and now - hit[0] < ttl:
+        return hit[1]
+    try:
+        tools = mcp_client.list_tools(mcp_cfg(row))
+        _tools_cache[name] = (now, tools)
+        return tools
+    except Exception as e:
+        _tools_cache[name] = (now, [])
+        log(f"mcp {name} tools failed: {e}")
+        return []
+
+
+def tools_for_prompt(max_tools=24, with_thought_tool=False):
+    rows = mcp_rows(enabled_only=True)
+    lines, count = [], 0
+    for r in rows:
+        for t in server_tools(r):
+            if count >= max_tools:
+                break
+            schema = t.get("input_schema") or {}
+            props = schema.get("properties") or {}
+            required = set(schema.get("required") or [])
+            params = ", ".join(f"{k}{'*' if k in required else ''}" for k in props) or "無參數"
+            lines.append(f"- {r['name']}.{t['name']}({params})：{(t.get('description') or '').strip()[:120]}")
+            count += 1
+    if with_thought_tool:
+        lines.append("- read_user_thought(message_id*)：讀取某條訊息附帶的人類心裡話（#id 由系統標記提供，"
+                     "只在有需要時讀；讀唔到就唔好猜）")
+        count += 1
+    if not lines:
+        return "", 0
+    text = ("你可以呼叫工具。MCP 工具用呢個格式，獨立一行輸出：\n"
+            '[[MCP:伺服器.工具 {"參數":"值"}]]\n'
+            "讀人類心裡話就要用：\n"
+            '[[OPS_READ:{"name":"read_user_thought","args":{"message_id":42}}]]\n'
+            "規則：一次一個工具，輸出後停手等【工具結果】；唔好假裝知道未呼叫嘅結果；"
+            "失敗就照實講；唔需要工具就直接回覆。\n可用工具：\n" + "\n".join(lines))
+    return text, count
+
+
+def parse_tool_markers(text):
+    """解析 [[MCP:server.tool {json}]]；寬容處理全形冒號同空白。"""
+    text = (text or "").replace("：", ":")
+    out, idx = [], 0
+    while True:
+        i = text.find("[[MCP:", idx)
+        if i < 0:
+            break
+        j = text.find("]]", i)
+        if j < 0:
+            break
+        body = text[i + 6:j].strip()
+        m = re.match(r"([\w\-.]+)\s*\.\s*([\w\-.]+)\s*(.*)$", body, re.S)
+        if m:
+            srv, tool, rest = m.groups()
+            args = {}
+            rest = rest.strip()
+            if rest:
+                try:
+                    parsed = json.loads(rest)
+                    if isinstance(parsed, dict):
+                        args = parsed
+                except Exception:
+                    args = {}
+            out.append((srv, tool, args))
+        idx = j + 2
+    return out
+
+
+# ---------------------------------------------------------------- 人類心裡話
+
+THOUGHT_LIMIT = 4000
+
+
+def as_message_id(raw):
+    """只收正整數或 #123；bool/小數一律拒絕（照 PDF 第 4 章）。"""
+    if type(raw) is int:
+        return raw if 0 < raw < 2 ** 63 else None
+    if isinstance(raw, str):
+        m = re.fullmatch(r"#?([1-9][0-9]{0,18})", raw.strip())
+        if m:
+            n = int(m.group(1))
+            return n if n < 2 ** 63 else None
+    return None
+
+
+def normalize_thought(value):
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("invalid_thought")
+    if len(value) > THOUGHT_LIMIT:
+        raise ValueError(f"心裡話太長（上限 {THOUGHT_LIMIT} 字）")
+    return value.strip() or None
+
+
+def read_user_thought(raw_id):
+    """回傳 (status, thought)。status: ok / empty / unavailable。"""
+    mid = as_message_id(raw_id)
+    if mid is None:
+        return "unavailable", None
+    con = db()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute(
+            "SELECT user_thought, thought_seen_at FROM messages "
+            "WHERE id=? AND role='user' AND archived=0", (mid,)).fetchone()
+        if row is None:
+            return "unavailable", None
+        text = row["user_thought"]
+        if not text:
+            return "empty", None
+        if row["thought_seen_at"] is None:
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            con.execute("UPDATE messages SET thought_seen_at=? WHERE id=? AND thought_seen_at IS NULL",
+                        (now, mid))
+            con.execute("INSERT OR IGNORE INTO thought_seen_events(message_id, seen_at) VALUES(?,?)",
+                        (mid, now))
+        con.commit()
+        return "ok", text
+    finally:
+        con.close()
+
+
+def edit_user_thought(raw_id, value):
+    """未讀可改；已讀由伺服器鎖定（409）。"""
+    mid = as_message_id(raw_id)
+    if mid is None:
+        return 404, "找不到這條訊息"
+    try:
+        text = normalize_thought(value)
+    except ValueError as e:
+        return 400, str(e)
+    con = db()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute(
+            "SELECT user_thought, thought_seen_at FROM messages "
+            "WHERE id=? AND role='user' AND archived=0", (mid,)).fetchone()
+        if row is None:
+            return 404, "找不到這條訊息"
+        if row["thought_seen_at"] is not None:
+            return 409, "已經被讀取，唔可以再改"
+        con.execute("INSERT INTO thought_history(message_id, old_text, replaced_at) VALUES(?,?,?)",
+                    (mid, row["user_thought"], datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
+        con.execute("UPDATE messages SET user_thought=? WHERE id=? AND thought_seen_at IS NULL",
+                    (text, mid))
+        con.commit()
+        return 200, "已更新"
+    finally:
+        con.close()
+
+
+def parse_ops_markers(text):
+    """[[OPS_READ:{"name":"read_user_thought","args":{"message_id":42}}]]"""
+    out, idx = [], 0
+    while True:
+        i = text.find("[[OPS_READ:", idx)
+        if i < 0:
+            break
+        j = text.find("]]", i)
+        if j < 0:
+            break
+        payload = text[i + len("[[OPS_READ:"):j].strip()
+        idx = j + 2
+        try:
+            obj = json.loads(payload)
+            name = obj.get("name")
+            args = obj.get("args") or {}
+            if name and isinstance(args, dict):
+                out.append((name, args))
+        except json.JSONDecodeError:
+            continue
+    return out
+
+
+def run_builtin_tool(name, args):
+    if name == "read_user_thought":
+        status, text = read_user_thought(args.get("message_id"))
+        if status == "ok":
+            return True, text
+        if status == "empty":
+            return True, ""
+        return False, "unavailable（編號對唔上，或者呢條訊息冇附言）"
+    return False, f"冇呢個內建工具：{name}"
+
+
+def run_tool_call(server_name, tool, args):
+    con = db()
+    row = con.execute("SELECT * FROM mcp_servers WHERE name=? AND enabled=1", (server_name,)).fetchone()
+    con.close()
+    if not row:
+        return False, f"冇呢個已啟用嘅伺服器：{server_name}"
+    try:
+        text = mcp_client.call_tool(mcp_cfg(dict(row)), tool, args)
+        ok, err = 1, ""
+    except Exception as e:
+        text, ok, err = str(e), 0, str(e)
+    con = db()
+    con.execute("INSERT INTO tool_calls(server, tool, args, ok, error) VALUES(?,?,?,?,?)",
+                (server_name, tool, json.dumps(args, ensure_ascii=False), ok, err))
+    con.commit()
+    con.close()
+    return bool(ok), text
+
+
+def norm_base(base):
+    base = (base or "").strip().rstrip("/")
+    if not base:
+        return ""
+    if base.endswith("/chat/completions"):
+        return base[: -len("/chat/completions")]
+    return base
+
+# ---------------------------------------------------------------- LLM 呼叫
+
+class LLMError(Exception):
+    pass
+
+
+def _request(url, payload, key, stream=False, timeout=120):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {key}",
+            "Accept": "text/event-stream" if stream else "application/json",
+        },
+        method="POST",
+    )
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:600]
+        raise LLMError(f"HTTP {e.code}：{friendly_http(e.code)} {extract_api_msg(body)}")
+    except urllib.error.URLError as e:
+        raise LLMError(f"連不上：{e.reason}（檢查接口地址、網絡、代理）")
+    except socket.timeout:
+        raise LLMError("逾時：接口沒有回應，可能被牆或地址錯誤")
+
+
+def friendly_http(code):
+    return {
+        400: "請求格式被拒", 401: "API Key 不對或已失效", 402: "餘額不足",
+        403: "沒有權限（Key 或模型不可用）", 404: "地址錯了：接口路徑不存在",
+        429: "請求太頻繁或額度用完", 500: "服務商內部錯誤", 503: "服務商過載",
+    }.get(code, "未知錯誤")
+
+
+def extract_api_msg(body):
+    try:
+        j = json.loads(body)
+        msg = j.get("error", {}).get("message") or j.get("message") or ""
+        return f"／{msg}" if msg else ""
+    except Exception:
+        return ""
+
+
+def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
+    c = cfg()
+    if not c["api_key"]:
+        raise LLMError("還沒填 API Key：去右上角設定填好再試")
+    payload = {"model": model or c["model"], "messages": messages,
+               "temperature": temperature, "stream": False}
+    if max_tokens:
+        payload["max_tokens"] = max_tokens
+    url = norm_base(c["api_base"]) + "/chat/completions"
+    resp = _request(url, payload, c["api_key"])
+    try:
+        data = json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        raise LLMError("回傳不是 JSON：接口地址可能不是 OpenAI 相容格式")
+    try:
+        return data["choices"][0]["message"]["content"] or ""
+    except Exception:
+        raise LLMError("回傳缺少 choices[0].message.content")
+
+
+def llm_stream(messages, on_delta, temperature=0.8):
+    c = cfg()
+    if not c["api_key"]:
+        raise LLMError("還沒填 API Key：去右上角設定填好再試")
+    payload = {"model": c["model"], "messages": messages, "temperature": temperature, "stream": True}
+    url = norm_base(c["api_base"]) + "/chat/completions"
+    resp = _request(url, payload, c["api_key"], stream=True)
+    full = []
+    for raw in resp:
+        line = raw.decode("utf-8", "replace").strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            obj = json.loads(data)
+        except Exception:
+            continue
+        if obj.get("error"):
+            raise LLMError(f"服務商錯誤：{obj['error'].get('message', '')}")
+        delta = (obj.get("choices") or [{}])[0].get("delta", {})
+        piece = delta.get("content") or ""
+        if piece:
+            full.append(piece)
+            on_delta(piece)
+    return "".join(full)
+
+# ---------------------------------------------------------------- 記憶：標籤 / 召回 / 注入
+
+TAG_PROMPT = """你是記憶整理器。對下面這條對話記錄：
+1) summary：一句話總結，40 字以內，用第三人稱；
+2) keyword：抽取 1-6 個專名/名詞（人名、地點、專案、物品、興趣）；
+3) emotion：從這份類目表選，可多選可為空：{emotion}；
+4) topic：從這份類目表選，可多選可為空：{topic}。
+只輸出 JSON，不要 markdown：
+{{"summary": "...", "keyword": ["..."], "emotion": ["..."], "topic": ["..."]}}
+不確定就給空陣列。禁止發明類目表以外的值。"""
+
+EMOTION_AXES = "開心, 平靜, 低落, 焦慮, 生氣, 疲憊, 想念, 撒嬌"
+TOPIC_AXES = "日常, 工作, 學習, 健康, 感情, 興趣, 計畫, 閒聊"
+
+
+def recall(con, user_text, k=6, budget_chars=700):
+    """磁鐵召回：直接把用戶這句話丟給標籤表比對，命中的標籤越重／越近越前。
+
+    用 instr(句子, 標籤) 而不是先分詞再精確比對——中文沒有空白，
+    分詞一錯就召回不到，這是零基礎版最容易踩的坑。
+    """
+    rows = con.execute(
+        """SELECT e.id, e.summary, e.created_at, SUM(t.weight) AS score
+           FROM memory_tags t JOIN memory_entries e ON e.id = t.entry_id
+           WHERE e.active = 1 AND length(t.tag) >= 2
+             AND instr(lower(?), lower(t.tag)) > 0
+           GROUP BY e.id ORDER BY score DESC, e.created_at DESC LIMIT ?""",
+        (user_text, k * 3),
+    ).fetchall()
+    picked, used = [], 0
+    for r in rows:
+        block = f"·{r['summary']}"
+        if used + len(block) > budget_chars:
+            break
+        picked.append(block)
+        used += len(block)
+        if len(picked) >= k:
+            break
+    return picked
+
+
+def write_memory(con, src_id, content, tagged):
+    cur = con.execute(
+        "INSERT INTO memory_entries(source_msg_id, summary, detail) VALUES(?,?,?)",
+        (src_id, tagged["summary"], content[:2000]),
+    )
+    eid = cur.lastrowid
+    for axis in ("keyword", "emotion", "topic"):
+        for tag in tagged.get(axis) or []:
+            tag = str(tag).strip()
+            if not tag:
+                continue
+            con.execute(
+                "INSERT OR IGNORE INTO memory_tags(entry_id, axis, tag) VALUES(?,?,?)",
+                (eid, axis, tag),
+            )
+
+
+def run_tagger(con):
+    """水位線版：只處理上次之後的新訊息，單條失敗只跳過該條。"""
+    wm = con.execute("SELECT last_msg_id FROM tagger_watermark WHERE k='main'").fetchone()
+    last = wm["last_msg_id"] if wm else 0
+    rows = con.execute("SELECT * FROM messages WHERE id > ? ORDER BY id", (last,)).fetchall()
+    seen = len(rows)
+    tagged = skipped = 0
+    if not rows:
+        return {"seen": 0, "tagged": 0, "skipped": 0}
+    prompt = TAG_PROMPT.format(emotion=EMOTION_AXES, topic=TOPIC_AXES)
+    for r in rows:
+        if r["role"] != "user":
+            continue
+        try:
+            out = llm_chat(
+                [{"role": "system", "content": prompt},
+                 {"role": "user", "content": f"{r['role']}：{r['content']}"}],
+                temperature=0.2,
+            )
+            tagged_json = json.loads(strip_code_fence(out))
+            if not tagged_json.get("summary"):
+                raise ValueError("no summary")
+            write_memory(con, r["id"], r["content"], tagged_json)
+            con.commit()
+            tagged += 1
+        except Exception as e:  # 單條失敗隔離
+            skipped += 1
+            log(f"tag skip id={r['id']}: {e}")
+    con.execute("REPLACE INTO tagger_watermark VALUES('main', ?)", (rows[-1]["id"],))
+    con.commit()
+    return {"seen": seen, "tagged": tagged, "skipped": skipped}
+
+
+def strip_code_fence(s):
+    s = (s or "").strip()
+    if s.startswith("```"):
+        s = re.sub(r"^```[a-zA-Z]*\s*", "", s)
+        s = re.sub(r"\s*```$", "", s)
+    i, j = s.find("{"), s.rfind("}")
+    return s[i:j + 1] if i >= 0 and j > i else s
+
+
+def world_block(con, user_text, budget=1200):
+    """世界書：常駐／關鍵詞／遞歸三種觸發，命中先注入，超預算就停。"""
+    rows = con.execute("SELECT * FROM lore_entries WHERE active=1 ORDER BY ord, id").fetchall()
+    if not rows:
+        return ""
+    text = (user_text or "").lower()
+    const = [r for r in rows if r["mode"] == "constant"]
+    matched = []
+    for r in rows:
+        if r["mode"] != "keyword":
+            continue
+        keys = [k.strip().lower() for k in (r["keys"] or "").split(",") if k.strip()]
+        if any(k in text for k in keys):
+            matched.append(r)
+    extra = []
+    pool = text + " " + " ".join((r["content"] or "") for r in matched)
+    for r in rows:
+        if r["mode"] != "recursive":
+            continue
+        keys = [k.strip().lower() for k in (r["keys"] or "").split(",") if k.strip()]
+        if any(k in pool for k in keys):
+            extra.append(r)
+    out, used = [], 0
+    for r in const + matched + extra:
+        piece = f"·{r['name']}：{r['content']}"
+        if used + len(piece) > budget:
+            break
+        out.append(piece)
+        used += len(piece)
+    return "\n".join(out)
+
+
+def current_role(con, conv_id):
+    row = con.execute(
+        "SELECT r.* FROM roles r JOIN conversations c ON c.role_id = r.id WHERE c.id=? AND r.active=1",
+        (conv_id,)).fetchone()
+    if row:
+        return dict(row)
+    row = con.execute("SELECT * FROM roles WHERE active=1 ORDER BY id LIMIT 1").fetchone()
+    return dict(row) if row else None
+
+
+def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_marker="", attachments=None):
+    persona = DEFAULT_PERSONA
+    if os.path.exists(PERSONA_PATH):
+        persona = open(PERSONA_PATH, encoding="utf-8").read().strip() or persona
+    p = prefs()
+    role = current_role(con, conv_id)
+    if role:
+        if role.get("persona"):
+            persona = role["persona"]
+        p = dict(p)
+        p["companion_name"] = role["name"]
+    now = datetime.now().astimezone()
+    style = {"line": "回覆像傳訊息：1-3 個短句，每句單獨一行。",
+             "para": "回覆用自然段落，可以長少少，但唔好寫成報告。",
+             "script": "回覆似劇本：名字在左、台詞在右，唔用氣泡。"}.get(p["bubble_style"], "")
+    reasoning = {"off": "", "light": "答之前喺心裡想一句就夠。",
+                 "medium": "答之前簡短諗清楚重點，但只輸出最後嘅話。",
+                 "unlimited": "可以慢慢諗，但只輸出最後嘅話。"}.get(p["reasoning"], "")
+    parts = [("[persona]", persona),
+             ("[identity]", f"你叫{p['companion_name']}；對方叫{p['user_name']}。"),
+             ("[time_now]", now.strftime("%Y-%m-%d %H:%M %A（%Z）"))]
+    if tools_text:
+        parts.append(("[tools]", tools_text))
+    world = world_block(con, user_text)
+    if world:
+        parts.append(("[world]", "世界書（命中先出現，當事實用，唔好背書名）：\n" + world))
+    if memories:
+        parts.append(("[magnet_memory]", "跟這句有關的舊事（只是背景，別硬提，別翻舊帳）：\n" + "\n".join(memories)))
+    parts.append(("[style]", style + (" " + reasoning if reasoning else "")))
+    if thought_marker:
+        parts.append(("[human_thought]",
+                      "人呢條訊息附咗一段冇講出口嘅心裡話。你只知道字數同編號，"
+                      "內容未讀；要用 read_user_thought 讀。讀到之後：可以據此回應得體貼啲，"
+                      "但唔好逐字複述、唔好當成人已經公開講過嘅話、唔好評價對錯。"
+                      "唔好假裝讀過未讀嘅內容。"))
+    system = "\n\n".join(f"{n}\n{t}" for n, t in parts)
+
+    ctx = con.execute(
+        "SELECT COALESCE(MAX(id),0) m FROM messages WHERE conversation_id=? AND context_start=1",
+        (conv_id,)).fetchone()["m"]
+    history = con.execute(
+        "SELECT role, content, attachments FROM messages WHERE conversation_id=? AND archived=0 "
+        "AND id > ? ORDER BY id DESC LIMIT 12", (conv_id, ctx)).fetchall()[::-1]
+    msgs = [{"role": "system", "content": system}]
+    for h in history[:-1]:
+        text = h["content"]
+        if h["attachments"]:
+            try:
+                n = len(json.loads(h["attachments"]))
+                text += f"\n〔附上 {n} 個檔案〕"
+            except Exception:
+                pass
+        msgs.append({"role": h["role"], "content": text})
+    final_user = user_text + ("\n\n" + thought_marker if thought_marker else "")
+    img = [a for a in (attachments or []) if a.get("type") == "image"]
+    if img and cfg()["vision_model"]:
+        content = [{"type": "text", "text": final_user}]
+        for a in img[:3]:
+            try:
+                raw = open(os.path.join(BASE_DIR, a["url"].lstrip("/")), "rb").read()
+                mime = a.get("mime") or "image/jpeg"
+                content.append({"type": "image_url",
+                                "image_url": {"url": f"data:{mime};base64,{base64.b64encode(raw).decode()}"}})
+            except OSError:
+                pass
+        msgs.append({"role": "user", "content": content})
+    else:
+        if img:
+            final_user += f"\n〔佢附上咗 {len(img)} 張圖，但你呢個模型睇唔到圖〕"
+        files = [a for a in (attachments or []) if a.get("type") != "image"]
+        if files:
+            final_user += "\n〔附上檔案：" + "、".join(a.get("name", "file") for a in files) + "〕"
+        msgs.append({"role": "user", "content": final_user})
+    fp = hashlib.sha256(system.encode()).hexdigest()[:16]
+    return msgs, fp, system, est_tokens(system) + sum(est_tokens(str(m.get("content"))) for m in msgs)
+
+
+# ---------------------------------------------------------------- 回覆處理
+
+THOUGHT_RE = re.compile(r"\[\[\s*THOUGHT\s*:(.*?)\]\]", re.S)
+ANY_MARKER = re.compile(r"\[\[\s*(WALLET|REMIND|OPS_READ|THOUGHT|MCP)\b.*?\]\]", re.S)
+
+
+def split_thought(reply):
+    m = THOUGHT_RE.search(reply or "")
+    thought = re.sub(r"\s+", " ", m.group(1)).strip() if m else None
+    clean = ANY_MARKER.sub("", reply or "").strip()
+    return clean, thought
+
+# ---------------------------------------------------------------- 內建編輯器
+
+EDITABLE_EXT = {".py", ".html", ".css", ".js", ".json", ".md", ".txt", ".sh", ".webmanifest", ".yml", ".yaml"}
+SKIP_DIRS = {"__pycache__", "node_modules", "certs", "docs", ".backups", ".git", ".chrome-tmp"}
+
+SERVER = None
+
+
+def project_files():
+    out = []
+    for root, dirs, files in os.walk(BASE_DIR):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+        for f in files:
+            ext = os.path.splitext(f)[1]
+            if ext not in EDITABLE_EXT:
+                continue
+            full = os.path.join(root, f)
+            out.append({"path": os.path.relpath(full, BASE_DIR), "size": os.path.getsize(full)})
+    return sorted(out, key=lambda x: x["path"])
+
+
+def safe_project_path(rel):
+    if not rel or rel.startswith("/") or ".." in rel.replace("\\", "/").split("/"):
+        raise ValueError("路徑唔合法")
+    full = os.path.realpath(os.path.join(BASE_DIR, rel))
+    if not full.startswith(os.path.realpath(BASE_DIR) + os.sep):
+        raise ValueError("路徑超出專案範圍")
+    if os.path.splitext(full)[1] not in EDITABLE_EXT:
+        raise ValueError("呢種檔案唔可以喺 app 內改")
+    return full
+
+
+def write_project_file(rel, content):
+    full = safe_project_path(rel)
+    if len(content.encode()) > 512 * 1024:
+        raise ValueError("檔案太大（上限 512KB）")
+    if os.path.exists(full):
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = os.path.join(BASE_DIR, ".backups", stamp, rel)
+        os.makedirs(os.path.dirname(backup), exist_ok=True)
+        with open(full, "rb") as src, open(backup, "wb") as dst:
+            dst.write(src.read())
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    tmp = full + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    os.replace(tmp, full)
+    return len(content)
+
+
+def restart_process():
+    def go():
+        time.sleep(0.5)
+        try:
+            SERVER.server_close()
+        except Exception:
+            pass
+        try:
+            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)] + sys.argv[1:])
+        except Exception as e:
+            log("restart failed:", e)
+    threading.Thread(target=go, daemon=True).start()
+
+# ---------------------------------------------------------------- 專注模式：眼睛
+
+_focus = {}  # session_id -> resident / 節拍狀態（只存在記憶體）
+_ledger = {}  # conversation_id -> 上一輪装配資訊
+
+VISION_PROMPT = """你而家透過鏡頭陪住用戶做嘢。你只可以講你真正睇到嘅嘢；
+睇唔清就話睇唔清，唔准猜，亦唔准提到你睇唔到嘅背景。
+只輸出一個 JSON，唔要 markdown：
+{"scene": "畫面而家發生咩事，20 字內",
+ "subject_state": "用戶狀態：專心／分心／離開／郁動／睇手機…，10 字內",
+ "changed_from_last": true 或 false,
+ "salience": 0 到 1 之間嘅小數，代表值唔值得開口,
+ "uncertain": true 或 false（睇唔清就 true）,
+ "comment": "想開口就寫一句 25 字內、似朋友講嘅話；唔想講就留空字串"}
+紀律：佢專心做緊嘢、畫面冇變化，就留空 comment，唔好為講而講。"""
+
+
+def focus_resident(con, task):
+    """三塊常駐：身份 / 最近記憶 / 今場任務，開場凍結一次。"""
+    persona = DEFAULT_PERSONA
+    if os.path.exists(PERSONA_PATH):
+        persona = open(PERSONA_PATH, encoding="utf-8").read().strip() or persona
+    recent = con.execute(
+        "SELECT summary FROM memory_entries WHERE active=1 ORDER BY id DESC LIMIT 8").fetchall()
+    recent_text = "\n".join(f"·{r['summary']}" for r in recent)[:600] or "（冇）"
+    blocks = [("[identity]", persona[:800]),
+              ("[recent]", recent_text),
+              ("[task_now]", f"今場任務：{task}。安靜陪住，唔好阻住佢。")]
+    text = "\n\n".join(f"{n}\n{t}" for n, t in blocks)
+    return text, hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def vision_observe(session, image_data_url, local, last_obs):
+    c = cfg()
+    last_txt = ""
+    if last_obs:
+        last_txt = f"上一次觀察：{last_obs['scene']}／{last_obs['subject_state']}"
+    user_text = (f"任務：{session['task']}。{last_txt}\n"
+                 f"本地眼：郁動={local.get('motion')}、亮度={local.get('brightness')}。\n"
+                 "而家睇一眼，只回 JSON。")
+    msgs = [
+        {"role": "system", "content": VISION_PROMPT},
+        {"role": "user", "content": [
+            {"type": "text", "text": user_text},
+            {"type": "image_url", "image_url": {"url": image_data_url}},
+        ]},
+    ]
+    model = c["vision_model"] or c["model"]
+    raw = llm_chat(msgs, temperature=0.2, model=model)
+    data = {}
+    try:
+        data = json.loads(strip_code_fence(raw))
+    except Exception:
+        data = {"scene": str(raw)[:40], "subject_state": "睇唔清", "uncertain": True,
+                "salience": 0, "changed_from_last": False, "comment": ""}
+    try:
+        salience = max(0.0, min(1.0, float(data.get("salience") or 0)))
+    except Exception:
+        salience = 0.0
+    return {
+        "scene": str(data.get("scene") or "")[:80],
+        "subject_state": str(data.get("subject_state") or "")[:30],
+        "changed_from_last": bool(data.get("changed_from_last")),
+        "salience": salience,
+        "uncertain": bool(data.get("uncertain")),
+        "comment": str(data.get("comment") or "")[:80],
+    }
+
+
+def focus_should_observe(sid, changed, img_hash):
+    st = _focus.get(sid) or {}
+    now = time.time()
+    last = st.get("last_ts", 0)
+    if now - last < 1.0:
+        return False, "too_soon"
+    if img_hash and img_hash == st.get("last_hash") and now - last < 10:
+        return False, "same_frame"
+    if not changed and now - last < 4:
+        return False, "quiet"
+    return True, ""
+
+
+# ---------------------------------------------------------------- 環境診斷
+
+
+def diag_checks(deep=False, check_mcp=False):
+    """回傳一份「邊一項通、邊一項唔通、點修」清單。默認唔會花錢。"""
+    out = []
+
+    def add(cid, level, label, detail="", fix=""):
+        out.append({"id": cid, "level": level, "label": label, "detail": detail, "fix": fix})
+
+    py_ok = sys.version_info >= (3, 9)
+    add("python", "ok" if py_ok else "bad", "Python 版本",
+        sys.version.split()[0] + "（要 3.9+）", "" if py_ok else "裝 Python 3.9 或以上")
+
+    try:
+        con = db()
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        con.execute("INSERT INTO settings(k,v) VALUES('_diag',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                    (stamp,))
+        con.commit()
+        n_msg = con.execute("SELECT COUNT(*) c FROM messages").fetchone()["c"]
+        n_mem = con.execute("SELECT COUNT(*) c FROM memory_entries").fetchone()["c"]
+        has_focus = con.execute(
+            "SELECT COUNT(*) c FROM sqlite_master WHERE type='table' AND name='focus_observations'").fetchone()["c"]
+        size = os.path.getsize(DB_PATH) if os.path.exists(DB_PATH) else 0
+        con.close()
+        add("db", "ok", "資料庫", f"可讀寫 · 訊息 {n_msg} 條 · 記憶 {n_mem} 條 · "
+                                f"{size // 1024} KB · 專注表{'有' if has_focus else '冇'}")
+    except Exception as e:
+        add("db", "bad", "資料庫", str(e), "睇下 terminal 有冇 permission 問題；memory.db 要寫得入")
+
+    c = cfg()
+    if not c["api_key"]:
+        add("api", "bad", "模型接口", "未填 API Key", "去右上角「設」填接口地址、Key、模型名，再按「連線測試」")
+    elif deep:
+        t0 = time.time()
+        try:
+            llm_chat([{"role": "user", "content": "只回覆兩個字：連線"}], max_tokens=8)
+            add("api", "ok", "模型接口", f"真連一次成功 · {int((time.time() - t0) * 1000)}ms · {c['model']}")
+        except LLMError as e:
+            add("api", "bad", "模型接口", str(e), "Key 錯就重填；404 睇地址；402 睇餘額；模型名要同文件一致")
+    else:
+        add("api", "ok", "模型接口", f"已填 Key · {c['api_base']} · {c['model']}（未實測，可撳「深入檢查模型」）")
+
+    rows = mcp_rows(enabled_only=True)
+    if not rows:
+        add("mcp", "ok", "MCP 工具", "冇啟用（唔用都得）")
+    elif check_mcp:
+        for r in rows:
+            tools = server_tools(r, refresh=True)
+            add(f"mcp:{r['name']}", "ok" if tools else "bad", f"MCP · {r['name']}",
+                f"{len(tools)} 個工具" if tools else "連唔到或者冇工具",
+                "" if tools else "去「具」測試連線；指令有冇裝？npx 第一次要下載")
+    else:
+        add("mcp", "ok", "MCP 工具", f"{len(rows)} 個已啟用（未逐個測，可撳「檢查 MCP」）")
+
+    cert = os.path.join(BASE_DIR, "certs", "cert.pem")
+    add("tls", "ok" if os.path.exists(cert) else "warn", "本機憑證",
+        "有 certs/cert.pem" if os.path.exists(cert) else "未有自簽憑證",
+        "" if os.path.exists(cert) else "想用 https：./make-cert.sh 再 python3 app.py --https；"
+                                        "或者 ./tunnel.sh 開 cloudflared")
+
+    try:
+        free = shutil.disk_usage(BASE_DIR).free // (1024 * 1024)
+        add("disk", "ok" if free > 200 else "warn", "磁碟空間", f"剩 {free} MB",
+            "" if free > 200 else "空間太少，備份同資料庫可能寫唔入")
+    except Exception:
+        pass
+    return out
+
+
+# ---------------------------------------------------------------- 語音：穩定句子
+
+TERMINATORS = "。！？!?…\n"
+
+
+class SentenceSplitter:
+    """只放出已確定嘅完整句子；未閉合嘅 [[標記]] 同尾部一律扣住。
+
+    中文靠句末標點切，英文靠 .!?；切完之後會剝走 THOUGHT / MCP 等暗號，
+    所以朗讀永遠唔會讀出控制標記。
+    """
+
+    def __init__(self, max_len=160):
+        self.buf = ""
+        self.max_len = max_len
+
+    def _cut(self, text):
+        for i, ch in enumerate(text):
+            if ch in TERMINATORS:
+                return i
+        if len(text) >= self.max_len:
+            for i in range(self.max_len - 1, max(0, self.max_len - 40), -1):
+                if text[i] in "，,；; ":
+                    return i
+            return self.max_len - 1
+        return None
+
+    def push(self, delta):
+        self.buf += delta
+        self.buf = ANY_MARKER.sub("", self.buf)  # 已閉合嘅暗號直接掉，唔會讀出嚟
+        out = []
+        while True:
+            hold = self.buf.find("[[")
+            scan = self.buf if hold < 0 else self.buf[:hold]
+            idx = self._cut(scan)
+            if idx is None:
+                break
+            sentence = self.buf[:idx + 1]
+            self.buf = self.buf[idx + 1:]
+            clean = ANY_MARKER.sub("", sentence).strip()
+            if clean:
+                out.append(clean)
+        return out
+
+    def flush(self):
+        clean = ANY_MARKER.sub("", self.buf).strip()
+        self.buf = ""
+        return [clean] if clean else []
+
+
+# ---------------------------------------------------------------- HTTP
+
+def log(*a):
+    print("[starhub]", *a, flush=True)
+
+
+class Handler(BaseHTTPRequestHandler):
+    # Keep the banner minimal; do not disclose the Python runtime version.
+    server_version = "StarHubLite"
+    sys_version = ""
+
+    def end_headers(self):
+        # Safe defaults that do not interfere with the existing inline app UI.
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        super().end_headers()
+
+    def log_message(self, fmt, *args):
+        pass
+
+    # -- helpers
+    def _json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _file(self, path, ctype):
+        try:
+            data = open(path, "rb").read()
+        except OSError:
+            return self._json({"error": "not found"}, 404)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _body(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(n).decode() or "{}")
+        except Exception:
+            return {}
+
+    # -- routes
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        if p.startswith("/uploads/"):
+            name = os.path.basename(p)
+            full = os.path.join(BASE_DIR, "uploads", name)
+            if not os.path.exists(full):
+                return self._json({"error": "not found"}, 404)
+            ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+            return self._file(full, ctype)
+        if p == "/api/moments":
+            con = db()
+            rows = con.execute(
+                "SELECT m.*, r.name role_name FROM moments m LEFT JOIN roles r ON r.id=m.role_id "
+                "ORDER BY m.id DESC LIMIT 40").fetchall()
+            out = []
+            for r in rows:
+                cs = con.execute("SELECT author, content, created_at FROM moment_comments "
+                                 "WHERE moment_id=? ORDER BY id", (r["id"],)).fetchall()
+                d = dict(r)
+                d["comments"] = [dict(c) for c in cs]
+                out.append(d)
+            con.close()
+            return self._json({"moments": out})
+        if p == "/api/lore":
+            con = db()
+            rows = con.execute("SELECT * FROM lore_entries WHERE active=1 ORDER BY ord, id").fetchall()
+            con.close()
+            return self._json({"entries": [dict(r) for r in rows]})
+        if p == "/api/roles":
+            con = db()
+            rows = con.execute("SELECT id,name,tag,persona,opening,color,active FROM roles WHERE active=1 ORDER BY id").fetchall()
+            conv = con.execute("SELECT role_id FROM conversations WHERE id=?", (active_conv(),)).fetchone()
+            con.close()
+            return self._json({"roles": [dict(r) for r in rows],
+                               "current": (conv["role_id"] if conv and conv["role_id"] else None)})
+        if p == "/api/prefs":
+            return self._json(prefs())
+        if p == "/api/conversations":
+            con = db()
+            rows = con.execute(
+                "SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id AND m.archived=0) n,"
+                " (SELECT content FROM messages m WHERE m.conversation_id=c.id AND m.archived=0 ORDER BY id DESC LIMIT 1) last"
+                " FROM conversations c ORDER BY c.updated_at DESC").fetchall()
+            con.close()
+            return self._json({"conversations": [dict(r) for r in rows],
+                               "active": active_conv()})
+        if p == "/api/models":
+            c = cfg()
+            presets = [
+                {"id": "deepseek-chat", "name": "deepseek-chat", "note": "DeepSeek 通用"},
+                {"id": "deepseek-reasoner", "name": "deepseek-reasoner", "note": "DeepSeek 推理"},
+                {"id": "gpt-4o-mini", "name": "gpt-4o-mini", "note": "OpenAI 細模型"},
+                {"id": "gpt-4o", "name": "gpt-4o", "note": "OpenAI 多模態"},
+                {"id": "qwen-plus", "name": "qwen-plus", "note": "通義千問"},
+                {"id": "qwen-vl-max", "name": "qwen-vl-max", "note": "通義視覺"},
+            ]
+            return self._json({"current": c["model"], "vision_model": c["vision_model"],
+                               "presets": presets})
+        if p == "/api/ledger":
+            q = parse_qs(urlparse(self.path).query)
+            cid = int((q.get("conv") or [active_conv()])[0])
+            return self._json(_ledger.get(cid) or {})
+        if p == "/api/search":
+            q = parse_qs(urlparse(self.path).query)
+            kw = (q.get("q") or [""])[0].strip()
+            if not kw:
+                return self._json({"results": []})
+            con = db()
+            rows = con.execute(
+                "SELECT m.id, m.conversation_id, m.role, m.content, m.created_at, c.title "
+                "FROM messages m JOIN conversations c ON c.id=m.conversation_id "
+                "WHERE m.archived=0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT 60",
+                (f"%{kw}%",)).fetchall()
+            con.close()
+            return self._json({"results": [dict(r) for r in rows]})
+        if p in ("/", "/index.html"):
+            return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
+        if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png"):
+            ctype = "application/manifest+json" if p.endswith("webmanifest") else "image/png"
+            return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
+        if p == "/api/config":
+            c = cfg()
+            return self._json({"api_base": c["api_base"], "model": c["model"],
+                               "vision_model": c["vision_model"], "has_key": bool(c["api_key"])})
+        if p == "/api/messages":
+            con = db()
+            q = parse_qs(urlparse(self.path).query)
+            cid = int((q.get("conv") or [active_conv()])[0])
+            rows = con.execute(
+                "SELECT id, role, content, thought, user_thought, thought_seen_at, created_at,"
+                " conversation_id, attachments, model, tokens, context_start "
+                "FROM messages WHERE conversation_id=? AND archived=0 ORDER BY id DESC LIMIT 60",
+                (cid,)
+            ).fetchall()[::-1]
+            con.close()
+            return self._json({"messages": [dict(r) for r in rows]})
+        if p == "/api/memories":
+            con = db()
+            rows = con.execute(
+                "SELECT id, summary, created_at FROM memory_entries WHERE active=1 ORDER BY id DESC LIMIT 30"
+            ).fetchall()
+            out = []
+            for r in rows:
+                tags = con.execute(
+                    "SELECT axis, tag FROM memory_tags WHERE entry_id=? ORDER BY weight DESC", (r["id"],)
+                ).fetchall()
+                out.append({"id": r["id"], "summary": r["summary"],
+                            "created_at": r["created_at"],
+                            "tags": [f"{t['axis']}:{t['tag']}" for t in tags]})
+            con.close()
+            return self._json({"memories": out})
+        if p == "/api/health":
+            return self._json({"ok": True})
+        if p == "/api/diag":
+            q = parse_qs(urlparse(self.path).query)
+            deep = (q.get("deep") or ["0"])[0] in ("1", "true")
+            check_mcp = (q.get("mcp") or ["0"])[0] in ("1", "true")
+            checks = diag_checks(deep=deep, check_mcp=check_mcp)
+            bad = [x for x in checks if x["level"] == "bad"]
+            return self._json({"ok": not bad, "checks": checks,
+                               "passed": len([x for x in checks if x["level"] == "ok"]),
+                               "total": len(checks)})
+        if p == "/api/archive":
+            # Read-only Archive index. Keeps the existing SQLite schema untouched.
+            con = db()
+            rows = con.execute(
+                "SELECT id, summary, created_at FROM memory_entries WHERE active=1 ORDER BY id DESC LIMIT 40"
+            ).fetchall()
+            con.close()
+            media = []
+            upload_dir = os.path.join(BASE_DIR, "uploads")
+            if os.path.isdir(upload_dir):
+                for name in sorted(os.listdir(upload_dir), reverse=True):
+                    full = os.path.join(upload_dir, name)
+                    if not os.path.isfile(full):
+                        continue
+                    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+                    if not (mime.startswith("image/") or mime.startswith("video/") or mime.startswith("audio/")):
+                        continue
+                    try:
+                        st = os.stat(full)
+                    except OSError:
+                        continue
+                    media.append({"name": name, "url": "/uploads/" + name, "mime": mime,
+                                  "size": st.st_size, "modified": datetime.fromtimestamp(
+                                      st.st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+                    if len(media) >= 80:
+                        break
+            return self._json({"memories": [dict(r) for r in rows], "media": media})
+        if p == "/api/focus/history":
+            con = db()
+            rows = con.execute(
+                "SELECT s.id, s.task, s.started_at, s.ended_at, s.status, "
+                "COUNT(o.id) AS observation_count "
+                "FROM focus_sessions s LEFT JOIN focus_observations o ON o.session_id=s.id "
+                "GROUP BY s.id ORDER BY s.id DESC LIMIT 40"
+            ).fetchall()
+            out = []
+            for row in rows:
+                item = dict(row)
+                states = con.execute(
+                    "SELECT subject_state FROM focus_observations "
+                    "WHERE session_id=? AND subject_state IS NOT NULL AND subject_state<>''",
+                    (row["id"],)
+                ).fetchall()
+                values = [x["subject_state"] for x in states]
+                item["common_state"] = max(set(values), key=values.count) if values else "未有觀察"
+                item["duration_minutes"] = max(0, int(
+                    ((_parse_ts(row["ended_at"]) if row["ended_at"] else time.time()) -
+                     _parse_ts(row["started_at"])) // 60
+                ))
+                out.append(item)
+            con.close()
+            return self._json({"sessions": out})
+        if p == "/api/focus/observations":
+            q = parse_qs(urlparse(self.path).query)
+            sid = (q.get("session_id") or [""])[0]
+            con = db()
+            rows = con.execute(
+                "SELECT * FROM focus_observations WHERE session_id=? ORDER BY id DESC LIMIT 40",
+                (sid,)).fetchall()
+            con.close()
+            return self._json({"observations": [dict(r) for r in rows]})
+        if p == "/api/voice/info":
+            is_tls = bool(getattr(self.server, "voice_tls", False))
+            return self._json({
+                "secure": is_tls or self.headers.get("X-Forwarded-Proto", "http") == "https",
+                "scheme": "https" if is_tls else "http",
+                "note": "iPhone 要 HTTPS 先開到麥克風；用 cloudflared 或者 app.py --https",
+            })
+        if p == "/api/mcp":
+            out = []
+            for r in mcp_rows():
+                cached = _tools_cache.get(r["name"])
+                out.append({
+                    "id": r["id"], "name": r["name"], "transport": r["transport"],
+                    "enabled": bool(r["enabled"]),
+                    "detail": (r["url"] or " ".join([r["command"] or ""] + ([] if not r["args"] else [str(r["args"])])))[:140],
+                    "tools": len(cached[1]) if cached else None,
+                    "tools_error": None,
+                })
+            return self._json({"servers": out})
+        if p == "/api/mcp/tools":
+            q = parse_qs(urlparse(self.path).query)
+            name = (q.get("name") or [""])[0]
+            row = next((r for r in mcp_rows() if r["name"] == name), None)
+            if not row:
+                return self._json({"ok": False, "error": "冇呢個伺服器"}, 404)
+            t = server_tools(row, refresh=True)
+            return self._json({"ok": True, "tools": t})
+        if p == "/api/files":
+            return self._json({"files": project_files(), "root": BASE_DIR})
+        if p == "/api/file":
+            q = parse_qs(urlparse(self.path).query)
+            rel = (q.get("path") or [""])[0]
+            try:
+                full = safe_project_path(rel)
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            try:
+                content = io.open(full, encoding="utf-8").read()
+            except OSError as e:
+                return self._json({"ok": False, "error": f"讀唔到：{e}"}, 404)
+            return self._json({"ok": True, "path": rel, "content": content})
+        return self._json({"error": "not found"}, 404)
+
+    def do_PATCH(self):
+        p = self.path.split("?")[0]
+        if p == "/api/thought":
+            body = self._body()
+            code, msg = edit_user_thought(body.get("message_id"), body.get("thought"))
+            return self._json({"ok": code == 200, "message": msg, "code": code}, code)
+        return self._json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        p = self.path.split("?")[0]
+        if p == "/api/config":
+            body = self._body()
+            base = norm_base(body.get("api_base", ""))
+            model = (body.get("model") or "").strip()
+            key = (body.get("api_key") or "").strip()
+            if base:
+                set_setting("api_base", base)
+            if model:
+                set_setting("model", model)
+            if key:
+                set_setting("api_key", key)  # 只存在本機 SQLite，不回傳給瀏覽器
+            if "vision_model" in body:
+                set_setting("vision_model", (body.get("vision_model") or "").strip())
+            return self._json({"ok": True})
+        if p == "/api/test":
+            t0 = time.time()
+            try:
+                reply = llm_chat([{"role": "user", "content": "只回覆兩個字：連線"}], max_tokens=16)
+                return self._json({"ok": True, "latency_ms": int((time.time() - t0) * 1000),
+                                   "model": cfg()["model"], "sample": reply.strip()[:60]})
+            except LLMError as e:
+                return self._json({"ok": False, "error": str(e)}, 200)
+        if p == "/api/tag":
+            con = db()
+            try:
+                res = run_tagger(con)
+                return self._json({"ok": True, **res})
+            except LLMError as e:
+                return self._json({"ok": False, "error": str(e)})
+            finally:
+                con.close()
+        if p == "/api/mcp/save":
+            body = self._body()
+            name = (body.get("name") or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_\-]{1,32}", name):
+                return self._json({"ok": False, "error": "名稱只可以英文、數字、_ 或 -（1-32 字）"}, 400)
+            transport = (body.get("transport") or "stdio").lower()
+            args = body.get("args")
+            if isinstance(args, list):
+                args = json.dumps(args, ensure_ascii=False)
+            headers = body.get("headers")
+            if isinstance(headers, dict):
+                headers = json.dumps(headers, ensure_ascii=False)
+            env = body.get("env")
+            if isinstance(env, dict):
+                env = json.dumps(env, ensure_ascii=False)
+            con = db()
+            try:
+                con.execute(
+                    """INSERT INTO mcp_servers(name, transport, command, args, env, url, headers, enabled)
+                       VALUES(?,?,?,?,?,?,?,?)
+                       ON CONFLICT(name) DO UPDATE SET
+                         transport=excluded.transport, command=excluded.command, args=excluded.args,
+                         env=excluded.env, url=excluded.url, headers=excluded.headers,
+                         enabled=excluded.enabled""",
+                    (name, transport, (body.get("command") or "").strip() or None,
+                     args or None, env or None, (body.get("url") or "").strip() or None,
+                     headers or None, 1 if body.get("enabled", True) else 0))
+                con.commit()
+            finally:
+                con.close()
+            _tools_cache.pop(name, None)
+            return self._json({"ok": True})
+        if p == "/api/mcp/delete":
+            body = self._body()
+            con = db()
+            con.execute("DELETE FROM mcp_servers WHERE id=?", (body.get("id"),))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/mcp/test":
+            body = self._body()
+            if body.get("id"):
+                con = db()
+                row = con.execute("SELECT * FROM mcp_servers WHERE id=?", (body["id"],)).fetchone()
+                con.close()
+                if not row:
+                    return self._json({"ok": False, "error": "伺服器唔存在"}, 404)
+                conf = mcp_cfg(dict(row))
+                name = row["name"]
+            else:
+                conf = {
+                    "transport": body.get("transport") or "stdio",
+                    "command": body.get("command"), "args": body.get("args"),
+                    "url": body.get("url"), "headers": body.get("headers"),
+                }
+                name = body.get("name") or "test"
+            res = mcp_client.probe(conf)
+            if res.get("ok"):
+                _tools_cache[name] = (time.time(), res.get("tools") or [])
+            return self._json(res)
+        if p == "/api/mcp/call":
+            body = self._body()
+            con = db()
+            row = con.execute("SELECT * FROM mcp_servers WHERE id=?", (body.get("id"),)).fetchone()
+            con.close()
+            if not row:
+                return self._json({"ok": False, "error": "伺服器唔存在"}, 404)
+            try:
+                text = mcp_client.call_tool(mcp_cfg(dict(row)), body.get("tool"), body.get("arguments") or {})
+                return self._json({"ok": True, "text": text})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)})
+        if p == "/api/file":
+            body = self._body()
+            try:
+                n = write_project_file(body.get("path") or "", body.get("content") or "")
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            return self._json({"ok": True, "bytes": n})
+        if p == "/api/restart":
+            restart_process()
+            return self._json({"ok": True, "message": "重啟中…重新整理頁面"})
+        if p == "/api/tts":
+            body = self._body()
+            text = ANY_MARKER.sub("", (body.get("text") or "")).strip()
+            if not text:
+                return self._json({"ok": False, "error": "冇字可以讀"}, 400)
+            text = text[:300]
+            voice = (body.get("voice") or "Sinji").strip()[:30]
+            try:
+                import subprocess, tempfile
+                with tempfile.TemporaryDirectory() as td:
+                    aiff = os.path.join(td, "t.aiff")
+                    m4a = os.path.join(td, "t.m4a")
+                    subprocess.run(["say", "-v", voice, "-o", aiff, "--", text],
+                                   check=True, capture_output=True, timeout=30)
+                    subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", aiff, m4a],
+                                   check=True, capture_output=True, timeout=30)
+                    data = open(m4a, "rb").read()
+            except FileNotFoundError:
+                return self._json({"ok": False, "error": "呢部機冇 say／afconvert（只支援 macOS）"}, 501)
+            except Exception as e:
+                return self._json({"ok": False, "error": f"合成失敗：{e}"}, 500)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mp4")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if p == "/api/focus/start":
+            body = self._body()
+            task = (body.get("task") or "").strip()
+            if not task:
+                return self._json({"ok": False, "error": "要寫今場想做咩"}, 400)
+            con = db()
+            con.execute("UPDATE focus_sessions SET status='abandoned', ended_at=? WHERE status='active'",
+                        (datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),))
+            resident, rhash = focus_resident(con, task)
+            cur = con.execute(
+                "INSERT INTO focus_sessions(task, resident_hash, started_at, status) VALUES(?,?,?, 'active')",
+                (task, rhash, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
+            sid = cur.lastrowid
+            con.commit()
+            con.close()
+            _focus[sid] = {"resident": resident, "hash": rhash, "last_ts": 0,
+                           "last_hash": "", "count": 0}
+            return self._json({"ok": True, "session_id": sid, "hash": rhash, "task": task})
+        if p == "/api/focus/frame":
+            body = self._body()
+            sid = body.get("session_id")
+            image = body.get("image") or ""
+            if not image.startswith("data:image/"):
+                return self._json({"ok": False, "observing": False, "error": "冇收到影像"}, 400)
+            if len(image) > 3_000_000:
+                return self._json({"ok": False, "observing": False, "error": "影像太大"}, 413)
+            con = db()
+            sess = con.execute("SELECT * FROM focus_sessions WHERE id=? AND status='active'", (sid,)).fetchone()
+            if not sess:
+                con.close()
+                return self._json({"ok": False, "observing": False, "error": "呢場已經完咗"}, 404)
+            session = dict(sess)
+            st = _focus.setdefault(sid, {"resident": "", "hash": session.get("resident_hash"),
+                                         "last_ts": 0, "last_hash": "", "count": 0})
+            img_hash = hashlib.md5(image.encode()).hexdigest()
+            local = body.get("local") or {}
+            changed = bool(body.get("changed"))
+            ok, reason = focus_should_observe(sid, changed, img_hash)
+            if not ok:
+                con.close()
+                return self._json({"ok": True, "observing": False, "reason": reason})
+            last = con.execute(
+                "SELECT * FROM focus_observations WHERE session_id=? ORDER BY id DESC LIMIT 1",
+                (sid,)).fetchone()
+            try:
+                obs = vision_observe(session, image, local, dict(last) if last else None)
+            except LLMError as e:
+                con.close()
+                return self._json({"ok": False, "observing": False, "error": str(e)})
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            con.execute(
+                "INSERT INTO focus_observations(session_id, observed_at, scene, subject_state,"
+                " changed, salience, uncertain, comment) VALUES(?,?,?,?,?,?,?,?)",
+                (sid, now, obs["scene"], obs["subject_state"], 1 if obs["changed_from_last"] else 0,
+                 obs["salience"], 1 if obs["uncertain"] else 0, obs["comment"]))
+            con.commit()
+            oid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+            con.close()
+            st["last_ts"] = time.time()
+            st["last_hash"] = img_hash
+            st["count"] = st.get("count", 0) + 1
+            obs["id"] = oid
+            obs["observed_at"] = now
+            log(f"focus sid={sid} obs#{oid} {obs['subject_state']} salience={obs['salience']:.2f}")
+            return self._json({"ok": True, "observing": True, "observation": obs,
+                               "comment": obs["comment"]})
+        if p == "/api/focus/end":
+            body = self._body()
+            sid = body.get("session_id")
+            con = db()
+            sess = con.execute("SELECT * FROM focus_sessions WHERE id=?", (sid,)).fetchone()
+            if not sess:
+                con.close()
+                return self._json({"ok": False, "error": "冇呢場"}, 404)
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            con.execute("UPDATE focus_sessions SET ended_at=?, status='done' WHERE id=?", (now, sid))
+            rows = con.execute(
+                "SELECT subject_state, scene FROM focus_observations WHERE session_id=? ORDER BY id",
+                (sid,)).fetchall()
+            minutes = max(1, int((time.time() - _parse_ts(sess["started_at"])) // 60))
+            states = [r["subject_state"] for r in rows if r["subject_state"]]
+            top = max(set(states), key=states.count) if states else "冇觀察"
+            summary = f"專注 {minutes} 分鐘做「{sess['task']}」，觀察咗 {len(rows)} 次，多數係{top}"
+            cur = con.execute("INSERT INTO memory_entries(summary, detail) VALUES(?,?)",
+                              (summary, json.dumps([r["scene"] for r in rows][-8:], ensure_ascii=False)))
+            eid = cur.lastrowid
+            for tok in re.findall(r"[A-Za-z0-9_]{2,20}|[\u4e00-\u9fff]{2,6}", sess["task"])[:6]:
+                con.execute("INSERT OR IGNORE INTO memory_tags(entry_id, axis, tag, weight) VALUES(?,?,?,?)",
+                            (eid, "keyword", tok, 1.2))
+            con.execute("INSERT OR IGNORE INTO memory_tags(entry_id, axis, tag, weight) VALUES(?,?,?,?)",
+                        (eid, "topic", "專注", 1.0))
+            con.execute("INSERT OR IGNORE INTO memory_tags(entry_id, axis, tag, weight) VALUES(?,?,?,?)",
+                        (eid, "emotion", "平靜", 0.8))
+            con.commit()
+            con.close()
+            _focus.pop(sid, None)
+            return self._json({"ok": True, "minutes": minutes, "observations": len(rows),
+                               "summary": summary})
+        if p == "/api/prefs":
+            body = self._body()
+            for k in ("companion_name", "user_name", "bubble_style", "reasoning", "wallpaper"):
+                if k in body and body[k] is not None:
+                    set_setting(k, str(body[k])[:60])
+            if "statusbar" in body:
+                set_setting("statusbar", "1" if body["statusbar"] else "0")
+            if "show_avatar" in body:
+                set_setting("show_avatar", "1" if body["show_avatar"] else "0")
+            if body.get("model"):
+                set_setting("model", str(body["model"])[:80])
+            if body.get("active_conv"):
+                set_setting("active_conv", str(int(body["active_conv"])))
+            return self._json({"ok": True, **prefs()})
+        if p == "/api/moments/create":
+            body = self._body()
+            con = db()
+            rid = body.get("role_id") or (current_role(con, active_conv()) or {}).get("id")
+            content = (body.get("content") or "").strip()
+            if not content:
+                role = con.execute("SELECT * FROM roles WHERE id=?", (rid,)).fetchone()
+                persona = (role["persona"] if role and role["persona"] else "")[:600]
+                mem = con.execute("SELECT summary FROM memory_entries WHERE active=1 "
+                                  "ORDER BY id DESC LIMIT 5").fetchall()
+                prompt = ("你係" + (role["name"] if role else "小機") + "。" + persona +
+                          "\n寫一條朋友圈（第一人稱，60 字內，講今日一件小事或者心情，"
+                          "唔好解釋、唔好加引號）：\n舊事：" +
+                          "；".join(m["summary"] for m in mem))
+                content = ANY_MARKER.sub("", strip_code_fence(llm_chat(
+                    [{"role": "user", "content": prompt}], temperature=0.9))).strip().strip('"「」')[:300]
+            cur = con.execute("INSERT INTO moments(role_id, content) VALUES(?,?)", (rid, content))
+            con.commit()
+            con.close()
+            return self._json({"ok": True, "id": cur.lastrowid, "content": content})
+        if p == "/api/moments/like":
+            body = self._body()
+            con = db()
+            con.execute("UPDATE moments SET likes=likes+1 WHERE id=?", (body.get("id"),))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/moments/comment":
+            body = self._body()
+            mid = body.get("id")
+            text = (body.get("content") or "").strip()[:300]
+            if not text:
+                return self._json({"ok": False, "error": "留言空白"}, 400)
+            con = db()
+            con.execute("INSERT INTO moment_comments(moment_id, author, content) VALUES(?, 'user', ?)",
+                        (mid, text))
+            con.commit()
+            row = con.execute("SELECT role_id FROM moments WHERE id=?", (mid,)).fetchone()
+            role = con.execute("SELECT * FROM roles WHERE id=?", (row["role_id"],)).fetchone() if row else None
+            reply = ""
+            if cfg()["api_key"]:
+                try:
+                    reply = llm_chat([{"role": "user", "content":
+                        "你係" + (role["name"] if role else "小機") + "，"
+                        + ((role["persona"] or "")[:400] if role else "") +
+                        "。朋友喺你朋友圈留言：「" + text + "」。用 20 字內回一句，似朋友，唔好解釋。"}],
+                        temperature=0.8).strip()[:120]
+                    reply = ANY_MARKER.sub("", reply).strip().strip('"「」')
+                except LLMError:
+                    reply = ""
+            if reply:
+                con.execute("INSERT INTO moment_comments(moment_id, author, content) VALUES(?, 'role', ?)",
+                            (mid, reply))
+                con.commit()
+            con.close()
+            return self._json({"ok": True, "reply": reply})
+        if p == "/api/moments/delete":
+            body = self._body()
+            con = db()
+            con.execute("DELETE FROM moments WHERE id=?", (body.get("id"),))
+            con.execute("DELETE FROM moment_comments WHERE moment_id=?", (body.get("id"),))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/lore/save":
+            body = self._body()
+            name = (body.get("name") or "").strip()[:30]
+            content = (body.get("content") or "").strip()
+            if not name or not content:
+                return self._json({"ok": False, "error": "名同內容都要填"}, 400)
+            con = db()
+            mode = body.get("mode") if body.get("mode") in ("constant", "keyword", "recursive") else "keyword"
+            if body.get("id"):
+                con.execute("UPDATE lore_entries SET name=?, keys=?, content=?, mode=? WHERE id=?",
+                            (name, (body.get("keys") or "")[:200], content[:2000], mode, body["id"]))
+                lid = body["id"]
+            else:
+                cur = con.execute("INSERT INTO lore_entries(name, keys, content, mode) VALUES(?,?,?,?)",
+                                  (name, (body.get("keys") or "")[:200], content[:2000], mode))
+                lid = cur.lastrowid
+            con.commit()
+            con.close()
+            return self._json({"ok": True, "id": lid})
+        if p == "/api/lore/delete":
+            body = self._body()
+            con = db()
+            con.execute("UPDATE lore_entries SET active=0 WHERE id=?", (body.get("id"),))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/roles/save":
+            body = self._body()
+            name = (body.get("name") or "").strip()[:20]
+            if not name:
+                return self._json({"ok": False, "error": "要填角色名"}, 400)
+            con = db()
+            if body.get("id"):
+                con.execute("UPDATE roles SET name=?, tag=?, persona=?, opening=?, color=? WHERE id=?",
+                            (name, (body.get("tag") or "")[:20], body.get("persona") or "",
+                             body.get("opening") or "", body.get("color") or "#6b5b95", body["id"]))
+                rid = body["id"]
+            else:
+                cur = con.execute("INSERT INTO roles(name, tag, persona, opening, color) VALUES(?,?,?,?,?)",
+                                  (name, (body.get("tag") or "")[:20], body.get("persona") or "",
+                                   body.get("opening") or "", body.get("color") or "#6b5b95"))
+                rid = cur.lastrowid
+            con.commit()
+            con.close()
+            return self._json({"ok": True, "id": rid})
+        if p == "/api/roles/delete":
+            body = self._body()
+            con = db()
+            n = con.execute("SELECT COUNT(*) c FROM roles WHERE active=1").fetchone()["c"]
+            if n <= 1:
+                con.close()
+                return self._json({"ok": False, "error": "最少要留一個角色"}, 400)
+            con.execute("UPDATE roles SET active=0 WHERE id=?", (body.get("id"),))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/roles/assign":
+            body = self._body()
+            con = db()
+            con.execute("UPDATE conversations SET role_id=? WHERE id=?",
+                        (body.get("role_id"), body.get("conversation_id") or active_conv()))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/conversations":
+            body = self._body()
+            title = (body.get("title") or "新對話").strip()[:40]
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            con = db()
+            role_id = body.get("role_id")
+            if role_id:
+                role = con.execute("SELECT * FROM roles WHERE id=?", (role_id,)).fetchone()
+                if role and role["opening"]:
+                    title = title or role["name"]
+            cur = con.execute("INSERT INTO conversations(title, created_at, updated_at, role_id) VALUES(?,?,?,?)",
+                              (title, now, now, role_id))
+            cid = cur.lastrowid
+            if role_id:
+                role = con.execute("SELECT * FROM roles WHERE id=?", (role_id,)).fetchone()
+                if role and role["opening"]:
+                    con.execute("INSERT INTO messages(conversation_id, role, content) VALUES(?, 'assistant', ?)",
+                                (cid, role["opening"]))
+            con.commit()
+            con.close()
+            set_setting("active_conv", str(cid))
+            return self._json({"ok": True, "id": cid, "title": title})
+        if p == "/api/conversations/rename":
+            body = self._body()
+            con = db()
+            con.execute("UPDATE conversations SET title=? WHERE id=?",
+                        ((body.get("title") or "新對話").strip()[:40], body.get("id")))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/conversations/active":
+            body = self._body()
+            set_setting("active_conv", str(int(body.get("id") or 1)))
+            return self._json({"ok": True})
+        if p == "/api/conversations/delete":
+            body = self._body()
+            cid = int(body.get("id") or 0)
+            if cid == 1:
+                return self._json({"ok": False, "error": "第 1 天唔可以刪"}, 400)
+            con = db()
+            con.execute("UPDATE messages SET archived=1 WHERE conversation_id=?", (cid,))
+            con.execute("DELETE FROM conversations WHERE id=?", (cid,))
+            con.commit()
+            con.close()
+            if active_conv() == cid:
+                set_setting("active_conv", "1")
+            return self._json({"ok": True})
+        if p == "/api/message/delete":
+            body = self._body()
+            con = db()
+            con.execute("UPDATE messages SET archived=1 WHERE id=?", (body.get("id"),))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/message/edit":
+            body = self._body()
+            text = (body.get("content") or "").strip()
+            if not text:
+                return self._json({"ok": False, "error": "唔可以空白"}, 400)
+            con = db()
+            con.execute("UPDATE messages SET content=? WHERE id=?", (text, body.get("id")))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/message/context":
+            body = self._body()
+            mid = int(body.get("id") or 0)
+            con = db()
+            row = con.execute("SELECT conversation_id FROM messages WHERE id=?", (mid,)).fetchone()
+            if not row:
+                con.close()
+                return self._json({"ok": False, "error": "冇呢條訊息"}, 404)
+            con.execute("UPDATE messages SET context_start=0 WHERE conversation_id=?", (row["conversation_id"],))
+            con.execute("UPDATE messages SET context_start=1 WHERE id=?", (mid,))
+            con.commit()
+            con.close()
+            return self._json({"ok": True})
+        if p == "/api/message/branch":
+            body = self._body()
+            mid = int(body.get("id") or 0)
+            con = db()
+            src = con.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
+            if not src:
+                con.close()
+                return self._json({"ok": False, "error": "冇呢條訊息"}, 404)
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            old = con.execute("SELECT title FROM conversations WHERE id=?", (src["conversation_id"],)).fetchone()
+            cur = con.execute("INSERT INTO conversations(title, created_at, updated_at) VALUES(?,?,?)",
+                              (f"{old['title']} · 分支", now, now))
+            nid = cur.lastrowid
+            rows = con.execute(
+                "SELECT role, content, thought, user_thought, attachments, model, tokens, created_at "
+                "FROM messages WHERE conversation_id=? AND id<=? AND archived=0 ORDER BY id",
+                (src["conversation_id"], mid)).fetchall()
+            for r in rows:
+                con.execute(
+                    "INSERT INTO messages(conversation_id, role, content, thought, user_thought,"
+                    " attachments, model, tokens, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (nid, r["role"], r["content"], r["thought"], r["user_thought"],
+                     r["attachments"], r["model"], r["tokens"], r["created_at"]))
+            con.commit()
+            con.close()
+            set_setting("active_conv", str(nid))
+            return self._json({"ok": True, "id": nid})
+        if p == "/api/upload":
+            body = self._body()
+            data = body.get("data") or ""
+            if "," in data and data.startswith("data:"):
+                data = data.split(",", 1)[1]
+            try:
+                raw = base64.b64decode(data)
+            except Exception:
+                return self._json({"ok": False, "error": "檔案格式唔啱"}, 400)
+            if len(raw) > 8 * 1024 * 1024:
+                return self._json({"ok": False, "error": "檔案太大（上限 8MB）"}, 413)
+            name = os.path.basename(body.get("name") or "file")
+            ext = os.path.splitext(name)[1][:10] or ".bin"
+            store = f"{int(time.time())}-{hashlib.md5(raw).hexdigest()[:8]}{ext}"
+            os.makedirs(os.path.join(BASE_DIR, "uploads"), exist_ok=True)
+            with open(os.path.join(BASE_DIR, "uploads", store), "wb") as fh:
+                fh.write(raw)
+            mime = body.get("mime") or mimetypes.guess_type(name)[0] or "application/octet-stream"
+            return self._json({"ok": True, "url": "/uploads/" + store, "name": name,
+                               "type": "image" if mime.startswith("image/") else "file",
+                               "mime": mime, "size": len(raw)})
+        if p == "/api/regenerate":
+            return self.regenerate()
+        if p == "/api/chat":
+            return self.chat()
+        return self._json({"error": "not found"}, 404)
+
+    def chat(self):
+        body = self._body()
+        text = (body.get("text") or "").strip()
+        if not text:
+            return self._json({"error": "empty"}, 400)
+        try:
+            thought = normalize_thought(body.get("thought"))
+        except ValueError as e:
+            return self._json({"error": str(e)}, 400)
+        turn_id = (body.get("client_turn_id") or "").strip() or None
+        conv = int(body.get("conversation_id") or active_conv())
+        attachments = body.get("attachments") or []
+        if not isinstance(attachments, list):
+            attachments = []
+
+        con = db()
+        if not con.execute("SELECT id FROM conversations WHERE id=?", (conv,)).fetchone():
+            con.close()
+            return self._json({"error": "conversation not found"}, 404)
+        if turn_id:
+            existing = con.execute("SELECT id FROM messages WHERE client_turn_id=?", (turn_id,)).fetchone()
+            if existing:
+                con.close()
+                return self._json({"error": "duplicate_turn", "message_id": existing["id"]}, 409)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        con.execute(
+            "INSERT INTO messages(conversation_id, role, content, user_thought, client_turn_id, attachments)"
+            " VALUES(?,?,?,?,?,?)",
+            (conv, "user", text, thought, turn_id,
+             json.dumps(attachments, ensure_ascii=False) if attachments else None))
+        con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
+        con.commit()
+        uid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+        con.close()
+        self.stream_reply(conv, text, thought, attachments, bool(body.get("voice")), uid)
+
+    def regenerate(self):
+        body = self._body()
+        conv = int(body.get("conversation_id") or active_conv())
+        con = db()
+        last = con.execute(
+            "SELECT id FROM messages WHERE conversation_id=? AND role='assistant' AND archived=0 "
+            "ORDER BY id DESC LIMIT 1", (conv,)).fetchone()
+        if last:
+            con.execute("UPDATE messages SET archived=1 WHERE id=?", (last["id"],))
+        user = con.execute(
+            "SELECT * FROM messages WHERE conversation_id=? AND role='user' AND archived=0 "
+            "ORDER BY id DESC LIMIT 1", (conv,)).fetchone()
+        con.commit()
+        con.close()
+        if not user:
+            return self._json({"error": "冇訊息可以重生"}, 400)
+        atts = []
+        if user["attachments"]:
+            try:
+                atts = json.loads(user["attachments"])
+            except Exception:
+                atts = []
+        self.stream_reply(conv, user["content"], user["user_thought"], atts, False, user["id"])
+
+    def stream_reply(self, conv, user_text, thought, attachments, voice, uid):
+        con = db()
+        memories = recall(con, user_text)
+        has_thoughts = con.execute(
+            "SELECT COUNT(*) c FROM messages WHERE role='user' AND user_thought IS NOT NULL").fetchone()["c"] > 0
+        tools_text, tool_count = tools_for_prompt(with_thought_tool=has_thoughts)
+        marker = f"〔這條訊息附有使用者的心裡話 · {len(thought)} 字 · #{uid}〕" if thought else ""
+        msgs, fp, system, tokens_in = compose_prompt(
+            con, conv, user_text, memories, tools_text, marker, attachments)
+        con.close()
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+
+        dead = {"v": False}
+
+        def send(evt):
+            if dead["v"]:
+                return
+            try:
+                self.wfile.write(b"data: " + json.dumps(evt, ensure_ascii=False).encode() + b"\n\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                dead["v"] = True
+
+        splitter = SentenceSplitter()
+
+        def on_delta(d):
+            send({"type": "delta", "text": d})
+            if voice:
+                for sentence in splitter.push(d):
+                    send({"type": "sentence", "text": sentence})
+
+        rounds, full = 0, ""
+        while True:
+            try:
+                full = llm_stream(msgs, on_delta)
+            except LLMError as e:
+                send({"type": "error", "error": str(e)})
+                return
+            mcp_calls = parse_tool_markers(full)
+            ops_calls = parse_ops_markers(full)
+            if (not mcp_calls and not ops_calls) or rounds >= 2:
+                break
+            rounds += 1
+            results = []
+            for name, args in ops_calls[:3]:
+                send({"type": "tool", "name": name, "args": args})
+                ok, out = run_builtin_tool(name, args)
+                results.append(f"{name} → {'成功' if ok else '失敗'}：{out[:1500]}")
+                log(f"builtin {name} ok={ok}")
+            for srv, tool, args in mcp_calls[:3]:
+                send({"type": "tool", "name": f"{srv}.{tool}", "args": args})
+                ok, out = run_tool_call(srv, tool, args)
+                results.append(f"{srv}.{tool} → {'成功' if ok else '失敗'}：{out[:1500]}")
+                log(f"tool {srv}.{tool} ok={ok}")
+            send({"type": "reset"})
+            msgs.append({"role": "assistant", "content": full})
+            msgs.append({"role": "user", "content": "【工具結果】\n" + "\n".join(results) +
+                         "\n以上係系統實際執行結果。只根據呢啲結果回覆使用者；失敗就照實講，唔好編。"})
+
+        if voice:
+            for sentence in splitter.flush():
+                send({"type": "sentence", "text": sentence})
+        clean, thought_out = split_thought(full)
+        model = cfg()["model"]
+        tokens_out = est_tokens(clean)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        con = db()
+        con.execute(
+            "INSERT INTO messages(conversation_id, role, content, thought, model, tokens)"
+            " VALUES(?,?,?,?,?,?)", (conv, "assistant", clean, thought_out, model, tokens_out))
+        con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
+        con.commit()
+        mid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+        total = con.execute("SELECT COUNT(*) c FROM messages WHERE conversation_id=?", (conv,)).fetchone()["c"]
+        con.close()
+        _ledger[conv] = {"fingerprint": fp, "system": system[:4000], "tokens_in": tokens_in,
+                         "tokens_out": tokens_out, "model": model, "memories": memories,
+                         "tools": tool_count, "history": max(0, len(msgs) - 2), "at": now}
+        log(f"turn conv={conv} user#{uid} assistant#{mid} fp={fp} mem={len(memories)} "
+            f"tools={tool_count} rounds={rounds} tokens≈{tokens_in + tokens_out}")
+        send({"type": "done", "reply": clean, "thought": thought_out,
+              "memories_used": memories, "fingerprint": fp, "tools": tool_count,
+              "model": model, "tokens": tokens_in + tokens_out, "message_id": mid,
+              "conversation_id": conv})
+
+        if total % 8 == 0 and cfg()["api_key"]:
+            threading.Thread(target=self._bg_tag, daemon=True).start()
+
+    def _bg_tag(self):
+        try:
+            con = db()
+            res = run_tagger(con)
+            con.close()
+            log("auto tagger:", res)
+        except Exception as e:
+            log("auto tagger failed:", e)
+
+
+def _parse_ts(text):
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except Exception:
+        return time.time()
+
+
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+class StarHubHTTPServer(ThreadingHTTPServer):
+    # Avoid transient "address already in use" on quick restarts and ensure
+    # active request threads do not keep the process alive during shutdown.
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--https", action="store_true")
+    args = ap.parse_args()
+    load_env()
+    init_db()
+    global SERVER
+    srv = StarHubHTTPServer(("0.0.0.0", args.port), Handler)
+    SERVER = srv
+    scheme = "http"
+    if args.https:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(os.path.join(BASE_DIR, "certs", "cert.pem"),
+                            os.path.join(BASE_DIR, "certs", "key.pem"))
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        scheme = "https"
+    srv.voice_tls = args.https
+    ip = lan_ip()
+    print("\n  StarHub Lite 已啟動")
+    print(f"  電腦：     {scheme}://127.0.0.1:{args.port}")
+    print(f"  手機：     {scheme}://{ip}:{args.port}   ← 同一個 Wi-Fi 下開這個")
+    print("  收工：Ctrl+C\n", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\nbye", flush=True)
+
+
+if __name__ == "__main__":
+    main()

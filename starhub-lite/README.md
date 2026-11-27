@@ -1,0 +1,398 @@
+# 小手機 · StarHub Lite
+
+一個跑在自己電腦、手機打開就用得嘅 AI app。你掌控接口、掌控工具、掌控代碼。
+
+- **StarHub 外殼**：首頁（日期／第幾天／協作者）、氣泡＋頭像、思考摘要、訊息操作（重 roll／修改／分支／上下文起點／刪除）
+- **聊天**：OpenAI 相容接口（DeepSeek / OpenAI / 本地 Ollama 都得），多對話，手機優先
+- **MCP 工具**：喺 app 內新增 MCP 伺服器（stdio 或 http），模型自己決定幾時用
+- **改 code**：app 內建編輯器，直接改 `app.py` / `app.html`，儲存、重啟
+- **記憶**：SQLite 單庫、摘要標籤、磁鐵召回（照《StarHub 記憶系統 SPEC》）
+- **雙方思考**：訊息可以附「心底話」，模型只見到標記，要自己呼叫工具先讀到；讀過即鎖定
+- **語音**：撳「話」進入通話畫面，講完佢自己答、自己讀出嚟（瀏覽器 STT + TTS，零額外 key）
+- **專注模式**：撳「視」，開住鏡頭做嘢；佢一路望住，按畫面變化決定幾時觀察、幾時開口
+- **環境檢查**：「設」→ 一撳檢查 HTTPS／API／MCP／麥克風／相機，紅咗直接教你點修
+
+只用 Python 標準庫 + SQLite，冇 npm、冇 Docker、冇框架。
+
+![聊天](docs/preview.png)
+
+---
+
+## 1. 啟動（3 分鐘）
+
+```bash
+cd ~/Documents/deepseek-harness/default-workspace/starhub-lite
+python3 app.py
+```
+
+或雙擊 **`start.command`**。終端機會印：
+
+```
+電腦：     http://127.0.0.1:8000
+手機：     http://10.17.8.178:8000   ← 同一個 Wi-Fi 下開這個
+```
+
+## 2. 填接口
+
+右上角 **設** → 接口地址 / API Key / 模型名 → 儲存 → **連線測試**。
+Key 只存喺你電腦嘅 `memory.db`，唔會回傳瀏覽器、唔會寫入前端。
+
+## 3. 手機打開
+
+1. 手機同電腦同一個 Wi-Fi
+2. Safari 開 `http://10.17.8.178:8000`
+3. 分享 → **加入主畫面**（全螢幕、似 app）
+4. 電腦唔好瞓：`caffeinate -dimsu`
+
+---
+
+## 4. 外殼細節（手機框／開機／斷線）
+
+- **電腦打開**：中間一部 430×932 嘅手機，比例固定，視窗細就等比縮（唔會拉闊）
+- **開機遮罩**：載入設定同對話時蓋住，載完淡出，避免一入嚟見到半截畫面
+- **斷線提示**：每 15 秒 ping 一次 `/api/health`，連唔到就喺頂部出紅字（同 Möbius 個維護簾同一個思路，但只係提示，唔會鎖住你）
+
+![電腦手機框](docs/desktop.png)
+
+## 5. StarHub 外殼
+
+![首頁](docs/home.png)
+
+| 位置 | 做咩 |
+|---|---|
+| 首頁 | 日期／第幾天／協作者名／「又見面了」／主動·世界書·記憶·對話回顧 |
+| ☰ | 對話設置、對話索引、模型·推理強度、佈局、記憶、MCP、改 code、語音、專注、環境檢查 |
+| ▤ 佈局 | 逐句式／段落式／劇本、顯示頭像、兩個名字 |
+| ◫ 對話 | 開新對話、改名、刪除、切換、搜尋訊息 |
+| ⚙ | 接口地址／Key／模型名／視覺模型 |
+
+對話入面：
+
+![對話](docs/chat.png)
+
+- 頭像＋氣泡；點氣泡出操作：**重 roll、複製、修改、分支、上下文起點、刪除**
+- 每條訊息下面有 **模型 · tokens · 時間**（tokens 係估算，唔係供應商回傳）
+- 協作者嘅旁白收做「**思考摘要 ▾**」，點開先睇
+- **＋** 打開「加入內容」：最近照片／拍照／照片圖庫／選取文件／工具箱／**上下文賬本**／心底話
+
+![加入內容](docs/plus.png)
+
+**上下文賬本**：睇上一輪嘅模型、輸入／輸出 tokens、歷史條數、記憶條數、工具數、prompt 指紋，同成段 system 原文。
+
+模型同推理強度：
+
+![模型](docs/model.png)
+
+> 呢版係「樣＋核心工具」：外觀主題（ wallpaper、精調、思考流光、方案）、世界書、應用桌面、供應商多帳戶、真實 token 用量／緩存命中率未做。
+> 世界書暫時會開 `persona.md` 俾你改。
+
+## 6. MCP 工具
+
+按 **具** → **＋** → 填名稱、類型、指令或網址 → **測試連線**。
+見到工具清單就代表通；之後聊天時模型會自己決定要唔要呼叫。
+
+![MCP](docs/mcp.png)
+
+### stdio（喺你電腦跑一個 MCP server）
+
+| 用途 | 指令 | 參數 |
+|---|---|---|
+| 讀寫檔案 | `npx` | `-y @modelcontextprotocol/server-filesystem ~/Documents` |
+| 上網抓頁 | `uvx` | `mcp-server-fetch` |
+| GitHub | `npx` | `-y @modelcontextprotocol/server-github`（要喺「環境變數」填 `{"GITHUB_PERSONAL_ACCESS_TOKEN":"ghp_..."}`） |
+| 自己寫 | `python3` | `my_mcp.py` |
+
+第一次跑 `npx` 會慢（要下載），測試時等一等。
+
+### http（遠端 MCP）
+
+填完整網址（多數以 `/mcp` 結尾），需要 token 就喺 Headers 填
+`{"Authorization":"Bearer xxx"}`。
+
+### 佢點樣用工具
+
+模型輸出 `[[MCP:伺服器.工具 {"參數":...}]]` → 系統真係去執行 → 結果回灌 →
+模型再開口。一次最多 3 個工具、最多 2 輪，失敗會照實同你講（唔會假裝成功）。
+每次呼叫都記入 `tool_calls` 表，可以審計。
+
+> ⚠️ stdio MCP = 你部電腦上跑任意指令。只加你信得過嘅 server。
+
+## 7. 改 code（新）
+
+按 **碼**：左邊揀檔案，下面直接改，**儲存**，再 **重啟 app**。
+
+![改 code](docs/code.png)
+
+- 改 `.html` → 儲存後 reload 就見到
+- 改 `.py` → 要按「重啟 app」（會斷線幾秒，自動重連）
+- 每次儲存自動備份去 `.backups/<時間>/`
+- 只可以改專案內、指定副檔名（.py/.html/.css/.js/.json/.md/.txt/.sh/.yml）
+- 路徑有 `..` 或超出專案一律拒絕
+
+## 8. 心底話（雙方思考）
+
+輸入框左邊 **＋** 可以加一段「心底話」。呢段字**唔會**直接送入模型，
+模型只會收到：
+
+```
+〔這條訊息附有使用者的心裡話 · 9 字 · #12〕
+```
+
+佢想知就要自己呼叫 `read_user_thought(message_id)`；系統會驗證編號、
+記錄首次讀取時間，之後呢段心底話由伺服器鎖定，唔可以再改。
+
+- 未讀：點一下自己氣泡下面嘅心底話可以改／清空
+- 已讀：會標「已讀」，唯讀
+- 每次發送帶 `client_turn_id`，重試唔會重複寫入
+- 上限 4000 字，超過直接拒絕（唔會偷偷截斷）
+
+![心底話](docs/thought.png)
+
+## 9. 語音（講 → 聽）
+
+撳右上 **話** 進入通話畫面：
+
+1. 第一次會問麥克風權限 → 允許
+2. 講完停一秒，佢會自己送出去
+3. 回覆會**逐句**讀出（講完一句先合成下一句，唔會等整段）
+4. 講嘢嘅時候會關咪，避免自己把聲再觸發自己（外放都唔會自問自答）
+5. 「靜音」關咪但照讀；「鍵盤」可以打字；「掛斷」收線
+
+![語音](docs/voice.png)
+
+**限制（老實講）**：呢版用瀏覽器內建語音辨識 + 朗讀，唔使 key、
+唔使錢，但——
+
+- iPhone Safari 嘅語音辨識睇 iOS 版本，唔得就用「鍵盤」打字，**朗讀一定得**
+- 未做 PDF 第 4–7 章嘅 server 端 PCM 串流（TTS 供應商 + 0.5 秒緩衝排程），
+  所以「首聲延遲」係瀏覽器 TTS 嘅速度，唔係真正串流級
+- 未做插話打斷（同 PDF 一致，v1 只做輪流講）
+
+**手機用語音之前一定要 HTTPS**：
+
+```bash
+./tunnel.sh          # 需要 cloudflared；會印一條 https://xxxx.trycloudflare.com
+# 或者
+./make-cert.sh && python3 app.py --https
+```
+
+## 10. 專注模式（視頻陪伴）
+
+撳右上 **視** → 寫低今場想做咩 → 開始。之後相機會開住，計時器行，佢會：
+
+- 本地眼每 250ms 睇一次畫面變化（郁動／靜止／光暗），呢層唔花錢、唔上傳
+- 有變化先上傳一格 JPEG；冇變化就每 10 秒先「想」一次（呢層先花錢）
+- 觀察結果係結構化 JSON：scene／subject_state／salience／uncertain／comment
+- 只有佢覺得值得講、而且狀態係「待機」先會開口；你一打字，佢即刻收聲（代際 +1）
+- 結束之後自動寫一條記憶：「專注 N 分鐘做 X，觀察咗 M 次，多數係專心」
+
+![專注模式](docs/focus.png)
+
+**要一個識睇圖嘅模型**：去「設」填「視覺模型」（例如 `gpt-4o-mini`、`qwen-vl-max`）。
+留空就用你原本個模型；如果佢唔支援圖片，畫面會提示一次，然後暫停觀察 5 分鐘，
+相機同計時照行。
+
+**私隱**：原始畫面只喺記憶體，唔會落碟、唔會入 log、唔會入備份；
+但每次「觀察」會將一幅 JPEG 送去你嘅模型供應商。唔想上傳就唔好開「視」。
+
+**同 PDF 嘅差距**：PDF 第 9–10 章嘅雙向實時通道（WebSocket + 串流音訊 + 插話仲裁）
+未做；呢版係「定時觀察 + 主動開口 + 你一講就停」嘅版本，狀態機（IDLE/LISTENING/
+GENERATING/SPEAKING/INTERRUPTED）同代際位已經照住實作，所以之後接 WebSocket 唔使重寫。
+
+## 11. 四份 PDF 進度
+
+| PDF | 狀態 | 已有 | 差咩 |
+|---|---|---|---|
+| 記憶系統 | ✅ 基本完成 | 單庫、UTC、水位線打標、召回預算、分層 prompt + 指紋、軟刪 | 動作標記（WALLET/REMIND）、失敗回灌、還原演習 |
+| 雙方思考 | ✅ 基本完成 | 人類附言欄、存在標記、`read_user_thought` 工具、讀取狀態＋事件、已讀鎖定、未讀可改（含歷史表）、`thought` 旁白氣泡 | 多用戶隔離（目前單人）、工具說明嘅顯示開關 |
+| 實時語音 | 🟡 瀏覽器版可用 | 講→聽、逐句朗讀、靜音／鍵盤／掛斷、句子穩定切分（唔會讀出暗號） | server 端 TTS + PCM 排程、插話、雙語 EN/ZH |
+| 視頻陪伴 | 🟡 專注模式 MVP | 鏡頭、本地眼（郁動偵測）、自適應上傳（1–10 秒）、結構化觀察、主動開口、你一講即停、結束入記憶 | 雙向 WebSocket、串流音訊、插話仲裁完整版、本地姿態模型 |
+
+排序上，下一步係**雙方思考**（只改資料表同 prompt，唔需要新服務），
+之後**語音**，最後**視頻**。語音同視頻都一定要先過 HTTPS。
+
+## 12. HTTPS（做語音/相機之前必須）
+
+iOS 只准 HTTPS 用麥克風／相機。
+
+```bash
+./make-cert.sh && python3 app.py --https     # 自簽，手機要接受警告
+# 或者最穩：
+brew install cloudflared && cloudflared tunnel --url http://localhost:8000
+```
+
+## 13. 備份
+
+```bash
+mkdir -p backups && cp memory.db "backups/memory-$(date +%F).db"
+```
+
+備份要試過還原先算數。
+
+## 14. 安全（重要）
+
+呢個 app 冇登入：
+
+- 同一個 Wi-Fi 嘅任何人都開得到你嘅對話、記憶，**改得到你嘅 code**
+- 唔好 router port-forward 出公網
+- 出街用就加 Cloudflare Access 或 Tailscale
+- 改 code 之前，至少備份一次 `app.py`（儲存時已經自動留底）
+
+## 15. 檔案結構
+
+```
+starhub-lite/
+├── app.py                  # HTTP + SQLite + LLM + 記憶 + 工具迴圈
+├── mcp_client.py           # 極簡 MCP client（stdio / streamable http）
+├── static/app.html         # 手機介面（單檔，冇 build step）
+├── static/manifest.webmanifest + icon-*.png
+├── persona.md              # 人格設定
+├── .env.example
+├── make-cert.sh            # 自簽憑證
+├── start.command           # 雙擊啟動
+├── tunnel.sh               # 一鍵開臨時 HTTPS（cloudflared）
+├── selftest.py             # 42 項驗收（temp 環境，唔會掂真 DB）
+├── CHECKLIST.md            # 手機逐項實測清單
+├── uploads/                # 你喺 app 內上傳嘅相／檔案（唔會入備份）
+├── docs/                   # 截圖（首頁／對話／加入內容／模型／MCP／語音／專注）
+└── dev/
+    ├── mock_llm.py         # 假 LLM，離線試 UI
+    ├── fake_mcp.py         # 假 MCP（stdio），測工具迴圈
+    └── fake_mcp_http.py    # 假 MCP（http + SSE）
+```
+
+## 16. 同 AI 迭代嘅正確講法
+
+一次一件事，講「邊份 PDF、第幾章、要見到咩」：
+
+> 照《雙方思考功能實現教程》第 1–5 章，加人類附言欄同 `read_user_thought` 工具。
+> 先寫一個會失敗嘅測試（紅），再改到過（綠）。改完要跑得返，唔好一次改三樣。
+
+## 17. 環境檢查（手機實測用）
+
+「設」→ **環境檢查**：一次過列出瀏覽器層（HTTPS、相機、麥克風、語音）同伺服器層
+（Python、資料庫、模型接口、MCP、憑證、磁碟）嘅狀態，唔通嘅項目直接寫「點修」。
+
+![環境檢查](docs/diag.png)
+
+- 淺檢查：唔會花錢、唔會連模型
+- 「深入檢查模型」：真連一次，量延遲
+- 「檢查 MCP」：逐個伺服器連一次，數工具
+
+手機實測逐步清單：[CHECKLIST.md](CHECKLIST.md)
+
+## 18. 驗收（一鍵跑）
+
+```bash
+python3 selftest.py
+```
+
+佢會喺 temp 目錄複製一份乾淨專案，起假 LLM、假 MCP（stdio + http）、假 HTTPS，
+逐項跑 38 個檢查，唔會掂你真正嘅 `memory.db`：
+
+| 組 | 檢查 |
+|---|---|
+| 聊天／記憶 | 串流、暗號剝除、水位線打標、摘要標籤、磁鐵召回 |
+| 雙方思考 | 標記、讀取工具、seen 時間、已讀 409、超長 400 |
+| MCP | stdio 儲存／測試／呼叫、http SSE、聊天工具迴圈（真係執行） |
+| 編輯器 | 清單、讀、寫、自動備份、路徑穿越防護 |
+| 專注模式 | 開場、首次觀察、too_soon、same_frame、完場摘要、寫入記憶 |
+| 語音 | 句子事件、唔讀暗號、能力查詢 |
+| 重啟 | 重啟後仲上得返 |
+| 升級 | 舊 schema 自動加欄、舊資料完整 |
+| HTTPS | 起得返、回報 secure |
+| 診斷 | 淺檢查唔花錢、模型真連、MCP 逐個連 |
+| 外殼 | 多對話、重 roll、修改、分支、刪除、搜尋、上傳附件、賬本 |
+| 角色／世界書 | 角色 CRUD、開場白、人格注入；世界書三種觸發 |
+
+最近一次結果：**74 PASS / 0 FAIL**。
+
+## 19. 冇 Key 都想試 UI？
+
+```bash
+python3 dev/mock_llm.py 8899
+LLM_API_BASE=http://127.0.0.1:8899/v1 LLM_API_KEY=x LLM_MODEL=mock python3 app.py
+```
+
+測試 MCP：`python3 dev/fake_mcp.py`（stdio）或 `python3 dev/fake_mcp_http.py 8898`（http）。
+
+## 20. 角色（新）
+
+「☰ → 角色」可以開多個協作者：名字、標籤、人格、開場白。㩒角色卡就將**目前對話**換成佢；
+開新對話可以揀角色，開場白會自動入對話。人格會覆蓋 `persona.md`，寫入 prompt 嘅 `[persona]`。
+
+![角色](docs/roles.png)
+
+## 21. 完整版路線圖
+
+你話要「完整版」——Möbius 有 20+ 個模組，以下係對應清單同現況（✅ 有、🟡 簡化、⏳ 未做）：
+
+| 模組 | 現況 | 下一步 |
+|---|---|---|
+| 對話 / 多對話 / 分支 | ✅ | — |
+| 記憶（標籤＋召回） | ✅ | 自動摘要、重要度 |
+| 雙方思考（心底話） | ✅ | 多用戶 |
+| 角色 roles | ✅ | 角色卡頭像上傳 |
+| 世界書 lorebook | ✅ | 常駐／關鍵詞／遞歸（下步：遞歸多層、優先級 UI） |
+| 朋友圈 moments | 🟡 | 發帖／讚／留言＋角色回覆（下步：定時自動發、圖片） |
+| 主動訊息 | 🟡 專注模式有 | 定時／事件觸發 |
+| 語音 VoiceUI | 🟡 瀏覽器 | 波形、打斷、server PCM |
+| 錢包 wallet | ⏳ | 記帳＋動作標記 |
+| 日曆 calendar-ai | ⏳ | 提醒、日程注入 |
+| 群組 groups | ⏳ | 多角色同場 |
+| 共讀 reading / notebook | ⏳ | 角色陪讀、筆記 |
+| 商店 shop / peek / side-chat | ⏳ | 最後 |
+| 主題 / 桌布 / 外觀 | ⏳ | 外觀、精調、思考流光 |
+| 多供應商帳戶 | ⏳ | 供應商＋Key 清單 |
+| APK / 同步 / 加密 | ⏳ | 最後 |
+
+建議節奏：**每週 1–2 個模組**，每個都要過 `selftest.py` 同手機實測。完整版大約 4–6 週。
+
+## 22. 世界書（新）
+
+「☰ → 世界書」：每條設定有名、關鍵詞、模式、內容。
+
+- **常駐**：每次都在（用喺世界觀、硬規則）
+- **關鍵詞**：你講到先注入（例：講「舊屋」先出舊屋設定）
+- **遞歸**：命中其他設定先出現（二層關聯）
+
+命中先入 prompt 嘅 `[world]`，唔命中唔花 token；有 1200 字預算，超咗由低優先嘅開始截。
+開場白、角色、世界書三者可以一齊用。
+
+![世界書](docs/lore.png)
+
+## 23. UI 改版（Möbius 手機感）
+
+- **桌布**：晨霧／暖砂／夜藍，鋪滿成部機（連 header 同 footer）
+- **狀態欄**：時間、訊號、電量；可喺「佈局」關掉
+- **App 圖示格**：對話／角色／世界書／記憶／語音／專注／工具／設定
+- **iMessage 氣泡**：你嘅係藍色漸變、右邊；小機係灰色、左邊；圓角尾巴
+- **夜藍桌布**：氣泡、文字自動轉深色底
+
+「▤ 佈局」可以即時換桌布、開關狀態欄、改氣泡樣式（逐句／段落／劇本）同兩個名字。
+
+## 24. 朋友圈（新）
+
+「🌸 朋友圈」或「☰ → 朋友圈」：角色會發帖，你可以讚、留言，角色會用自己人格回你一句。
+「＋」留空＝叫佢自己寫一條（會參考角色人格同最近記憶）。
+
+![朋友圈](docs/moments.png)
+
+## 25. 伺服器語音（C）
+
+`/api/tts` 用 macOS 內建 `say`（預設 Sinji 粵語）＋ `afconvert` 轉 m4a，零依賴、免 key。
+通話畫面會優先播伺服器音檔；失敗（例如唔係 macOS）自動退回瀏覽器 TTS。
+
+驗證：`curl -X POST /api/tts -d '{"text":"你好"}'` 回 `audio/mp4`（本機實測 13KB）。
+
+> 下一步 A（官方 MCP SDK）要 Python 3.10+；D（Pipecat 實時語音）要獨立進程。兩者都要另開一輪做，唔可以同 C 一次過上。
+
+## Phase 2 surfaces
+
+Phase 2 adds three read-only product surfaces while retaining the existing app:
+
+- **Archive** indexes uploaded image/video/audio files and active memory summaries.
+- **Training Slip** summarizes saved Focus sessions and observations.
+- **Device Hub** shows local server, HTTPS/voice and configured MCP status.
+
+See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 2 API additions do not change the SQLite schema.
