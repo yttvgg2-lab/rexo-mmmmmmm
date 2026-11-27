@@ -2356,9 +2356,16 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 start=int(body["source_start_msg_id"]) if body.get("source_start_msg_id") is not None else None
                 end=int(body["source_end_msg_id"]) if body.get("source_end_msg_id") is not None else None
-            except (TypeError,ValueError):return self._json({"ok":False,"error":"invalid source message range"},400)
+                if (start is not None and start < 1) or (end is not None and end < 1) or (start is not None and end is not None and start > end):
+                    raise ValueError()
+            except (TypeError,ValueError):return self._json({"ok":False,"error":"來源訊息範圍無效"},400)
             con=db()
             try:
+                if role_id is not None and not con.execute("SELECT 1 FROM roles WHERE id=?",(role_id,)).fetchone():
+                    return self._json({"ok":False,"error":"角色不存在"},404)
+                for message_id in (start,end):
+                    if message_id is not None and not con.execute("SELECT 1 FROM messages WHERE id=?",(message_id,)).fetchone():
+                        return self._json({"ok":False,"error":"來源訊息不存在"},404)
                 version=con.execute("SELECT COALESCE(MAX(version),0)+1 FROM memory_diary_entries WHERE entry_date=? AND role_id IS ? AND kind=?",
                                     (date,role_id,kind)).fetchone()[0]
                 cur=con.execute("""INSERT INTO memory_diary_entries
