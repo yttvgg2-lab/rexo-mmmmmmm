@@ -751,6 +751,8 @@ def test_mobicus_messaging(env):
     con.commit()
     con.close()
     status, receipt = post(env.base + "/api/mobicus/messages/read", {"message_ids": [mid]})
+    found = get(env.base + "/api/mobicus/messages/search?q=" + urllib.parse.quote("讀取回條測試訊息"))
+    lookup = get(env.base + "/api/mobicus/messages/lookup?id=" + str(mid))
     con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
     row = con.execute(
         "SELECT delivered_at,read_at FROM mobicus_message_receipts WHERE message_id=?", (mid,)).fetchone()
@@ -760,6 +762,10 @@ def test_mobicus_messaging(env):
     check("Mobicus Messages：讀取後保存已讀回條",
           status == 200 and receipt.get("marked") == 1 and row and row[1] is not None,
           {"response": receipt, "receipt": row})
+    check("Mobicus Messages：搜尋舊訊息及引用定位",
+          any(x.get("id") == mid for x in found.get("results", []))
+          and (lookup.get("message") or {}).get("id") == mid,
+          {"search": found, "lookup": lookup})
     check("Mobicus Knock：讀取後排程 30 分鐘跟進",
           follow and follow[0] == "pending" and follow[1] > time.time(),
           follow)
