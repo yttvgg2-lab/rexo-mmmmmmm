@@ -1321,6 +1321,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._auth_status()
         if p == "/api/health":
             return self._json({"ok": True})
+        # The login page and its static assets must be reachable before authentication.
+        # The application APIs below remain protected by the admin session.
         if not self._require_admin():
             return
         if p.startswith("/uploads/"):
