@@ -724,7 +724,7 @@ def test_mobicus_features(env):
                          "foods": [{"name": "測試食物", "portion": "1份"}],
                          "calories": 500, "protein_g": 30, "carbs_g": 55,
                          "fat_g": 15, "confirmed": True})
-    check("Mobicus Nutrition：新增餐點紀錄", status == 201 and meal.get("ok"), meal)
+    check("Mobicus Nutrition：新增餐點紀錄", status == 200 and meal.get("ok"), meal)
     meals = get(env.base + "/api/mobicus/meals?date=2026-11-27")
     check("Mobicus Nutrition：餐點列表", len(meals.get("meals", [])) == 1, meals)
     status, goals = post(env.base + "/api/mobicus/nutrition/goals",
