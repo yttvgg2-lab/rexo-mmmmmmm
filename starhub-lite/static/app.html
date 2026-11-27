@@ -1548,7 +1548,8 @@ async function send(){
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({text, thought: thought || null, client_turn_id: turnId}),
     });
-    if (!res.ok || !res.body) throw new Error('伺服器沒有回應');
+    if(res.status===409 || res.status>=500) recoveryEligible=true;
+    if (!res.ok || !res.body) throw new Error(res.status===401?'管理員登入已逾時，請重新登入':'伺服器回應 '+res.status);
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -3437,7 +3438,7 @@ async function send(){
   const atts = SH.atts.slice();
   SH.atts = []; updateAttBar();
   const turnId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
-  let acc = '';
+  let acc = '', recoveryEligible=false;
   try{
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -3481,6 +3482,12 @@ async function send(){
       }
     }
   }catch(e){
+    if(e instanceof TypeError) recoveryEligible=true;
+    if(!recoveryEligible){
+      bubble.textContent='⚠️ '+e.message;
+      addSys(e.message);
+      return;
+    }
     bubble.textContent = '⚠️ 連線中斷，正在嘗試恢復訊息…';
     let recovered=false;
     for(let attempt=0;attempt<12;attempt++){
