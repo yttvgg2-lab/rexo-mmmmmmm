@@ -3915,10 +3915,10 @@ function initStarHub(){
   };
   loadPrefs().then(()=>{
     revealDashboard();
-    Promise.all([loadConvs(),loadHistory()]).then(()=>renderHome()).catch(()=>{});
+    loadConvs().then(()=>{renderHome();return loadHistory();}).catch(()=>loadHistory());
   }).catch(()=>{
     revealDashboard();
-    Promise.all([loadConvs(),loadHistory()]).catch(()=>{});
+    loadConvs().then(()=>loadHistory()).catch(()=>{});
   });
   netWatch();
 }
