@@ -2046,7 +2046,7 @@ class Handler(BaseHTTPRequestHandler):
             cid = int((q.get("conv") or [active_conv()])[0])
             rows = con.execute(
                 "SELECT m.id, m.role, m.content, m.thought, m.user_thought, m.thought_seen_at, m.created_at,"
-                " m.conversation_id, m.attachments, m.model, m.tokens, m.context_start, m.meta_json,"
+                " m.conversation_id, m.client_turn_id, m.attachments, m.model, m.tokens, m.context_start, m.meta_json,"
                 " r.delivered_at AS delivered_at, r.read_at AS read_at "
                 "FROM messages m LEFT JOIN mobicus_message_receipts r ON r.message_id=m.id "
                 "WHERE m.conversation_id=? AND m.archived=0 ORDER BY m.id DESC LIMIT 60",
