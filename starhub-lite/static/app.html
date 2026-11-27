@@ -2875,9 +2875,10 @@ function appendCitedText(target,value){
   let last=0, match;
   while((match=pattern.exec(source))){
     if(match.index>last)target.appendChild(document.createTextNode(source.slice(last,match.index)));
+    const citedId=Number(match[1]);
     const link=document.createElement('button');link.type='button';link.textContent=match[0];
     link.style.cssText='border:0;background:transparent;color:var(--accent,#6b5b95);text-decoration:underline;padding:0;cursor:pointer;font:inherit';
-    link.onclick=e=>{e.stopPropagation();openMessageReference(Number(match[1]));};
+    link.onclick=e=>{e.stopPropagation();openMessageReference(citedId);};
     target.appendChild(link);last=pattern.lastIndex;
   }
   if(last<source.length)target.appendChild(document.createTextNode(source.slice(last)));
