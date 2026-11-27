@@ -208,7 +208,7 @@ def handle_get(handler, path, db):
             now = time.time()
             con.execute(
                 "UPDATE mobicus_knock_events SET status='delivered',delivered_at=? "
-                "WHERE status='pending' AND (due_at IS NULL OR due_at<=?)", (now,))
+                "WHERE status='pending' AND (due_at IS NULL OR due_at<=?)", (now, now))
             sql = "SELECT * FROM mobicus_knock_events"
             args = ()
             if status != "all":
