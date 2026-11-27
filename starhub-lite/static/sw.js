@@ -1,11 +1,34 @@
-/* StarHub Lite notification worker. Scheduling remains in the open app; this worker displays notifications. */
+/* Mobicus service worker: visible Web Push notifications and click-to-open. */
+self.addEventListener('push', event => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch (e) {
+    payload = {body: event.data ? event.data.text() : ''};
+  }
+  const title = String(payload.title || 'Mobicus').slice(0, 100);
+  const options = {
+    body: String(payload.body || '你有一則新提醒。').slice(0, 240),
+    tag: String(payload.tag || 'mobicus-notification').slice(0, 100),
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: {url: String(payload.url || '/').slice(0, 500)}
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
+  const target = new URL((event.notification.data || {}).url || '/', self.location.origin).href;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
     for (const client of windows) {
-      if ('focus' in client) return client.focus();
+      if (client.url === target && 'focus' in client) return client.focus();
     }
-    if (self.clients.openWindow) return self.clients.openWindow('/');
+    for (const client of windows) {
+      if ('navigate' in client && 'focus' in client) {
+        await client.navigate(target);
+        return client.focus();
+      }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow(target);
   })());
 });
