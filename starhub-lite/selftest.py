@@ -168,6 +168,17 @@ def test_chat_and_memory(env):
     mems = get(env.base + "/api/memories")
     check("記憶列表有摘要同標籤", bool(mems["memories"]) and bool(mems["memories"][0]["tags"]), mems)
 
+    mem_status = get(env.base + "/api/memory/status")
+    check("Memory Center 狀態 API", mem_status.get("ok") is True and
+          "exact_tags" in mem_status.get("retrieval_lanes", []), mem_status)
+    two_char = get(env.base + "/api/memory/search?q=" + urllib.parse.quote("豆豆"))
+    check("混合召回：兩字中文名稱精確命中",
+          any("豆豆" in (x.get("summary", "") + (x.get("detail") or "")) for x in two_char.get("results", [])),
+          two_char)
+    trigram = get(env.base + "/api/memory/search?q=" + urllib.parse.quote("養咗隻貓叫豆豆"))
+    check("混合召回：中文三元組檢索 API 可用",
+          isinstance(trigram.get("results"), list), trigram)
+
     ev = sse(env.base + "/api/chat", {"text": "豆豆今日點呀", "client_turn_id": "t2"})
     done = [e for e in ev if e["type"] == "done"][0]
     check("磁鐵召回命中舊事", bool(done.get("memories_used")), done.get("memories_used"))
