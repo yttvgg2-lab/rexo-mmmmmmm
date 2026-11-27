@@ -546,6 +546,21 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 .phone.home-mode{background:#fff!important}#netbar{margin-left:306px}
 @media(max-width:700px){.imessage-sidebar{display:none}.phone>header{padding:0 12px}#feed{margin:0;padding:16px 13px 22px}.phone>footer{margin:0;padding:9px 10px calc(9px + env(safe-area-inset-bottom))}#netbar{margin:0}#feed .bubble{max-width:84%!important}.phone>header .title{font-size:15px}}
 @media(min-width:701px) and (max-width:900px){.imessage-sidebar{width:260px}.phone>header{padding-left:280px}#feed{margin-left:260px}.phone>footer{margin-left:260px}#netbar{margin-left:260px}}
+.mc-tabs{display:flex;gap:8px;margin:12px 0}
+.mc-tabs button{flex:1;border:1px solid #e4e4e8;background:#f7f7f9;border-radius:12px;padding:10px;font:inherit;font-size:13px;color:#555}
+.mc-tabs button.on{background:#e5f1ff;border-color:#9ccaff;color:#0868c7;font-weight:650}
+.mc-toolbar{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}
+.mc-toolbar input[type=search],.mc-toolbar select{flex:1;min-width:120px}
+.mc-entry-meta{font-size:11px;color:#777;margin-top:7px;line-height:1.6}
+.mc-entry-source{font-size:12px;color:#555;background:#f7f7f9;border-radius:10px;padding:9px;margin-top:8px;white-space:pre-wrap}
+.mc-investigation{border:1px solid #e6e6eb;border-radius:14px;padding:12px;margin:9px 0;background:#fff}
+.mc-investigation h3{font-size:14px;margin:0 0 5px}
+.mc-investigation p{font-size:12px;color:#666;white-space:pre-wrap}
+.mc-chip{display:inline-block;border-radius:20px;background:#f0eef5;color:#625b70;padding:3px 8px;font-size:11px;margin:3px 4px 3px 0}
+.mc-evidence{border-left:3px solid #c8c3d2;padding:7px 10px;margin:8px 0;background:#faf9fb;font-size:12px}
+.mc-evidence.supports{border-color:#26966b}.mc-evidence.contradicts{border-color:#d65a5a}.mc-evidence.scattered{border-color:#d49a38}
+#mcEntryEditor input,#mcEntryEditor textarea,#mcInvestigationsPane input,#mcInvestigationsPane textarea{width:100%;box-sizing:border-box;border:1px solid #dddde4;border-radius:10px;padding:10px;font:inherit;background:#fff}
+@media(prefers-color-scheme:dark){.mc-investigation{background:#25252a;border-color:#444}.mc-entry-source,.mc-evidence{background:#29292e;color:#ddd}.mc-tabs button{background:#29292e;color:#ccc;border-color:#444}.mc-tabs button.on{background:#19314b;color:#9dccff}}
 </style>
 
 </head>
@@ -590,7 +605,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="roles"><i style="background:#a78bfa">🎭</i><span>角色</span></button>
       <button class="appicon" data-go="lore"><i style="background:#34d399">📖</i><span>世界書</span></button>
       <button class="appicon" data-go="moments"><i style="background:#fb7185">🌸</i><span>朋友圈</span></button>
-      <button class="appicon" data-go="memory"><i style="background:#fbbf24">❀</i><span>記憶</span></button>
+      <button class="appicon" data-go="memory"><i style="background:#fbbf24">❀</i><span>Memory Center</span></button>
       <button class="appicon" data-go="voice"><i style="background:#f472b6">🎙</i><span>語音</span></button>
       <button class="appicon" data-go="focus"><i style="background:#818cf8">◉</i><span>專注</span></button>
       <button class="appicon" data-go="clock"><i style="background:#0a84ff">◷</i><span>鬧鐘／計時</span></button>
@@ -734,7 +749,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <div class="srow" data-menu="roles"><div>角色<small>切換協作者、人格、開場白</small></div><span class="go">›</span></div>
       <div class="srow" data-menu="model"><div>模型 · 推理強度<small id="menuModel">—</small></div><span class="go">›</span></div>
       <div class="srow" data-menu="layout"><div>佈局<small>氣泡、頭像、名字</small></div><span class="go">›</span></div>
-      <div class="srow" data-menu="memory"><div>記憶</div><span class="go">›</span></div>
+      <div class="srow" data-menu="memory"><div>Memory Center<small>記憶庫、搜尋、調查與證據</small></div><span class="go">›</span></div>
       <div class="srow" data-menu="mcp"><div>MCP 工具<small>工具箱</small></div><span class="go">›</span></div>
       <div class="srow" data-menu="code"><div>改 code</div><span class="go">›</span></div>
       <div class="srow" data-menu="voice"><div>語音通話</div><span class="go">›</span></div>
@@ -988,6 +1003,48 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="icon-btn" id="tagBtn" title="整理記憶">↻</button>
       <button class="icon-btn" data-close="memSheet">✕</button></div>
     <div class="sheet-body" id="memList"></div>
+  </section>
+
+  <!-- Memory Center -->
+  <section class="sheet tall" id="memoryCenterSheet" aria-label="Memory Center">
+    <div class="sheet-head"><h2>Memory Center</h2><div class="spacer"></div>
+      <button class="icon-btn" id="mcRefresh" title="重新整理">↻</button>
+      <button class="icon-btn" data-close="memoryCenterSheet">✕</button></div>
+    <div class="sheet-body">
+      <div id="mcStatus" class="mem"><div class="empty">讀取記憶系統狀態…</div></div>
+      <div class="mc-tabs" role="tablist">
+        <button class="on" data-mc-tab="entries">記憶條目</button>
+        <button data-mc-tab="investigations">記憶調查</button>
+      </div>
+      <section id="mcEntriesPane">
+        <div class="mc-toolbar">
+          <input id="mcSearch" type="search" placeholder="搜尋摘要或記憶正文">
+          <select id="mcEntryStatus"><option value="active">使用中</option><option value="archived">已封存</option><option value="deleted">已刪除（可復原）</option><option value="all">全部</option></select>
+          <button class="mini" id="mcSearchBtn">搜尋</button>
+        </div>
+        <div id="mcEntries"><div class="empty">載入記憶條目…</div></div>
+        <div id="mcEntryEditor" class="mem" hidden>
+          <strong>編輯記憶條目</strong>
+          <label for="mcEditSummary">摘要</label><input id="mcEditSummary" maxlength="500">
+          <label for="mcEditDetail">詳細內容</label><textarea id="mcEditDetail" rows="4"></textarea>
+          <div class="mc-toolbar"><label>類型</label><select id="mcEditKind"><option value="fact">事實</option><option value="preference">偏好</option><option value="event">事件</option><option value="note">筆記</option><option value="other">其他</option></select>
+          <label>可信度</label><input id="mcEditConfidence" type="number" min="0" max="1" step="0.05"></div>
+          <div class="mc-toolbar"><button class="btn" id="mcSaveEntry">儲存</button><button class="btn ghost" id="mcCancelEntry">取消</button></div>
+          <div class="result" id="mcEntryResult"></div>
+        </div>
+      </section>
+      <section id="mcInvestigationsPane" hidden>
+        <div class="mem">
+          <strong>建立新調查</strong>
+          <label for="mcInvestTitle">調查標題</label><input id="mcInvestTitle" maxlength="160" placeholder="例如：確認某件事的時間線">
+          <label for="mcInvestQuestion">要解答的問題</label><textarea id="mcInvestQuestion" rows="2" placeholder="寫下目前想查清楚的問題"></textarea>
+          <button class="btn" id="mcCreateInvestigation">建立調查</button>
+          <div class="result" id="mcInvestCreateResult"></div>
+        </div>
+        <div id="mcInvestigationList"><div class="empty">載入調查…</div></div>
+        <div id="mcInvestigationDetail"></div>
+      </section>
+    </div>
   </section>
 
   <!-- MCP 工具 -->
@@ -2000,7 +2057,140 @@ $('#testCfg').onclick = async () => {
   }finally{ btn.disabled = false; }
 };
 
-/* ---------- 記憶 ---------- */
+/* ---------- Memory Center ---------- */
+let mcEditingEntry = null;
+let mcActiveInvestigation = null;
+async function mcRequest(url, options){
+  const response = await fetch(url, Object.assign({cache:'no-store'}, options || {}));
+  const data = await response.json();
+  if(!response.ok) throw new Error(data.error || '請求失敗');
+  return data;
+}
+async function openMemoryCenter(){
+  openSheet('memoryCenterSheet');
+  await Promise.all([loadMemoryCenterStatus(),loadMemoryEntries(),loadInvestigations()]);
+}
+async function loadMemoryCenterStatus(){
+  const box=$('#mcStatus');
+  try{
+    const s=await mcRequest('/api/memory/status');
+    box.innerHTML='';
+    const line=el('div',null,'使用中記憶：'+(s.active_memories||0)+' · FTS5：'+(s.fts5_trigram?'可用':'未啟用')+' · 向量：'+(s.vector||'未設定'));
+    box.appendChild(line);
+    box.appendChild(el('div','mc-entry-meta','召回路徑：'+(s.retrieval_lanes||[]).join('、')+'。向量語意搜尋目前未啟用，不會以關鍵字分數冒充向量結果。'));
+  }catch(e){box.textContent='無法讀取記憶系統狀態：'+e.message;}
+}
+function setMemoryTab(tab){
+  document.querySelectorAll('[data-mc-tab]').forEach(b=>b.classList.toggle('on',b.dataset.mcTab===tab));
+  $('#mcEntriesPane').hidden=tab!=='entries';
+  $('#mcInvestigationsPane').hidden=tab!=='investigations';
+}
+document.querySelectorAll('[data-mc-tab]').forEach(b=>b.onclick=()=>setMemoryTab(b.dataset.mcTab));
+async function loadMemoryEntries(){
+  const box=$('#mcEntries'); if(!box)return;
+  box.innerHTML='<div class="empty">讀取記憶條目…</div>';
+  try{
+    const q=encodeURIComponent($('#mcSearch')?.value||'');
+    const status=encodeURIComponent($('#mcEntryStatus')?.value||'active');
+    const data=await mcRequest('/api/memory/entries?q='+q+'&status='+status);
+    box.innerHTML='';
+    if(!data.entries.length){box.appendChild(el('div','empty','沒有符合條件的記憶條目。'));return;}
+    data.entries.forEach(m=>{
+      const card=el('article','mem');
+      card.appendChild(el('p',null,m.summary||'（無摘要）'));
+      const meta=el('div','mc-entry-meta',(m.kind||'fact')+' · '+(m.status||'active')+' · 可信度 '+Number(m.confidence||0).toFixed(2)+' · '+(m.created_at||''));
+      card.appendChild(meta);
+      const tags=el('div','tags');(m.tags||[]).forEach(t=>tags.appendChild(el('span','tag',t.axis+':'+t.tag)));card.appendChild(tags);
+      if(m.source_content)card.appendChild(el('div','mc-entry-source','來源訊息 #'+m.source_msg_id+' · '+m.source_content.slice(0,500)));
+      const actions=el('div','srv-actions');
+      const edit=el('button','mini','編輯');edit.onclick=()=>openMemoryEntryEditor(m.id);
+      const toggle=el('button','mini',m.status==='active'?'封存':m.status==='archived'?'恢復':'恢復使用');
+      toggle.onclick=async()=>{
+        const next=m.status==='active'?'archived':'active';
+        try{await mcRequest('/api/memory/entries/'+m.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:next})});loadMemoryEntries();loadMemoryCenterStatus();}
+        catch(e){alert(e.message);}
+      };
+      const remove=el('button','mini danger',m.status==='deleted'?'已刪除':'軟刪除');
+      remove.disabled=m.status==='deleted';
+      remove.onclick=async()=>{if(!confirm('將這筆記憶標記為已刪除？原始聊天訊息不會刪除。'))return;try{await mcRequest('/api/memory/entries/'+m.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'deleted'})});loadMemoryEntries();loadMemoryCenterStatus();}catch(e){alert(e.message);}};
+      actions.append(edit,toggle,remove);card.appendChild(actions);box.appendChild(card);
+    });
+  }catch(e){box.innerHTML='';box.appendChild(el('div','empty','讀取失敗：'+e.message));}
+}
+async function openMemoryEntryEditor(id){
+  try{
+    const data=await mcRequest('/api/memory/entries/'+id),m=data.entry;
+    mcEditingEntry=id;$('#mcEntryEditor').hidden=false;
+    $('#mcEditSummary').value=m.summary||'';$('#mcEditDetail').value=m.detail||'';
+    $('#mcEditKind').value=m.kind||'fact';$('#mcEditConfidence').value=m.confidence??0.7;
+    $('#mcEntryResult').textContent='';
+    $('#mcEntryEditor').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }catch(e){alert(e.message);}
+}
+$('#mcSaveEntry').onclick=async()=>{
+  if(!mcEditingEntry)return;
+  const out=$('#mcEntryResult');out.className='result';out.textContent='儲存中…';
+  try{
+    await mcRequest('/api/memory/entries/'+mcEditingEntry,{method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({summary:$('#mcEditSummary').value,detail:$('#mcEditDetail').value,kind:$('#mcEditKind').value,confidence:Number($('#mcEditConfidence').value)})});
+    out.className='result ok';out.textContent='已儲存。';$('#mcEntryEditor').hidden=true;await loadMemoryEntries();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+$('#mcCancelEntry').onclick=()=>{$('#mcEntryEditor').hidden=true;mcEditingEntry=null;};
+$('#mcSearchBtn').onclick=loadMemoryEntries;
+$('#mcSearch').addEventListener('keydown',e=>{if(e.key==='Enter')loadMemoryEntries();});
+$('#mcEntryStatus').onchange=loadMemoryEntries;
+async function loadInvestigations(){
+  const box=$('#mcInvestigationList');if(!box)return;
+  box.innerHTML='<div class="empty">讀取調查…</div>';
+  try{
+    const data=await mcRequest('/api/memory/investigations');box.innerHTML='';
+    if(!data.investigations.length){box.appendChild(el('div','empty','尚未有調查。你可以先建立一個問題，再逐步收集線索和證據。'));return;}
+    data.investigations.forEach(item=>{
+      const card=el('article','mc-investigation');
+      card.appendChild(el('h3',null,item.title));
+      card.appendChild(el('p',null,item.question||'未設定目標問題'));
+      card.appendChild(el('div','mc-entry-meta',(item.status||'open')+' · '+item.clue_count+' 條線索 · '+item.evidence_count+' 項證據'));
+      const b=el('button','mini','開啟調查');b.onclick=()=>loadInvestigationDetail(item.id);card.appendChild(b);box.appendChild(card);
+    });
+  }catch(e){box.textContent='讀取調查失敗：'+e.message;}
+}
+$('#mcCreateInvestigation').onclick=async()=>{
+  const out=$('#mcInvestCreateResult');out.className='result';out.textContent='建立中…';
+  try{
+    const data=await mcRequest('/api/memory/investigations',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({title:$('#mcInvestTitle').value,question:$('#mcInvestQuestion').value})});
+    $('#mcInvestTitle').value='';$('#mcInvestQuestion').value='';
+    out.className='result ok';out.textContent='調查已建立。';await loadInvestigations();await loadInvestigationDetail(data.id);
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+async function loadInvestigationDetail(id){
+  const box=$('#mcInvestigationDetail');box.innerHTML='<div class="empty">讀取調查詳情…</div>';
+  try{
+    const d=await mcRequest('/api/memory/investigations/'+id),i=d.investigation;mcActiveInvestigation=id;box.innerHTML='';
+    const card=el('article','mem');card.appendChild(el('strong',null,'調查：'+i.title));card.appendChild(el('p',null,i.question||'未設定目標問題'));
+    const status=el('select');[['open','進行中'],['resolved','已解決'],['inconclusive','未有定論'],['archived','已封存']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;status.appendChild(o);});status.value=i.status;
+    const save=el('button','mini','更新狀態');save.onclick=async()=>{try{await mcRequest('/api/memory/investigations/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status.value})});await loadInvestigations();}catch(e){alert(e.message);}};
+    card.append(el('div','mc-entry-meta','狀態'),status,save);box.appendChild(card);
+    box.appendChild(el('h3',null,'線索與待解問題'));
+    (d.clues||[]).forEach(x=>{const row=el('div','mc-evidence', (x.kind==='question'?'待解問題：':'線索：')+x.content);box.appendChild(row);});
+    const clueForm=el('article','mem');clueForm.appendChild(el('strong',null,'新增線索'));const kind=el('select');
+    [['clue','線索'],['question','待解問題']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;kind.appendChild(o);});
+    const content=el('textarea');content.rows=2;content.placeholder='記錄一條具體線索或待解問題';
+    const addClue=el('button','btn','加入線索');addClue.onclick=async()=>{try{await mcRequest('/api/memory/investigations/'+id+'/clues',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kind.value,content:content.value})});await loadInvestigationDetail(id);await loadInvestigations();}catch(e){alert(e.message);}};
+    clueForm.append(kind,content,addClue);box.appendChild(clueForm);
+    box.appendChild(el('h3',null,'證據（必須連結來源）'));
+    (d.evidence||[]).forEach(x=>{const label={supports:'支持',scattered:'線索分散',contradicts:'反駁',undetermined:'未能判斷'}[x.judgment]||x.judgment;
+      const ev=el('div','mc-evidence '+x.judgment,label+' · '+(x.memory_summary||'原始訊息 #'+x.source_msg_id)+'\n'+(x.rationale||'未填寫判斷理由')+(x.source_content?'\n來源：'+x.source_content.slice(0,240):''));box.appendChild(ev);});
+    const evidenceForm=el('article','mem');evidenceForm.appendChild(el('strong',null,'從記憶條目加入證據'));
+    const entryId=el('input');entryId.type='number';entryId.min='1';entryId.placeholder='Memory Entry ID';
+    const judgment=el('select');[['supports','支持'],['scattered','線索分散'],['contradicts','反駁'],['undetermined','未能判斷']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;judgment.appendChild(o);});
+    const rationale=el('textarea');rationale.rows=2;rationale.placeholder='為何這項來源屬於此判斷？';
+    const addEvidence=el('button','btn','加入來源證據');addEvidence.onclick=async()=>{try{await mcRequest('/api/memory/investigations/'+id+'/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({memory_entry_id:Number(entryId.value),judgment:judgment.value,rationale:rationale.value})});await loadInvestigationDetail(id);await loadInvestigations();}catch(e){alert(e.message);}};
+    evidenceForm.append(entryId,judgment,rationale,addEvidence);box.appendChild(evidenceForm);
+  }catch(e){box.textContent='無法讀取調查：'+e.message;}
+}
+$('#mcRefresh').onclick=()=>{loadMemoryCenterStatus();loadMemoryEntries();loadInvestigations();};
 async function loadMemories(){
   const box = $('#memList');
   box.innerHTML = '<div class="empty">載入中…</div>';
@@ -2677,7 +2867,7 @@ function initStarHub(){
     if (k === 'search'){ closeSheet('menuSheet'); loadConvs(); openSheet('convSheet'); document.querySelector('#searchInput').focus(); }
     if (k === 'model'){ closeSheet('menuSheet'); openSheet('modelSheet'); loadModels(); }
     if (k === 'layout'){ closeSheet('menuSheet'); openSheet('layoutSheet'); }
-    if (k === 'memory'){ closeSheet('menuSheet'); openSheet('memSheet'); loadMemories(); }
+    if (k === 'memory'){ closeSheet('menuSheet'); openMemoryCenter(); }
     if (k === 'mcp'){ closeSheet('menuSheet'); openSheet('mcpSheet'); loadMcp(); }
     if (k === 'code'){ closeSheet('menuSheet'); openSheet('codeSheet'); loadFiles(); }
     if (k === 'voice'){ closeSheet('menuSheet'); openCall(); }
@@ -2779,7 +2969,7 @@ function initStarHub(){
     if (go === 'focus'){ openFocus(); return; }
     if (go === 'voice'){ openCall(); return; }
     if (go === 'moments'){ loadMoments(); openSheet('momentsSheet'); return; }
-    if (go === 'memory'){ openSheet('memSheet'); loadMemories(); return; }
+    if (go === 'memory'){ openMemoryCenter(); return; }
     if (go === 'roles'){ loadRoles(); openSheet('rolesSheet'); return; }
     if (go === 'lore'){ loadLore(); openSheet('loreSheet'); return; }
     if (go === 'mcp'){ openSheet('mcpSheet'); loadMcp(); return; }
