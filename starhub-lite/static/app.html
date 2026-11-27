@@ -2889,9 +2889,14 @@ function renderImessageConversations(){
  if(c.id!==SH.conv){await fetch('/api/conversations/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id})});await loadConvs();await loadHistory();}
  showView('chat');input.focus();};box.appendChild(b);}
 }
+let convLoadSeq = 0;
 async function loadConvs(){
+  const requestSeq = ++convLoadSeq;
   try{
-    const j = await (await fetch('/api/conversations')).json();
+    const r = await fetch('/api/conversations', {cache:'no-store'});
+    if (!r.ok) throw new Error('讀取對話列表失敗');
+    const j = await r.json();
+    if (requestSeq !== convLoadSeq) return;
     SH.convs = j.conversations || [];
     SH.conv = j.active || 1;
     const cur = SH.convs.find(c => c.id === SH.conv);
@@ -3023,10 +3028,15 @@ function renderMsg(m){
   feed.appendChild(wrap);
 }
 
+let historyLoadSeq = 0;
 async function loadHistory(){
+  const requestedConv = SH.conv;
+  const requestSeq = ++historyLoadSeq;
   try{
-    const r = await fetch('/api/messages?conv=' + SH.conv);
+    const r = await fetch('/api/messages?conv=' + encodeURIComponent(requestedConv), {cache:'no-store'});
+    if (!r.ok) throw new Error('讀取對話失敗');
     const {messages} = await r.json();
+    if (requestSeq !== historyLoadSeq || requestedConv !== SH.conv) return;
     feed.innerHTML = '';
     const day = el('div', 'day'); day.id = 'day'; feed.appendChild(day);
     setDay();
