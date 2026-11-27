@@ -187,6 +187,21 @@ CREATE TABLE IF NOT EXISTS thought_seen_events (
   message_id INTEGER NOT NULL UNIQUE,
   seen_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS clock_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK(kind IN ('alarm','timer','stopwatch')),
+  label TEXT NOT NULL,
+  due_at REAL,
+  duration_seconds INTEGER,
+  started_at REAL,
+  elapsed_seconds REAL NOT NULL DEFAULT 0,
+  laps TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  fired_at REAL,
+  conversation_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_clock_due ON clock_items(status, due_at);
 CREATE TABLE IF NOT EXISTS tool_calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   server TEXT, tool TEXT, args TEXT, ok INTEGER, error TEXT,
@@ -360,15 +375,26 @@ def tools_for_prompt(max_tools=24, with_thought_tool=False):
             lines.append(f"- {r['name']}.{t['name']}({params})：{(t.get('description') or '').strip()[:120]}")
             count += 1
     if with_thought_tool:
-        lines.append("- read_user_thought(message_id*)：讀取某條訊息附帶的人類心裡話（#id 由系統標記提供，"
-                     "只在有需要時讀；讀唔到就唔好猜）")
+        lines.append("- read_user_thought(message_id*)：讀取某條訊息附帶的人類心裡話")
         count += 1
-    if not lines:
-        return "", 0
+    lines.extend([
+        "- clock_create_alarm(label, when_iso)：建立鬧鐘；when_iso 必須是帶時區的 ISO 8601 日期時間",
+        "- clock_create_timer(label, duration_seconds)：建立倒數計時器，duration_seconds 為秒",
+        "- clock_list()：查看目前鬧鐘、計時器及秒錶",
+        "- clock_cancel(item_id*)：取消指定的鬧鐘或計時器",
+        "- stopwatch_start(label)：開始秒錶",
+        "- stopwatch_stop()：停止目前秒錶",
+        "- stopwatch_lap()：記錄目前秒錶圈數"
+    ])
+    count += 7
     text = ("你可以呼叫工具。MCP 工具用呢個格式，獨立一行輸出：\n"
             '[[MCP:伺服器.工具 {"參數":"值"}]]\n'
-            "讀人類心裡話就要用：\n"
-            '[[OPS_READ:{"name":"read_user_thought","args":{"message_id":42}}]]\n'
+            "StarHub 內建工具用呢個格式，獨立一行輸出：\n"
+            '[[OPS:{"name":"clock_create_timer","args":{"label":"休息","duration_seconds":1500}}]]\n'
+            "時鐘規則：使用 [time_now] 的本地時間與時區計算；建立鬧鐘時必須輸出帶時區的 ISO 8601 時間；"
+            "若日期或時間不清楚先詢問；不可只口頭聲稱已設定，必須呼叫工具並等待結果；"
+            "建立、取消或停止後只根據工具結果回覆。除非使用者明確要求，勿自行建立提醒。\n"
+            "讀人類心裡話用 [[OPS_READ:{...}]]。\n"
             "規則：一次一個工具，輸出後停手等【工具結果】；唔好假裝知道未呼叫嘅結果；"
             "失敗就照實講；唔需要工具就直接回覆。\n可用工具：\n" + "\n".join(lines))
     return text, count
@@ -488,16 +514,19 @@ def edit_user_thought(raw_id, value):
 
 
 def parse_ops_markers(text):
-    """[[OPS_READ:{"name":"read_user_thought","args":{"message_id":42}}]]"""
+    """解析 [[OPS:...]] 和舊版 [[OPS_READ:...]] 內建工具標記。"""
     out, idx = [], 0
+    text = text or ""
     while True:
-        i = text.find("[[OPS_READ:", idx)
-        if i < 0:
+        starts = [i for i in (text.find("[[OPS:", idx), text.find("[[OPS_READ:", idx)) if i >= 0]
+        if not starts:
             break
+        i = min(starts)
+        prefix = "[[OPS_READ:" if text.startswith("[[OPS_READ:", i) else "[[OPS:"
         j = text.find("]]", i)
         if j < 0:
             break
-        payload = text[i + len("[[OPS_READ:"):j].strip()
+        payload = text[i + len(prefix):j].strip()
         idx = j + 2
         try:
             obj = json.loads(payload)
@@ -505,9 +534,123 @@ def parse_ops_markers(text):
             args = obj.get("args") or {}
             if name and isinstance(args, dict):
                 out.append((name, args))
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, AttributeError):
             continue
     return out
+
+
+def clock_create_item(kind, label, when_iso=None, duration_seconds=None, conversation_id=None):
+    now = time.time()
+    label = (str(label or "").strip()[:80] or
+             {"alarm": "鬧鐘", "timer": "倒數計時", "stopwatch": "秒錶"}.get(kind, "時間工具"))
+    due_at = None
+    started_at = None
+    if kind == "alarm":
+        raw = str(when_iso or "").strip()
+        if not raw:
+            raise ValueError("鬧鐘需要明確的日期和時間")
+        try:
+            moment = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("時間格式請使用 ISO 8601，例如 2026-11-28T07:00:00+08:00")
+        if moment.tzinfo is None:
+            raise ValueError("鬧鐘時間必須包含時區")
+        due_at = moment.timestamp()
+        if due_at <= now:
+            raise ValueError("鬧鐘時間必須設定在未來")
+    elif kind == "timer":
+        try:
+            duration_seconds = int(duration_seconds)
+        except (TypeError, ValueError):
+            raise ValueError("倒數時間必須是秒數")
+        if duration_seconds < 1 or duration_seconds > 604800:
+            raise ValueError("倒數時間範圍是 1 秒至 7 日")
+        due_at = now + duration_seconds
+    elif kind == "stopwatch":
+        started_at = now
+    else:
+        raise ValueError("不支援的時間工具類型")
+    con = db()
+    cur = con.execute(
+        "INSERT INTO clock_items(kind,label,due_at,duration_seconds,started_at,elapsed_seconds,laps,status,conversation_id) "
+        "VALUES(?,?,?,?,?,0,'[]','active',?)",
+        (kind, label, due_at, duration_seconds, started_at, conversation_id))
+    item_id = cur.lastrowid
+    con.commit()
+    con.close()
+    return {"id": item_id, "kind": kind, "label": label, "due_at": due_at,
+            "duration_seconds": duration_seconds, "started_at": started_at, "status": "active"}
+
+
+def clock_builtin(name, args):
+    now = time.time()
+    if name == "clock_create_alarm":
+        item = clock_create_item("alarm", args.get("label"), args.get("when_iso") or args.get("when"),
+                                 conversation_id=args.get("conversation_id"))
+        return True, "已建立鬧鐘：" + item["label"] + "，時間 " + datetime.fromtimestamp(
+            item["due_at"]).astimezone().isoformat(timespec="minutes")
+    if name == "clock_create_timer":
+        seconds = args.get("duration_seconds")
+        item = clock_create_item("timer", args.get("label"), duration_seconds=seconds,
+                                 conversation_id=args.get("conversation_id"))
+        return True, f"已建立倒數計時：{item['label']}，{item['duration_seconds']} 秒後提醒"
+    if name == "clock_list":
+        con = db()
+        rows = con.execute(
+            "SELECT id,kind,label,due_at,duration_seconds,started_at,elapsed_seconds,laps,status "
+            "FROM clock_items WHERE status IN ('active','fired','stopped') ORDER BY id DESC LIMIT 30"
+        ).fetchall()
+        con.close()
+        return True, json.dumps([dict(r) for r in rows], ensure_ascii=False)
+    if name == "clock_cancel":
+        try:
+            item_id = int(args.get("item_id"))
+        except (TypeError, ValueError):
+            return False, "請提供要取消的 item_id"
+        con = db()
+        cur = con.execute("UPDATE clock_items SET status='cancelled' WHERE id=? AND status='active' "
+                          "AND kind IN ('alarm','timer')", (item_id,))
+        con.commit()
+        con.close()
+        return (cur.rowcount > 0, "已取消" if cur.rowcount else "找不到仍在執行中的鬧鐘或計時器")
+    if name == "stopwatch_start":
+        con = db()
+        row = con.execute("SELECT id,label FROM clock_items WHERE kind='stopwatch' AND status='active' "
+                          "ORDER BY id DESC LIMIT 1").fetchone()
+        con.close()
+        if row:
+            return True, f"秒錶已在運行中（#{row['id']}：{row['label']}）"
+        item = clock_create_item("stopwatch", args.get("label") or "秒錶",
+                                 conversation_id=args.get("conversation_id"))
+        return True, f"秒錶已開始（#{item['id']}）"
+    if name in ("stopwatch_stop", "stopwatch_lap"):
+        con = db()
+        row = con.execute("SELECT * FROM clock_items WHERE kind='stopwatch' AND status='active' "
+                          "ORDER BY id DESC LIMIT 1").fetchone()
+        if not row:
+            con.close()
+            return False, "目前沒有正在運行的秒錶"
+        elapsed = float(row["elapsed_seconds"] or 0) + max(0, now - float(row["started_at"] or now))
+        if name == "stopwatch_stop":
+            con.execute("UPDATE clock_items SET elapsed_seconds=?,status='stopped' WHERE id=?",
+                        (elapsed, row["id"]))
+            con.commit()
+            con.close()
+            return True, f"秒錶已停止，總時間 {elapsed:.2f} 秒"
+        try:
+            laps = json.loads(row["laps"] or "[]")
+        except Exception:
+            laps = []
+        previous = float(laps[-1]["total_seconds"]) if laps else 0.0
+        lap = {"number": len(laps) + 1, "lap_seconds": round(elapsed - previous, 2),
+               "total_seconds": round(elapsed)}
+        laps.append(lap)
+        con.execute("UPDATE clock_items SET laps=? WHERE id=?",
+                    (json.dumps(laps, ensure_ascii=False), row["id"]))
+        con.commit()
+        con.close()
+        return True, f"第 {lap['number']} 圈：{lap['lap_seconds']:.2f} 秒；總計 {elapsed:.2f} 秒"
+    return False, f"冇呢個內建工具：{name}"
 
 
 def run_builtin_tool(name, args):
@@ -518,6 +661,11 @@ def run_builtin_tool(name, args):
         if status == "empty":
             return True, ""
         return False, "unavailable（編號對唔上，或者呢條訊息冇附言）"
+    if name.startswith("clock_") or name.startswith("stopwatch_"):
+        try:
+            return clock_builtin(name, args)
+        except (ValueError, TypeError) as e:
+            return False, str(e)
     return False, f"冇呢個內建工具：{name}"
 
 
@@ -810,7 +958,7 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
                  "unlimited": "可以慢慢諗，但只輸出最後嘅話。"}.get(p["reasoning"], "")
     parts = [("[persona]", persona),
              ("[identity]", f"你叫{p['companion_name']}；對方叫{p['user_name']}。"),
-             ("[time_now]", now.strftime("%Y-%m-%d %H:%M %A（%Z）"))]
+             ("[time_now]", now.isoformat(timespec="seconds") + "（" + now.strftime("%A %Z") + "）")]
     if tools_text:
         parts.append(("[tools]", tools_text))
     world = world_block(con, user_text)
@@ -1341,8 +1489,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._auth_status()
         if p == "/api/health":
             return self._json({"ok": True})
-        # The login page and its static assets must be reachable before authentication.
-        # The application APIs below remain protected by the admin session.
+        # Login page and static assets must be public so the admin can sign in.
+        if p in ("/", "/index.html"):
+            return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
+        if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png"):
+            ctype = "application/manifest+json" if p.endswith("webmanifest") else "image/png"
+            return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
         if not self._require_admin():
             return
         if p.startswith("/uploads/"):
@@ -1380,6 +1532,19 @@ class Handler(BaseHTTPRequestHandler):
                                "current": (conv["role_id"] if conv and conv["role_id"] else None)})
         if p == "/api/prefs":
             return self._json(prefs())
+        if p == "/api/clock":
+            now = time.time()
+            con = db()
+            con.execute("UPDATE clock_items SET status='fired', fired_at=? "
+                        "WHERE status='active' AND kind IN ('alarm','timer') AND due_at<=?",
+                        (now, now))
+            rows = con.execute(
+                "SELECT id,kind,label,due_at,duration_seconds,started_at,elapsed_seconds,laps,status,created_at "
+                "FROM clock_items WHERE status IN ('active','fired','stopped') ORDER BY id DESC LIMIT 40"
+            ).fetchall()
+            con.commit()
+            con.close()
+            return self._json({"items": [dict(r) for r in rows], "server_time": now})
         if p == "/api/conversations":
             con = db()
             rows = con.execute(
@@ -1418,11 +1583,6 @@ class Handler(BaseHTTPRequestHandler):
                 (f"%{kw}%",)).fetchall()
             con.close()
             return self._json({"results": [dict(r) for r in rows]})
-        if p in ("/", "/index.html"):
-            return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
-        if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png"):
-            ctype = "application/manifest+json" if p.endswith("webmanifest") else "image/png"
-            return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
         if p == "/api/config":
             c = cfg()
             return self._json({"provider": c["provider"], "api_base": c["api_base"], "model": c["model"],
@@ -1593,6 +1753,38 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
+        if p == "/api/clock/create":
+            body = self._body()
+            kind = body.get("kind")
+            try:
+                if kind == "alarm":
+                    item = clock_create_item("alarm", body.get("label"), body.get("when"))
+                elif kind == "timer":
+                    item = clock_create_item("timer", body.get("label"),
+                                             duration_seconds=body.get("duration_seconds"))
+                else:
+                    return self._json({"ok": False, "error": "不支援的時間工具類型"}, 400)
+                return self._json({"ok": True, "item": item})
+            except (ValueError, TypeError) as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+        if p == "/api/clock/cancel":
+            body = self._body()
+            try:
+                item_id = int(body.get("id"))
+            except (TypeError, ValueError):
+                return self._json({"ok": False, "error": "缺少項目編號"}, 400)
+            con = db()
+            cur = con.execute("UPDATE clock_items SET status='cancelled' WHERE id=? AND status='active' "
+                              "AND kind IN ('alarm','timer')", (item_id,))
+            con.commit()
+            con.close()
+            return self._json({"ok": cur.rowcount > 0, "error": "" if cur.rowcount else "項目已結束或不存在"})
+        if p == "/api/clock/stopwatch":
+            body = self._body()
+            action = body.get("action")
+            ok, result = clock_builtin({"start":"stopwatch_start","stop":"stopwatch_stop",
+                                        "lap":"stopwatch_lap"}.get(action, ""), body)
+            return self._json({"ok": ok, "message": result}, 200 if ok else 400)
         if p == "/api/config":
             body = self._body()
             provider = (body.get("provider") or get_setting("provider","deepseek")).lower()
