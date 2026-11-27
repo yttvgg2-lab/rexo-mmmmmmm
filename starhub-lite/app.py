@@ -3557,6 +3557,35 @@ class StarHubHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
+def process_due_clock_pushes():
+    """Mark due alarms/timers and return recent fired items not yet pushed."""
+    con = db()
+    try:
+        now = time.time()
+        con.execute(
+            "UPDATE clock_items SET status='fired',fired_at=COALESCE(fired_at,?) "
+            "WHERE status='active' AND kind IN ('alarm','timer') AND due_at<=?",
+            (now, now))
+        rows = [dict(r) for r in con.execute(
+            "SELECT id,kind,label,fired_at FROM clock_items "
+            "WHERE status='fired' AND push_sent_at IS NULL AND fired_at>=? "
+            "ORDER BY fired_at,id LIMIT 30", (now - 86400,)).fetchall()]
+        con.commit()
+        return rows
+    finally:
+        con.close()
+
+
+def mark_clock_push_sent(item_id):
+    con = db()
+    try:
+        con.execute("UPDATE clock_items SET push_sent_at=? WHERE id=? AND push_sent_at IS NULL",
+                    (time.time(), int(item_id)))
+        con.commit()
+    finally:
+        con.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8000)
@@ -3591,35 +3620,6 @@ def main():
     print(f"  電腦：     {scheme}://127.0.0.1:{args.port}")
     print(f"  手機：     {scheme}://{ip}:{args.port}   ← 同一個 Wi-Fi 下開這個")
     print("  收工：Ctrl+C\n", flush=True)
-def process_due_clock_pushes():
-    """Mark due alarms/timers and return recent fired items not yet pushed."""
-    con = db()
-    try:
-        now = time.time()
-        con.execute(
-            "UPDATE clock_items SET status='fired',fired_at=COALESCE(fired_at,?) "
-            "WHERE status='active' AND kind IN ('alarm','timer') AND due_at<=?",
-            (now, now))
-        rows = [dict(r) for r in con.execute(
-            "SELECT id,kind,label,fired_at FROM clock_items "
-            "WHERE status='fired' AND push_sent_at IS NULL AND fired_at>=? "
-            "ORDER BY fired_at,id LIMIT 30", (now - 86400,)).fetchall()]
-        con.commit()
-        return rows
-    finally:
-        con.close()
-
-
-def mark_clock_push_sent(item_id):
-    con = db()
-    try:
-        con.execute("UPDATE clock_items SET push_sent_at=? WHERE id=? AND push_sent_at IS NULL",
-                    (time.time(), int(item_id)))
-        con.commit()
-    finally:
-        con.close()
-
-
     def followup_worker():
         while True:
             try:
