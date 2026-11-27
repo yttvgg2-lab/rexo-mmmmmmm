@@ -622,6 +622,9 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="voice"><i style="background:#f472b6">🎙</i><span>語音</span></button>
       <button class="appicon" data-go="focus"><i style="background:#818cf8">◉</i><span>專注</span></button>
       <button class="appicon" data-go="clock"><i style="background:#0a84ff">◷</i><span>鬧鐘／計時</span></button>
+      <button class="appicon" data-go="groups"><i style="background:#8b5cf6">👥</i><span>AI 群組</span></button>
+      <button class="appicon" data-go="knock"><i style="background:#f59e0b">🔔</i><span>主動提醒</span></button>
+      <button class="appicon" data-go="meals"><i style="background:#22c55e">🥗</i><span>飲食紀錄</span></button>
       <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
       <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
     </div>
@@ -688,6 +691,51 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       </div>
       <div class="clock-list-head"><strong>目前項目</strong><button class="mini" id="clockRefresh">重新整理</button></div>
       <div id="clockItems"><div class="empty">載入時間工具…</div></div>
+    </div>
+  </section>
+  <section class="sheet tall" id="mobicusGroupsSheet">
+    <div class="sheet-head"><h2>Mobicus Group</h2><div class="spacer"></div><button class="icon-btn" data-close="mobicusGroupsSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">建立群組並加入 Mobicus 角色。群組資料會獨立保存。</p>
+      <label>群組名稱</label><input id="mgTitle" maxlength="120" placeholder="例如：研究小組">
+      <label>簡介</label><input id="mgDescription" maxlength="500" placeholder="這個群組要討論甚麼？">
+      <button class="btn" id="mgCreate">建立群組</button><div class="result" id="mgResult"></div>
+      <div class="home-section-title">我的群組</div><div id="mgList"><div class="empty">載入中…</div></div>
+      <div id="mgDetail" hidden>
+        <div class="divider"></div><h3 id="mgCurrentTitle"></h3>
+        <label>加入角色／成員名稱</label><div class="row"><input id="mgMemberName" placeholder="成員名稱"><button class="btn ghost" id="mgAddMember">加入</button></div>
+        <label>群組訊息</label><div id="mgMessages"></div>
+        <div class="row"><input id="mgMessage" placeholder="輸入群組訊息"><button class="btn" id="mgSend">送出</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sheet tall" id="mobicusKnockSheet">
+    <div class="sheet-head"><h2>Mobicus Knock · 主動提醒</h2><div class="spacer"></div><button class="icon-btn" data-close="mobicusKnockSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">管理提醒事件；事件會去重，時間到後可由 Mobicus 讀取處理。</p>
+      <label>提醒內容</label><input id="mkTitle" maxlength="200" placeholder="例如：記得喝水">
+      <label>提醒時間</label><input id="mkWhen" type="datetime-local">
+      <button class="btn" id="mkCreate">建立提醒</button><div class="result" id="mkResult"></div>
+      <div class="home-section-title">提醒事件</div><div id="mkList"><div class="empty">載入中…</div></div>
+    </div>
+  </section>
+
+  <section class="sheet tall" id="mobicusMealsSheet">
+    <div class="sheet-head"><h2>飲食與營養</h2><div class="spacer"></div><button class="icon-btn" data-close="mobicusMealsSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">可先用 AI 分析餐點照片，再確認估算結果並保存。營養數字是估算值。</p>
+      <input id="mealPhoto" type="file" accept="image/*" hidden>
+      <button class="btn ghost" id="mealAnalyzePhoto">📷 用 AI 分析餐點照片</button>
+      <label>餐別</label><select id="mealType"><option value="breakfast">早餐</option><option value="lunch">午餐</option><option value="dinner">晚餐</option><option value="snack">小食</option></select>
+      <label>食物及份量</label><textarea id="mealFoods" rows="2" placeholder="例如：雞胸肉 150g、白飯 1 碗"></textarea>
+      <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="mealCalories" type="number" min="0" step="1" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="mealProtein" type="number" min="0" step="0.1" value="0"></div></div>
+      <div class="row"><div style="flex:1"><label>碳水 g</label><input id="mealCarbs" type="number" min="0" step="0.1" value="0"></div><div style="flex:1"><label>脂肪 g</label><input id="mealFat" type="number" min="0" step="0.1" value="0"></div></div>
+      <button class="btn" id="mealSave">保存餐點紀錄</button><div class="result" id="mealResult"></div>
+      <div class="home-section-title">每日目標</div>
+      <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="goalCalories" type="number" min="0" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="goalProtein" type="number" min="0" value="0"></div></div>
+      <button class="btn ghost" id="goalSave">保存每日目標</button>
+      <div id="mealSummary" class="result"></div><div id="mealList"></div>
     </div>
   </section>
   <div class="scrim" id="scrim"></div>
@@ -3186,6 +3234,114 @@ document.querySelector('#clockNotifyBtn').onclick=async()=>{
 if(!clockPoller){clockPoller=setInterval(()=>{if(!document.hidden)loadClock();},5000);}
 setInterval(()=>{if(!document.querySelector('#clockSheet')?.classList.contains('show'))return;renderClockItems();},1000);
 
+
+async function openMobicusGroups(){
+  openSheet('mobicusGroupsSheet'); document.querySelector('#mgDetail').hidden=true;
+  await loadMobicusGroups();
+}
+async function loadMobicusGroups(){
+  const box=document.querySelector('#mgList'); if(!box)return;
+  try{
+    const r=await fetch('/api/mobicus/groups',{cache:'no-store'}); const j=await r.json();
+    box.innerHTML='';
+    if(!(j.groups||[]).length){box.appendChild(el('div','empty','目前沒有群組。先建立一個群組。'));return;}
+    (j.groups||[]).forEach(g=>{
+      const row=el('button','btn ghost',g.title+' · '+g.member_count+' 位成員 · '+g.message_count+' 則訊息');
+      row.style.width='100%';row.style.margin='5px 0';row.onclick=()=>openMobicusGroup(g.id);box.appendChild(row);
+    });
+  }catch(e){box.textContent='群組載入失敗：'+e.message;}
+}
+let activeMobicusGroup=null;
+async function openMobicusGroup(id){
+  const r=await fetch('/api/mobicus/groups/'+id);const j=await r.json();
+  if(!r.ok||!j.group){alert(j.error||'群組載入失敗');return;}
+  activeMobicusGroup=j.group.id;
+  document.querySelector('#mgCurrentTitle').textContent=j.group.title;
+  const detail=document.querySelector('#mgDetail');detail.hidden=false;
+  const messages=document.querySelector('#mgMessages');messages.innerHTML='';
+  (j.group.members||[]).forEach(m=>messages.appendChild(el('div','hint', '成員：'+m.display_name)));
+  (j.group.messages||[]).forEach(m=>{const row=el('div','clock-item');row.appendChild(el('strong',null,m.author_name));row.appendChild(el('div',null,m.content));messages.appendChild(row);});
+}
+document.querySelector('#mgCreate').onclick=async()=>{
+  const title=document.querySelector('#mgTitle').value.trim();if(!title)return;
+  const r=await fetch('/api/mobicus/groups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,description:document.querySelector('#mgDescription').value})});
+  const j=await r.json();document.querySelector('#mgResult').textContent=r.ok?'群組已建立。':(j.error||'建立失敗');
+  if(r.ok){document.querySelector('#mgTitle').value='';await loadMobicusGroups();await openMobicusGroup(j.group.id);}
+};
+document.querySelector('#mgAddMember').onclick=async()=>{
+  if(!activeMobicusGroup)return;
+  const display_name=document.querySelector('#mgMemberName').value.trim();if(!display_name)return;
+  const r=await fetch('/api/mobicus/groups/'+activeMobicusGroup+'/members',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name})});
+  const j=await r.json();if(!r.ok){alert(j.error||'加入失敗');return;}
+  document.querySelector('#mgMemberName').value='';await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
+};
+document.querySelector('#mgSend').onclick=async()=>{
+  if(!activeMobicusGroup)return;
+  const input=document.querySelector('#mgMessage'),content=input.value.trim();if(!content)return;
+  const r=await fetch('/api/mobicus/groups/'+activeMobicusGroup+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content,author_type:'user',author_name:'你'})});
+  const j=await r.json();if(!r.ok){alert(j.error||'送出失敗');return;}
+  input.value='';await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
+};
+
+async function openMobicusKnock(){openSheet('mobicusKnockSheet');await loadMobicusKnock();}
+async function loadMobicusKnock(){
+  const box=document.querySelector('#mkList');if(!box)return;
+  try{const r=await fetch('/api/mobicus/knock/events?status=all');const j=await r.json();box.innerHTML='';
+    (j.events||[]).forEach(x=>{const row=el('div','clock-item');row.appendChild(el('div',null,x.title));row.appendChild(el('small',null,x.status+(x.due_at?' · '+new Date(x.due_at*1000).toLocaleString():'')));box.appendChild(row);});
+    if(!box.children.length)box.appendChild(el('div','empty','目前沒有提醒。'));
+  }catch(e){box.textContent='提醒載入失敗：'+e.message;}
+}
+document.querySelector('#mkCreate').onclick=async()=>{
+  const title=document.querySelector('#mkTitle').value.trim();if(!title)return;
+  const raw=document.querySelector('#mkWhen').value;
+  const due_at=raw?new Date(raw).getTime()/1000:null;
+  const r=await fetch('/api/mobicus/knock/events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,event_type:'reminder',due_at})});
+  const j=await r.json();document.querySelector('#mkResult').textContent=r.ok?'提醒已建立。':(j.error||'建立失敗');
+  if(r.ok){document.querySelector('#mkTitle').value='';await loadMobicusKnock();}
+};
+
+async function openMobicusMeals(){
+  openSheet('mobicusMealsSheet');
+  const g=await fetch('/api/mobicus/nutrition/goals').then(r=>r.json()).catch(()=>({goals:{}}));
+  document.querySelector('#goalCalories').value=g.goals?.calories||0;
+  document.querySelector('#goalProtein').value=g.goals?.protein_g||0;
+  await loadMobicusMeals();
+}
+async function loadMobicusMeals(){
+  const day=new Date().toISOString().slice(0,10);
+  const [m,s]=await Promise.all([
+    fetch('/api/mobicus/meals?date='+day).then(r=>r.json()),
+    fetch('/api/mobicus/nutrition/summary?from='+day+'&to='+day).then(r=>r.json())
+  ]);
+  const box=document.querySelector('#mealList');box.innerHTML='';
+  (m.meals||[]).forEach(x=>{const row=el('div','clock-item');row.appendChild(el('div',null,(x.meal_type||'餐點')+' · '+x.calories+' kcal · 蛋白質 '+x.protein_g+'g'));row.appendChild(el('small',null,(x.foods||[]).map(f=>typeof f==='string'?f:(f.name||JSON.stringify(f))).join('、')));box.appendChild(row);});
+  const t=s.totals||{},g=s.goals||{};
+  document.querySelector('#mealSummary').textContent='今日合計：'+Math.round(t.calories||0)+' kcal · 蛋白質 '+(t.protein_g||0)+'g；目標：'+(g.calories||'未設定')+' kcal / '+(g.protein_g||'未設定')+'g 蛋白質。';
+}
+document.querySelector('#mealSave').onclick=async()=>{
+  const foods=document.querySelector('#mealFoods').value.split(/[，,、\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name}));
+  const body={meal_date:new Date().toISOString().slice(0,10),meal_type:document.querySelector('#mealType').value,foods,
+    calories:Number(document.querySelector('#mealCalories').value||0),protein_g:Number(document.querySelector('#mealProtein').value||0),
+    carbs_g:Number(document.querySelector('#mealCarbs').value||0),fat_g:Number(document.querySelector('#mealFat').value||0),confirmed:true};
+  const r=await fetch('/api/mobicus/meals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();document.querySelector('#mealResult').textContent=r.ok?'餐點已保存。':(j.error||'保存失敗');
+  if(r.ok){document.querySelector('#mealFoods').value='';await loadMobicusMeals();}
+};
+document.querySelector('#goalSave').onclick=async()=>{
+  const body={calories:Number(document.querySelector('#goalCalories').value||0),protein_g:Number(document.querySelector('#goalProtein').value||0)};
+  const r=await fetch('/api/mobicus/nutrition/goals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();document.querySelector('#mealResult').textContent=r.ok?'每日目標已保存。':(j.error||'保存失敗');await loadMobicusMeals();
+};
+document.querySelector('#mealAnalyzePhoto').onclick=()=>document.querySelector('#mealPhoto').click();
+document.querySelector('#mealPhoto').onchange=async(e)=>{
+  const files=e.target.files;if(!files||!files.length)return;
+  await uploadFiles(files);e.target.value='';
+  closeSheet('mobicusMealsSheet');scrim.classList.remove('show');
+  showView('chat');
+  input.value='請分析我附上的餐點照片，辨識食物和大約份量，估算熱量、蛋白質、碳水及脂肪。請清楚標示估算的不確定性，先讓我確認，不要自行保存紀錄。';
+  await send();
+};
+
 function initStarHub(){
   document.querySelector('#plusBtn').onclick = () => openSheet('plusSheet');
   document.querySelector('#micBtn').onclick = () => openCall();
@@ -3298,6 +3454,9 @@ function initStarHub(){
     const go = b.dataset.go;
     if (go === 'chat'){ showView('chat'); input.focus(); return; }
     if (go === 'clock'){ openClock(); return; }
+    if (go === 'groups'){ openMobicusGroups(); return; }
+    if (go === 'knock'){ openMobicusKnock(); return; }
+    if (go === 'meals'){ openMobicusMeals(); return; }
     if (go === 'archive'){ openSheet('archiveSheet'); loadArchive(); return; }
     if (go === 'training'){ openSheet('trainingSheet'); loadTrainingSlips(); return; }
     if (go === 'hub'){ openSheet('hubSheet'); loadDeviceHub(); return; }
