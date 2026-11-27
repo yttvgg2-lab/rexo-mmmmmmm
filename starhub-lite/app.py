@@ -283,11 +283,24 @@ def active_conv():
         return 1
 
 
+PROVIDER_DEFAULTS = {
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY"),
+    "deepseek": ("https://api.deepseek.com", "deepseek-chat", "DEEPSEEK_API_KEY"),
+    "anthropic": ("https://api.anthropic.com/v1", "claude-sonnet-4-5", "ANTHROPIC_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", "GEMINI_API_KEY"),
+}
+
 def cfg():
+    provider = get_setting("provider", "deepseek").lower()
+    if provider not in PROVIDER_DEFAULTS:
+        provider = "deepseek"
+    default_base, default_model, env_key = PROVIDER_DEFAULTS[provider]
+    legacy_key = get_setting("api_key", "") if provider == "deepseek" else ""
     return {
-        "api_base": get_setting("api_base", "https://api.deepseek.com").rstrip("/"),
-        "api_key": get_setting("api_key", ""),
-        "model": get_setting("model", "deepseek-chat"),
+        "provider": provider,
+        "api_base": get_setting("api_base", default_base).rstrip("/"),
+        "api_key": get_setting(provider + "_api_key", "") or os.environ.get(env_key, "") or legacy_key,
+        "model": get_setting("model", default_model),
         "vision_model": get_setting("vision_model", ""),
     }
 
@@ -580,53 +593,60 @@ def extract_api_msg(body):
         return ""
 
 
-def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
-    c = cfg()
-    if not c["api_key"]:
-        raise LLMError("還沒填 API Key：去右上角設定填好再試")
-    payload = {"model": model or c["model"], "messages": messages,
-               "temperature": temperature, "stream": False}
-    if max_tokens:
-        payload["max_tokens"] = max_tokens
-    url = norm_base(c["api_base"]) + "/chat/completions"
-    resp = _request(url, payload, c["api_key"])
+def _provider_json(url, payload, headers, timeout=120):
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+        headers={"Content-Type":"application/json", "Accept":"application/json", **headers}, method="POST")
     try:
-        data = json.loads(resp.read().decode("utf-8", "replace"))
-    except Exception:
-        raise LLMError("回傳不是 JSON：接口地址可能不是 OpenAI 相容格式")
-    try:
-        return data["choices"][0]["message"]["content"] or ""
-    except Exception:
-        raise LLMError("回傳缺少 choices[0].message.content")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        body=e.read().decode("utf-8","replace")[:900]
+        raise LLMError(f"HTTP {e.code}：{friendly_http(e.code)} {extract_api_msg(body)}")
+    except urllib.error.URLError as e:
+        raise LLMError(f"連不上服務商：{e.reason}")
+    except socket.timeout:
+        raise LLMError("服務商回應逾時")
 
+def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
+    c=cfg()
+    if not c["api_key"]:
+        raise LLMError(f"尚未設定 {c['provider']} API Key：請到設定填入")
+    selected_model=model or c["model"]
+    if c["provider"] in ("openai","deepseek"):
+        payload={"model":selected_model,"messages":messages,"temperature":temperature,"stream":False}
+        if max_tokens: payload["max_tokens"]=max_tokens
+        data=_provider_json(norm_base(c["api_base"])+"/chat/completions",payload,{"Authorization":"Bearer "+c["api_key"]})
+        try: return data["choices"][0]["message"]["content"] or ""
+        except Exception: raise LLMError("服務商回傳格式不正確")
+    if c["provider"]=="anthropic":
+        system="\n\n".join(m["content"] for m in messages if m.get("role")=="system")
+        turns=[{"role":m.get("role","user"),"content":m.get("content","")} for m in messages if m.get("role")!="system"]
+        payload={"model":selected_model,"max_tokens":max_tokens or 2048,"messages":turns,"temperature":temperature}
+        if system: payload["system"]=system
+        data=_provider_json(norm_base(c["api_base"])+"/messages",payload,{"x-api-key":c["api_key"],"anthropic-version":"2023-06-01"})
+        try: return "".join(x.get("text","") for x in data.get("content",[]) if x.get("type")=="text")
+        except Exception: raise LLMError("Anthropic 回傳格式不正確")
+    if c["provider"]=="gemini":
+        system="\n\n".join(m["content"] for m in messages if m.get("role")=="system")
+        contents=[]
+        for m in messages:
+            if m.get("role")=="system": continue
+            contents.append({"role":"model" if m.get("role")=="assistant" else "user","parts":[{"text":m.get("content","")}]})
+        payload={"contents":contents,"generationConfig":{"temperature":temperature}}
+        if max_tokens: payload["generationConfig"]["maxOutputTokens"]=max_tokens
+        if system: payload["systemInstruction"]={"parts":[{"text":system}]}
+        url=norm_base(c["api_base"])+"/models/"+selected_model+":generateContent?key="+urllib.parse.quote(c["api_key"])
+        data=_provider_json(url,payload,{})
+        try: return "".join(p.get("text","") for p in data["candidates"][0]["content"]["parts"])
+        except Exception: raise LLMError("Gemini 回傳格式不正確或沒有可用候選內容")
+    raise LLMError("不支援的 AI 服務商")
 
 def llm_stream(messages, on_delta, temperature=0.8):
-    c = cfg()
-    if not c["api_key"]:
-        raise LLMError("還沒填 API Key：去右上角設定填好再試")
-    payload = {"model": c["model"], "messages": messages, "temperature": temperature, "stream": True}
-    url = norm_base(c["api_base"]) + "/chat/completions"
-    resp = _request(url, payload, c["api_key"], stream=True)
-    full = []
-    for raw in resp:
-        line = raw.decode("utf-8", "replace").strip()
-        if not line.startswith("data:"):
-            continue
-        data = line[5:].strip()
-        if data == "[DONE]":
-            break
-        try:
-            obj = json.loads(data)
-        except Exception:
-            continue
-        if obj.get("error"):
-            raise LLMError(f"服務商錯誤：{obj['error'].get('message', '')}")
-        delta = (obj.get("choices") or [{}])[0].get("delta", {})
-        piece = delta.get("content") or ""
-        if piece:
-            full.append(piece)
-            on_delta(piece)
-    return "".join(full)
+    # Unified provider adapter: stream the completed text to the existing UI callback.
+    # Native streaming can be added per provider without changing the chat interface.
+    result=llm_chat(messages,temperature=temperature)
+    if result: on_delta(result)
+    return result
 
 # ---------------------------------------------------------------- 記憶：標籤 / 召回 / 注入
 
@@ -1405,7 +1425,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
         if p == "/api/config":
             c = cfg()
-            return self._json({"api_base": c["api_base"], "model": c["model"],
+            return self._json({"provider": c["provider"], "api_base": c["api_base"], "model": c["model"],
                                "vision_model": c["vision_model"], "has_key": bool(c["api_key"])})
         if p == "/api/messages":
             con = db()
@@ -1575,18 +1595,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "Origin not allowed"}, 403)
         if p == "/api/config":
             body = self._body()
+            provider = (body.get("provider") or get_setting("provider","deepseek")).lower()
+            if provider not in PROVIDER_DEFAULTS:
+                return self._json({"error":"unsupported_provider"},400)
+            set_setting("provider",provider)
             base = norm_base(body.get("api_base", ""))
             model = (body.get("model") or "").strip()
             key = (body.get("api_key") or "").strip()
-            if base:
-                set_setting("api_base", base)
-            if model:
-                set_setting("model", model)
-            if key:
-                set_setting("api_key", key)  # 只存在本機 SQLite，不回傳給瀏覽器
-            if "vision_model" in body:
-                set_setting("vision_model", (body.get("vision_model") or "").strip())
-            return self._json({"ok": True})
+            if base: set_setting("api_base",base)
+            else: set_setting("api_base",PROVIDER_DEFAULTS[provider][0])
+            if model: set_setting("model",model)
+            else: set_setting("model",PROVIDER_DEFAULTS[provider][1])
+            if key: set_setting(provider+"_api_key",key)  # key remains server-side in SQLite
+            if "vision_model" in body: set_setting("vision_model",(body.get("vision_model") or "").strip())
+            return self._json({"ok":True})
         if p == "/api/test":
             t0 = time.time()
             try:
