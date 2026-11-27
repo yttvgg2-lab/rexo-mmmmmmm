@@ -448,6 +448,7 @@ def test_shell(env):
         voice_saved = json.loads(voice_user["attachments"]) if voice_user and voice_user.get("attachments") else []
         check("語音訊息：音訊附件可隨訊息保存", bool(voice_saved) and voice_saved[0].get("type") == "audio",
               voice_saved)
+        msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
 
     led = get(env.base + f"/api/ledger?conv={cid}")
     check("上下文賬本有指紋同 tokens", bool(led.get("fingerprint")) and led.get("tokens_in", 0) > 0, led)
