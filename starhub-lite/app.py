@@ -13,6 +13,9 @@
 import argparse
 import base64
 import hashlib
+import hmac
+import secrets
+from http.cookies import SimpleCookie
 import io
 import json
 import mimetypes
@@ -100,6 +103,12 @@ CREATE TABLE IF NOT EXISTS tagger_watermark (
 CREATE TABLE IF NOT EXISTS settings (
   k TEXT PRIMARY KEY, v TEXT
 );
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at);
 CREATE TABLE IF NOT EXISTS mcp_servers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE,
@@ -1120,6 +1129,95 @@ def log(*a):
     print("[starhub]", *a, flush=True)
 
 
+
+# ---------------------------------------------------------------- 管理員登入 / Session 安全
+AUTH_COOKIE = "starhub_admin"
+SESSION_SECONDS = 14 * 24 * 60 * 60
+_LOGIN_ATTEMPTS = {}
+
+
+def auth_enabled():
+    return bool(os.environ.get("ADMIN_PASSWORD", ""))
+
+
+def auth_session_secret():
+    return os.environ.get("SESSION_SECRET", "")
+
+
+def auth_password_ok(candidate):
+    expected = os.environ.get("ADMIN_PASSWORD", "")
+    secret = auth_session_secret()
+    if not expected or not secret:
+        return False
+    # PBKDF2 keeps password verification deliberately expensive.
+    a = hashlib.pbkdf2_hmac("sha256", str(candidate).encode(), secret.encode(), 180000)
+    b = hashlib.pbkdf2_hmac("sha256", expected.encode(), secret.encode(), 180000)
+    return hmac.compare_digest(a, b)
+
+
+def _session_hash(token):
+    return hashlib.sha256((auth_session_secret() + token).encode()).hexdigest()
+
+
+def _cookie_secure(handler):
+    return (getattr(handler.server, "voice_tls", False) or
+            handler.headers.get("X-Forwarded-Proto", "").lower() == "https")
+
+
+def _origin_ok(handler):
+    origin = handler.headers.get("Origin")
+    if not origin:
+        return True
+    try:
+        return urlparse(origin).netloc.lower() == handler.headers.get("Host", "").lower()
+    except Exception:
+        return False
+
+
+def _create_admin_session(token):
+    now = int(time.time())
+    con = db()
+    con.execute("DELETE FROM admin_sessions WHERE expires_at < ?", (now,))
+    con.execute("INSERT INTO admin_sessions(token_hash,expires_at,created_at) VALUES(?,?,?)",
+                (_session_hash(token), now + SESSION_SECONDS, now))
+    con.commit()
+    con.close()
+
+
+def _valid_admin_session(handler):
+    if not auth_enabled():
+        return True
+    if not auth_session_secret():
+        return False
+    cookie = SimpleCookie()
+    try:
+        cookie.load(handler.headers.get("Cookie", ""))
+        token = cookie[AUTH_COOKIE].value
+    except Exception:
+        return False
+    if not token or len(token) > 128:
+        return False
+    con = db()
+    row = con.execute("SELECT expires_at FROM admin_sessions WHERE token_hash=?",
+                      (_session_hash(token),)).fetchone()
+    con.close()
+    return bool(row and int(row["expires_at"]) > int(time.time()))
+
+
+def _delete_admin_session(handler):
+    cookie = SimpleCookie()
+    try:
+        cookie.load(handler.headers.get("Cookie", ""))
+        token = cookie[AUTH_COOKIE].value
+    except Exception:
+        token = ""
+    if token and auth_session_secret():
+        con = db()
+        con.execute("DELETE FROM admin_sessions WHERE token_hash=?", (_session_hash(token),))
+        con.commit()
+        con.close()
+
+
 class Handler(BaseHTTPRequestHandler):
     # Keep the banner minimal; do not disclose the Python runtime version.
     server_version = "StarHubLite"
@@ -1167,8 +1265,62 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     # -- routes
+
+    def _auth_status(self):
+        return self._json({"auth_required": auth_enabled(),
+                           "authenticated": _valid_admin_session(self)})
+
+    def _auth_login(self):
+        if not _origin_ok(self):
+            return self._json({"ok": False, "error": "Origin not allowed"}, 403)
+        ip = self.client_address[0]
+        now = time.time()
+        attempts = [t for t in _LOGIN_ATTEMPTS.get(ip, []) if now - t < 900]
+        if len(attempts) >= 8:
+            _LOGIN_ATTEMPTS[ip] = attempts
+            return self._json({"ok": False, "error": "登入嘗試太多，15 分鐘後再試"}, 429)
+        body = self._body()
+        if not auth_enabled() or not auth_session_secret():
+            return self._json({"ok": False, "error": "管理員登入尚未設定，請設定 ADMIN_PASSWORD 和 SESSION_SECRET"}, 503)
+        if not auth_password_ok(body.get("password", "")):
+            attempts.append(now)
+            _LOGIN_ATTEMPTS[ip] = attempts
+            return self._json({"ok": False, "error": "密碼不正確"}, 401)
+        _LOGIN_ATTEMPTS.pop(ip, None)
+        token = secrets.token_urlsafe(48)
+        _create_admin_session(token)
+        secure = "; Secure" if _cookie_secure(self) else ""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Set-Cookie", f"{AUTH_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECONDS}{secure}")
+        self.end_headers()
+        self.wfile.write(json.dumps({"ok": True}).encode())
+
+    def _auth_logout(self):
+        _delete_admin_session(self)
+        secure = "; Secure" if _cookie_secure(self) else ""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Set-Cookie", f"{AUTH_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}")
+        self.end_headers()
+        self.wfile.write(b'{"ok":true}')
+
+    def _require_admin(self):
+        if not auth_enabled() or _valid_admin_session(self):
+            return True
+        self._json({"error": "authentication_required"}, 401)
+        return False
+
     def do_GET(self):
         p = self.path.split("?")[0]
+        if p == "/api/auth/status":
+            return self._auth_status()
+        if p == "/api/health":
+            return self._json({"ok": True})
+        if not self._require_admin():
+            return
         if p.startswith("/uploads/"):
             name = os.path.basename(p)
             full = os.path.join(BASE_DIR, "uploads", name)
@@ -1395,6 +1547,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         p = self.path.split("?")[0]
+        if not self._require_admin():
+            return
+        if not _origin_ok(self):
+            return self._json({"error": "Origin not allowed"}, 403)
         if p == "/api/thought":
             body = self._body()
             code, msg = edit_user_thought(body.get("message_id"), body.get("thought"))
@@ -1403,6 +1559,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?")[0]
+        if p == "/api/auth/login":
+            return self._auth_login()
+        if p == "/api/auth/logout":
+            if not _origin_ok(self):
+                return self._json({"error": "Origin not allowed"}, 403)
+            return self._auth_logout()
+        if not self._require_admin():
+            return
+        if not _origin_ok(self):
+            return self._json({"error": "Origin not allowed"}, 403)
         if p == "/api/config":
             body = self._body()
             base = norm_base(body.get("api_base", ""))
@@ -2109,6 +2275,11 @@ def main():
     ap.add_argument("--https", action="store_true")
     args = ap.parse_args()
     load_env()
+    if os.environ.get("APP_ENV", "").lower() == "production":
+        if len(os.environ.get("ADMIN_PASSWORD", "")) < 14:
+            raise SystemExit("Production requires ADMIN_PASSWORD with at least 14 characters.")
+        if len(os.environ.get("SESSION_SECRET", "")) < 32:
+            raise SystemExit("Production requires SESSION_SECRET with at least 32 characters.")
     init_db()
     global SERVER
     srv = StarHubHTTPServer(("0.0.0.0", args.port), Handler)
