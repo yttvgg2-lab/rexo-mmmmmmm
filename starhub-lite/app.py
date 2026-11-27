@@ -3299,6 +3299,8 @@ class Handler(BaseHTTPRequestHandler):
         con.commit()
         total = con.execute("SELECT COUNT(*) c FROM messages WHERE conversation_id=?", (conv,)).fetchone()["c"]
         con.close()
+        mobicus_messaging.send_push_notifications(
+            db, "Mobicus 有新訊息", clean[:180], "/", "mobicus-chat")
         _ledger[conv] = {"fingerprint": fp, "system": system[:4000], "tokens_in": tokens_in,
                          "tokens_out": tokens_out, "model": model, "memories": memories,
                          "tools": tool_count, "history": max(0, len(msgs) - 2), "at": now}
