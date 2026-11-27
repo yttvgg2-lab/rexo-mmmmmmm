@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "persona.md", "static", "dev"]
+COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "mobicus_messaging.py", "persona.md", "static", "dev"]
 
 passed, failed = [], []
 
@@ -736,6 +736,46 @@ def test_mobicus_features(env):
           totals.get("protein_g") == 30, summary)
 
 
+
+def test_mobicus_messaging(env):
+    settings = get(env.base + "/api/mobicus/messages/settings")
+    check("Mobicus Messages：30 分鐘提醒預設啟用",
+          settings.get("followup_enabled") is True and settings.get("followup_delay_seconds") == 1800,
+          settings)
+
+    # Insert a fresh assistant message into the isolated test database, then mark it read.
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    cur = con.execute(
+        "INSERT INTO messages(conversation_id,role,content) VALUES(1,'assistant','讀取回條測試訊息')")
+    mid = cur.lastrowid
+    con.commit()
+    con.close()
+    status, receipt = post(env.base + "/api/mobicus/messages/read", {"message_ids": [mid]})
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    row = con.execute(
+        "SELECT delivered_at,read_at FROM mobicus_message_receipts WHERE message_id=?", (mid,)).fetchone()
+    follow = con.execute(
+        "SELECT status,due_at FROM mobicus_followups WHERE source_message_id=?", (mid,)).fetchone()
+    con.close()
+    check("Mobicus Messages：讀取後保存已讀回條",
+          status == 200 and receipt.get("marked") == 1 and row and row[1] is not None,
+          {"response": receipt, "receipt": row})
+    check("Mobicus Knock：讀取後排程 30 分鐘跟進",
+          follow and follow[0] == "pending" and follow[1] > time.time(),
+          follow)
+
+    status, off = post(env.base + "/api/mobicus/messages/settings", {"followup_enabled": False})
+    settings_off = get(env.base + "/api/mobicus/messages/settings")
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    cancelled = con.execute(
+        "SELECT status FROM mobicus_followups WHERE source_message_id=?", (mid,)).fetchone()
+    con.close()
+    check("Mobicus Messages：可關閉未回覆提醒",
+          status == 200 and off.get("ok") and settings_off.get("followup_enabled") is False
+          and cancelled and cancelled[0] == "cancelled", settings_off)
+    post(env.base + "/api/mobicus/messages/settings", {"followup_enabled": True})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true")
@@ -775,6 +815,8 @@ def main():
         test_tts(env)
         print("⑮ Mobicus Group / Knock / Nutrition")
         test_mobicus_features(env)
+        print("⑯ Mobicus message receipts / follow-ups")
+        test_mobicus_messaging(env)
         print("⑭ 重啟")
         test_restart(env)
         print("⑮ 舊資料庫升級")
