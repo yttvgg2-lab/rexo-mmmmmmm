@@ -1209,6 +1209,19 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
   </section>
 </div>
 
+<section id="toolApprovalOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="toolApprovalTitle">
+  <div id="toolApprovalCard">
+    <div class="ta-sub">Mobicus · AI 工具使用請求</div>
+    <h2 id="toolApprovalTitle">AI 想使用一項工具</h2>
+    <p class="ta-sub" id="toolApprovalDescription">請先檢查操作內容。只有你批准後，工具才會執行。</p>
+    <div class="ta-risk" id="toolApprovalRisk">需要逐次批准</div>
+    <p><strong id="toolApprovalName"></strong></p>
+    <pre id="toolApprovalArgs"></pre>
+    <p class="ta-sub">這次批准只適用於上面顯示的這一項呼叫，不會永久開放工具權限。</p>
+    <div class="ta-actions"><button id="toolApprovalDeny" type="button">No / 拒絕</button><button id="toolApprovalAllow" type="button">Yes / 只允許這次</button></div>
+    <p class="ta-sub" id="toolApprovalStatus" aria-live="polite"></p>
+  </div>
+</section>
 <script>
 const $ = (s) => document.querySelector(s);
 const feed = $('#feed'), input = $('#input'), sendBtn = $('#send');
@@ -3718,18 +3731,5 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
 }
 initStarHub();
 </script>
-<section id="toolApprovalOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="toolApprovalTitle">
-  <div id="toolApprovalCard">
-    <div class="ta-sub">Mobicus · AI 工具使用請求</div>
-    <h2 id="toolApprovalTitle">AI 想使用一項工具</h2>
-    <p class="ta-sub" id="toolApprovalDescription">請先檢查操作內容。只有你批准後，工具才會執行。</p>
-    <div class="ta-risk" id="toolApprovalRisk">需要逐次批准</div>
-    <p><strong id="toolApprovalName"></strong></p>
-    <pre id="toolApprovalArgs"></pre>
-    <p class="ta-sub">這次批准只適用於上面顯示的這一項呼叫，不會永久開放工具權限。</p>
-    <div class="ta-actions"><button id="toolApprovalDeny" type="button">No / 拒絕</button><button id="toolApprovalAllow" type="button">Yes / 只允許這次</button></div>
-    <p class="ta-sub" id="toolApprovalStatus" aria-live="polite"></p>
-  </div>
-</section>
 </body>
 </html>
