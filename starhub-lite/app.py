@@ -3448,6 +3448,16 @@ def main():
                 sent = mobicus_messaging.process_due_followups(db)
                 if sent:
                     log(f"Mobicus Knock follow-ups delivered={sent}")
+                if (os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
+                        and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
+                        and os.environ.get("MOBICUS_VAPID_SUBJECT")):
+                    for event in mobicus_features.process_due_knock_pushes(db):
+                        result = mobicus_messaging.send_push_notifications(
+                            db, "Mobicus 提醒：" + event["title"],
+                            event.get("event_type") or "提醒時間到了",
+                            "/", "mobicus-knock-" + str(event["id"]))
+                        if not result.get("disabled"):
+                            mobicus_features.mark_knock_push_sent(db, event["id"])
             except Exception as exc:
                 log(f"Mobicus follow-up worker error: {exc}")
             time.sleep(15)
