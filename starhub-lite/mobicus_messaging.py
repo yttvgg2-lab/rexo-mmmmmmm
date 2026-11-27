@@ -34,6 +34,10 @@ def init_db(con):
     INSERT OR IGNORE INTO mobicus_message_settings(key,value) VALUES
       ('followup_enabled','1'), ('followup_delay_seconds','1800');
     """)
+    # Backfill delivery timestamps for existing messages without changing their content.
+    con.execute(
+        "INSERT OR IGNORE INTO mobicus_message_receipts(message_id,delivered_at) "
+        "SELECT id,CAST(strftime('%s',created_at) AS REAL) FROM messages")
     con.commit()
 
 
