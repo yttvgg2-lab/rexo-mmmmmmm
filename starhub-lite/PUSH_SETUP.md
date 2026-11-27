@@ -14,6 +14,8 @@ Web Push is optional. Chat, read receipts, and the in-app 30-minute follow-up co
 
    `sudo -u starhub sh -c 'cd /opt/starhub-lite/push && /opt/starhub-lite/venv/bin/vapid --gen'`
 
+   Generate this key pair only once. Do not regenerate it after devices subscribe, or every device will need to subscribe again.
+
    `sudo chmod 600 /opt/starhub-lite/push/private_key.pem`
 
 3. Obtain the public application-server key:
