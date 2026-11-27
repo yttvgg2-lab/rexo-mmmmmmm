@@ -896,12 +896,19 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <div class="sheet-head"><h2>接口設定</h2><div class="spacer"></div>
       <button class="icon-btn" data-close="cfgSheet">✕</button></div>
     <div class="sheet-body">
-      <label>接口地址（OpenAI 相容）</label>
-      <input type="url" id="cfgBase" placeholder="https://api.deepseek.com" autocomplete="off" spellcheck="false">
-      <label>API Key（只存在你電腦的 memory.db）</label>
-      <input type="password" id="cfgKey" placeholder="留空＝沿用已儲存的 Key" autocomplete="off">
-      <label>模型名</label>
-      <input type="text" id="cfgModel" placeholder="deepseek-chat" autocomplete="off" spellcheck="false">
+      <label>AI 服務商</label>
+      <select id="cfgProvider">
+        <option value="openai">OpenAI</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="anthropic">Anthropic</option>
+        <option value="gemini">Google Gemini</option>
+      </select>
+      <label>API Key（只儲存在伺服器 memory.db）</label>
+      <input type="password" id="cfgKey" placeholder="輸入所選服務商的 API Key" autocomplete="new-password">
+      <label>模型名稱</label>
+      <input type="text" id="cfgModel" placeholder="由服務商預設模型自動填入" autocomplete="off" spellcheck="false">
+      <label>API Base URL（一般使用預設值即可）</label>
+      <input type="url" id="cfgBase" placeholder="服務商預設 API 地址" autocomplete="off" spellcheck="false">
       <label>視覺模型（留空＝用上面嗰個；要支援睇圖，例如 gpt-4o-mini）</label>
       <input type="text" id="cfgVision" placeholder="留空＝同上面一樣" autocomplete="off" spellcheck="false">
       <button class="btn" id="saveCfg">儲存</button>
@@ -1094,8 +1101,9 @@ function setBusy(v){ busy = v; sendBtn.disabled = v; input.disabled = v; }
 async function refreshConfig(){
   try{
     const c = await (await fetch('/api/config')).json();
-    $('#modelLine').textContent = c.has_key ? c.model : '未填 API Key';
+    $('#modelLine').textContent = c.has_key ? (c.provider + ' · ' + c.model) : '未填 API Key';
     $('#dot').classList.toggle('on', !!c.has_key);
+    $('#cfgProvider').value = c.provider || 'deepseek';
     $('#cfgBase').value = c.api_base || '';
     $('#cfgModel').value = c.model || '';
     $('#cfgVision').value = c.vision_model || '';
@@ -1892,7 +1900,7 @@ $('#codeBtn').onclick = () => { openSheet('codeSheet'); loadFiles(); };
 
 /* ---------- 設定 ---------- */
 $('#saveCfg').onclick = async () => {
-  const body = {api_base: $('#cfgBase').value, model: $('#cfgModel').value,
+  const body = {provider: $('#cfgProvider').value, api_base: $('#cfgBase').value, model: $('#cfgModel').value,
     vision_model: $('#cfgVision').value, api_key: $('#cfgKey').value};
   $('#cfgKey').value = '';
   await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
