@@ -1827,36 +1827,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"investigation": dict(row), "clues": clues, "evidence": evidence})
             finally:
                 con.close()
-        if p.startswith("/api/memory/investigations/"):
-            try:
-                iid = int(p.rsplit("/", 1)[1])
-            except ValueError:
-                return self._json({"error": "invalid investigation id"}, 400)
-            body = self._body()
-            status = body.get("status")
-            if status is not None and status not in ("open", "resolved", "inconclusive", "archived"):
-                return self._json({"error": "invalid investigation status"}, 400)
-            fields, values = [], []
-            if "title" in body:
-                title = str(body.get("title") or "").strip()[:160]
-                if not title:
-                    return self._json({"error": "title cannot be empty"}, 400)
-                fields.append("title=?"); values.append(title)
-            if "question" in body:
-                fields.append("question=?"); values.append(str(body.get("question") or "").strip()[:2000])
-            if status is not None:
-                fields.append("status=?"); values.append(status)
-            if not fields:
-                return self._json({"error": "no fields to update"}, 400)
-            fields.append("updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')")
-            con = db()
-            try:
-                cur = con.execute("UPDATE memory_investigations SET " + ",".join(fields) +
-                                  " WHERE id=?", tuple(values) + (iid,))
-                con.commit()
-                return self._json({"ok": cur.rowcount > 0}, 200 if cur.rowcount else 404)
-            finally:
-                con.close()
         if p.startswith("/api/memory/entries/"):
             try:
                 eid = int(p.rsplit("/", 1)[1])
@@ -2074,6 +2044,36 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             code, msg = edit_user_thought(body.get("message_id"), body.get("thought"))
             return self._json({"ok": code == 200, "message": msg, "code": code}, code)
+        if p.startswith("/api/memory/investigations/"):
+            try:
+                iid = int(p.rsplit("/", 1)[1])
+            except ValueError:
+                return self._json({"error": "invalid investigation id"}, 400)
+            body = self._body()
+            status = body.get("status")
+            if status is not None and status not in ("open", "resolved", "inconclusive", "archived"):
+                return self._json({"error": "invalid investigation status"}, 400)
+            fields, values = [], []
+            if "title" in body:
+                title = str(body.get("title") or "").strip()[:160]
+                if not title:
+                    return self._json({"error": "title cannot be empty"}, 400)
+                fields.append("title=?"); values.append(title)
+            if "question" in body:
+                fields.append("question=?"); values.append(str(body.get("question") or "").strip()[:2000])
+            if status is not None:
+                fields.append("status=?"); values.append(status)
+            if not fields:
+                return self._json({"error": "no fields to update"}, 400)
+            fields.append("updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')")
+            con = db()
+            try:
+                cur = con.execute("UPDATE memory_investigations SET " + ",".join(fields) +
+                                  " WHERE id=?", tuple(values) + (iid,))
+                con.commit()
+                return self._json({"ok": cur.rowcount > 0}, 200 if cur.rowcount else 404)
+            finally:
+                con.close()
         if p.startswith("/api/memory/entries/"):
             try:
                 eid = int(p.rsplit("/", 1)[1])
