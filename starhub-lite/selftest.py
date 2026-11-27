@@ -738,6 +738,47 @@ def test_mobicus_features(env):
 
 
 def test_gateway(env):
+    probe = r"""
+import os, sys, tempfile
+sys.path.insert(0, os.getcwd())
+import app
+dbfile = tempfile.mktemp(prefix="mobicus-gateway-", suffix=".db")
+app.DB_PATH = dbfile
+app.init_db()
+for p in ("deepseek", "openai", "anthropic", "gemini"):
+    app.set_setting(p + "_api_key", "test-key")
+app.set_setting("provider", "deepseek")
+app.set_setting("gateway_failover_enabled", "1")
+app.set_setting("gateway_fallbacks", '["openai","anthropic"]')
+calls = []
+def fake(messages, temperature=0.8, max_tokens=None, model=None, provider_config=None):
+    calls.append(provider_config["provider"])
+    if provider_config["provider"] == "deepseek":
+        raise app.LLMError("HTTP 503：服務商過載")
+    return "fallback-ok"
+app._llm_chat_once = fake
+assert app.llm_chat([{"role":"user","content":"test"}]) == "fallback-ok"
+assert calls == ["deepseek", "openai"], calls
+calls.clear()
+def fatal(messages, temperature=0.8, max_tokens=None, model=None, provider_config=None):
+    calls.append(provider_config["provider"])
+    raise app.LLMError("HTTP 401：API Key 不對")
+app._llm_chat_once = fatal
+try:
+    app.llm_chat([{"role":"user","content":"test"}])
+except app.LLMError:
+    pass
+else:
+    raise AssertionError("401 should fail")
+assert calls == ["deepseek"], calls
+print("gateway fallback and non-retryable auth tests passed")
+os.unlink(dbfile)
+"""
+    probe_result = subprocess.run([sys.executable, "-c", probe], cwd=env.dir,
+                                   capture_output=True, text=True, timeout=30)
+    check("Gateway：503 會切換備援、401 不會錯誤切換",
+          probe_result.returncode == 0,
+          (probe_result.stdout + probe_result.stderr)[-800:])
     status, current = post(env.base + "/api/gateway", {"enabled": True, "fallbacks": ["openai", "anthropic"]})
     config = get(env.base + "/api/gateway")
     valid = status == 200 and current.get("ok") and config.get("enabled") is True
