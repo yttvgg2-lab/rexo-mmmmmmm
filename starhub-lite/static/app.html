@@ -97,6 +97,8 @@
   .home-day{font-size:12.5px; color:#8d8894; letter-spacing:.08em}
   .home-date{font-size:34px; font-weight:800; letter-spacing:-.02em; margin-top:-2px; color:#1f1d22}
   .home-weather{font-size:12px; color:#8d8894; margin-top:4px}
+  .voice-note-item{display:flex;flex-direction:column;gap:5px;max-width:min(78vw,360px);margin:5px 0}
+  .voice-note-player{width:min(78vw,320px);height:38px}
   .home-card{margin-top:22px; display:flex; align-items:center; gap:12px}
   .home-avatar{width:64px;height:64px;border-radius:22px; display:grid;place-items:center;
     background:linear-gradient(160deg,#3a3442,#6a5f7d); color:#fff; font-size:22px;
@@ -651,7 +653,8 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <div class="composer2">
       <button class="roundbtn" id="plusBtn" title="加入內容">＋</button>
       <textarea id="input" rows="1" placeholder="說點什麼…"></textarea>
-      <button class="roundbtn" id="micBtn" title="語音">🎙</button>
+      <button class="roundbtn" id="voiceNoteBtn" title="錄製語音訊息">🎧</button>
+      <button class="roundbtn" id="micBtn" title="語音輸入">🎙</button>
       <button class="send" id="send" aria-label="送出">↑</button>
     </div>
   </footer>
@@ -1429,9 +1432,49 @@ function setDay(){
   $('#day').textContent = `${d.getMonth()+1} 月 ${d.getDate()} 日 · 星期${days[d.getDay()]}`;
 }
 
+let mobicusVoiceRecorder=null, mobicusVoiceStream=null, mobicusVoiceChunks=[];
+async function toggleVoiceNote(){
+  const button=$('#voiceNoteBtn');
+  if(mobicusVoiceRecorder && mobicusVoiceRecorder.state==='recording'){
+    mobicusVoiceRecorder.stop(); button.textContent='🎧'; button.classList.remove('on'); return;
+  }
+  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){
+    addNote('此瀏覽器暫不支援錄製語音訊息；可使用旁邊的語音輸入。'); return;
+  }
+  try{
+    mobicusVoiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const choices=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
+    const mime=choices.find(t=>MediaRecorder.isTypeSupported(t))||'';
+    mobicusVoiceChunks=[];
+    mobicusVoiceRecorder=new MediaRecorder(mobicusVoiceStream,mime?{mimeType:mime}:{});
+    mobicusVoiceRecorder.ondataavailable=e=>{if(e.data&&e.data.size)mobicusVoiceChunks.push(e.data);};
+    mobicusVoiceRecorder.onerror=()=>addNote('錄音發生問題，請再試一次。');
+    mobicusVoiceRecorder.onstop=async()=>{
+      try{
+        const blob=new Blob(mobicusVoiceChunks,{type:mobicusVoiceRecorder.mimeType||'audio/webm'});
+        if(blob.size>8*1024*1024){addNote('語音訊息超過 8MB，請縮短後再錄。');return;}
+        if(!blob.size){addNote('沒有錄到聲音，請再試一次。');return;}
+        const ext=blob.type.includes('mp4')?'m4a':blob.type.includes('ogg')?'ogg':'webm';
+        const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
+        const response=await fetch('/api/upload',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({name:'voice-'+Date.now()+'.'+ext,mime:blob.type,data})});
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error(result.error||'上傳失敗');
+        SH.atts.push({url:result.url,name:result.name,type:'audio',mime:result.mime});
+        updateAttBar();addNote('語音訊息已加入；可按送出傳送。');
+      }catch(e){addNote('語音訊息上傳失敗：'+e.message);}
+      finally{if(mobicusVoiceStream)mobicusVoiceStream.getTracks().forEach(t=>t.stop());mobicusVoiceStream=null;mobicusVoiceRecorder=null;mobicusVoiceChunks=[];}
+    };
+    mobicusVoiceRecorder.start();button.textContent='■';button.classList.add('on');
+    addNote('正在錄音… 再按一次停止錄音。');
+    setTimeout(()=>{if(mobicusVoiceRecorder?.state==='recording')toggleVoiceNote();},120000);
+  }catch(e){addNote('無法開始錄音：'+e.message);}
+}
+$('#voiceNoteBtn').addEventListener('click',toggleVoiceNote);
+
 async function send(){
   const text = input.value.trim();
-  if (!text) return;
+  if (!text && !SH.atts.length) return;
   if (activeToolApproval){
     if (/^(yes|y|approve|approved|批准|同意|允許|可以)$/i.test(text)){
       input.value = ''; input.style.height = 'auto';
@@ -3200,7 +3243,12 @@ function renderMsg(m){
   if (m.attachments){ try{ atts = JSON.parse(m.attachments) || []; }catch(e){} }
   if (atts.length){
     const bar = el('div', 'attbar');
-    atts.forEach(a => bar.appendChild(el('span', 'attchip', (a.type === 'image' ? '🖼 ' : '📄 ') + a.name)));
+    atts.forEach(a => {
+      if(a.type === 'audio'){
+        const player=el('audio','voice-note-player'); player.controls=true; player.preload='metadata'; player.src=a.url;
+        const item=el('div','voice-note-item'); item.append(player,el('span','attchip','🎧 '+a.name)); bar.appendChild(item);
+      }else bar.appendChild(el('span','attchip',(a.type === 'image'?'🖼 ':'📄 ')+a.name));
+    });
     body.appendChild(bar);
   }
 
@@ -3279,7 +3327,7 @@ function updateAttBar(){
   if (!SH.atts.length){ bar.hidden = true; return; }
   bar.hidden = false;
   SH.atts.forEach((a, i) => {
-    const chip = el('span', 'attchip', (a.type === 'image' ? '🖼 ' : '📄 ') + a.name);
+    const chip = el('span', 'attchip', (a.type === 'audio' ? '🎧 ' : a.type === 'image' ? '🖼 ' : '📄 ') + a.name);
     const x = el('button', null, '✕');
     x.onclick = () => { SH.atts.splice(i, 1); updateAttBar(); };
     chip.appendChild(x);
@@ -3338,7 +3386,7 @@ async function send(){
   try{
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({text, thought: thought || null, conversation_id: SH.conv,
+      body: JSON.stringify({text: text || '（語音訊息）', thought: thought || null, conversation_id: SH.conv,
         attachments: atts, reply_to_message_id: replyTo,
         client_turn_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()))}),
     });
