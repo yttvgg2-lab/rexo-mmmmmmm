@@ -93,8 +93,8 @@ def process_due_knock_pushes(db):
         now = time.time()
         rows = con.execute(
             "SELECT id,event_type,title,payload FROM mobicus_knock_events "
-            "WHERE status='delivered' AND due_at IS NOT NULL AND due_at<=? "
-            "AND push_sent_at IS NULL ORDER BY due_at,id LIMIT 30", (now,)).fetchall()
+            "WHERE status='delivered' AND (due_at IS NULL OR due_at<=?) "
+            "AND push_sent_at IS NULL ORDER BY COALESCE(due_at,0),id LIMIT 30", (now,)).fetchall()
         out = []
         for row in rows:
             item = dict(row)
@@ -206,7 +206,7 @@ def handle_get(handler, path, db):
             now = time.time()
             con.execute(
                 "UPDATE mobicus_knock_events SET status='delivered',delivered_at=? "
-                "WHERE status='pending' AND due_at IS NOT NULL AND due_at<=?", (now, now))
+                "WHERE status='pending' AND (due_at IS NULL OR due_at<=?)", (now,))
             sql = "SELECT * FROM mobicus_knock_events"
             args = ()
             if status != "all":
