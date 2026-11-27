@@ -2362,6 +2362,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
+        if re.fullmatch(r"/api/mobicus/groups/\\d+/run", p):
+            return self.run_mobicus_group()
         if mobicus_features.handle_post(self, p, db) is not False:
             return
         if p == "/api/tool-approval":
@@ -3240,6 +3242,58 @@ class Handler(BaseHTTPRequestHandler):
 
         if total % 8 == 0 and cfg()["api_key"]:
             threading.Thread(target=self._bg_tag, daemon=True).start()
+
+    def run_mobicus_group(self):
+        match = re.fullmatch(r"/api/mobicus/groups/(\\d+)/run", self.path.split("?")[0])
+        if not match:
+            return self._json({"error": "群組路徑無效"}, 400)
+        gid = int(match.group(1))
+        con = db()
+        group = con.execute("SELECT * FROM mobicus_groups WHERE id=?", (gid,)).fetchone()
+        if not group:
+            con.close()
+            return self._json({"error": "群組不存在"}, 404)
+        members = con.execute(
+            "SELECT * FROM mobicus_group_members WHERE group_id=? AND role_id IS NOT NULL ORDER BY id LIMIT 4",
+            (gid,)).fetchall()
+        history = con.execute(
+            "SELECT author_name,content FROM mobicus_group_messages WHERE group_id=? ORDER BY id DESC LIMIT 16",
+            (gid,)).fetchall()[::-1]
+        con.close()
+        if not members:
+            return self._json({"error": "請先加入至少一個已建立的 AI 角色"}, 400)
+        transcript = "\\n".join(f"{row['author_name']}: {row['content']}" for row in history)
+        replies = []
+        for member in members:
+            name = member["display_name"]
+            persona = member["persona_snapshot"] or ""
+            system = (
+                f"你正在 Mobicus 群組「{group['title']}」中，以角色「{name}」的身份參與。\\n"
+                f"角色設定：{persona[:5000]}\\n"
+                "請保持角色一致，只以自己的身份回覆。不要代替其他成員發言；"
+                "根據群組最近對話自然回應，避免重複已說過的內容，回覆精簡。"
+            )
+            messages = [
+                {"role": "system", "content": system},
+                {"role": "user", "content": "群組最近對話：\\n" + (transcript or "群組剛建立，請簡短打招呼。") +
+                 "\\n請以你的角色身份發言。"}
+            ]
+            try:
+                answer = llm_stream(messages, lambda _delta: None)
+                answer = str(answer or "").strip()[:8000]
+                if not answer:
+                    continue
+                con = db()
+                con.execute(
+                    "INSERT INTO mobicus_group_messages(group_id,author_type,author_name,role_id,content) "
+                    "VALUES(?,?,?,?,?)", (gid, "assistant", name, member["role_id"], answer))
+                con.execute("UPDATE mobicus_groups SET updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?", (gid,))
+                con.commit()
+                con.close()
+                replies.append({"name": name, "role_id": member["role_id"], "content": answer})
+            except Exception as exc:
+                replies.append({"name": name, "role_id": member["role_id"], "error": str(exc)[:300]})
+        return self._json({"ok": True, "replies": replies})
 
     def _bg_tag(self):
         try:
