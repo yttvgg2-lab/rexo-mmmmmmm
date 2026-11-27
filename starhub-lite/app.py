@@ -867,12 +867,14 @@ def memory_clues(con, user_text, limit=36):
     # Prefer the globally rarer named/tagged clues, then preserve query order.
     if clues:
         original_order = {value: index for index, value in enumerate(clues)}
-        counts = {}
-        for clue in clues:
-            counts[clue] = con.execute(
-                "SELECT COUNT(*) FROM memory_tags WHERE lower(tag)=lower(?)", (clue,)
-            ).fetchone()[0]
-        clues.sort(key=lambda x: (counts.get(x, 0), -len(x), original_order[x]))
+        marks = ",".join("?" for _ in clues)
+        rows = con.execute(
+            f"SELECT lower(tag) AS tag, COUNT(*) AS n FROM memory_tags "
+            f"WHERE lower(tag) IN ({marks}) GROUP BY lower(tag)",
+            tuple(x.lower() for x in clues)
+        ).fetchall()
+        counts = {r["tag"]: r["n"] for r in rows}
+        clues.sort(key=lambda x: (counts.get(x.lower(), 0), -len(x), original_order[x]))
     return clues[:limit]
 
 
