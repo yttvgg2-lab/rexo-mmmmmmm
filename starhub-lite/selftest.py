@@ -695,6 +695,18 @@ def test_mobicus_features(env):
               message.get("message", {}).get("content") == "你好", message)
         detail = get(env.base + f"/api/mobicus/groups/{gid}")
         check("Mobicus Group：群組資料讀取", len((detail.get("group") or {}).get("messages", [])) == 1, detail)
+        status, role = post(env.base + "/api/roles/save",
+                            {"name": "測試 AI 角色", "tag": "selftest",
+                             "persona": "你是一位簡潔、友善的測試助手。"})
+        check("Mobicus Group：建立測試角色", status == 200 and bool(role.get("id")), role)
+        if role.get("id"):
+            status, added = post(env.base + f"/api/mobicus/groups/{gid}/members",
+                                 {"role_id": role["id"]})
+            check("Mobicus Group：加入 AI 角色", status == 200 and
+                  len((added.get("group") or {}).get("members", [])) >= 2, added)
+            status, run = post(env.base + f"/api/mobicus/groups/{gid}/run", {})
+            check("Mobicus Group：AI 角色輪流回應",
+                  status == 200 and any(x.get("content") for x in run.get("replies", [])), run)
 
     event = {"event_key": "selftest-knock-once", "event_type": "test",
              "title": "測試提醒", "payload": {"source": "selftest"}}
