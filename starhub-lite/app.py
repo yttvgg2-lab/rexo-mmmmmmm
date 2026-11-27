@@ -843,7 +843,7 @@ EMOTION_AXES = "開心, 平靜, 低落, 焦慮, 生氣, 疲憊, 想念, 撒嬌"
 TOPIC_AXES = "日常, 工作, 學習, 健康, 感情, 興趣, 計畫, 閒聊"
 
 
-def memory_clues(user_text, limit=36):
+def memory_clues(con, user_text, limit=36):
     """Deterministic lightweight clue extraction; no tokenizer dependency."""
     import unicodedata
     text = unicodedata.normalize("NFKC", user_text or "")
@@ -866,22 +866,19 @@ def memory_clues(user_text, limit=36):
                 add(run[i:i+n])
     # Prefer the globally rarer named/tagged clues, then preserve query order.
     if clues:
-        con = db()
+        original_order = {value: index for index, value in enumerate(clues)}
         counts = {}
-        try:
-            for clue in clues:
-                counts[clue] = con.execute(
-                    "SELECT COUNT(*) FROM memory_tags WHERE lower(tag)=lower(?)", (clue,)
-                ).fetchone()[0]
-        finally:
-            con.close()
-        clues.sort(key=lambda x: (counts.get(x, 0), -len(x), clues.index(x)))
+        for clue in clues:
+            counts[clue] = con.execute(
+                "SELECT COUNT(*) FROM memory_tags WHERE lower(tag)=lower(?)", (clue,)
+            ).fetchone()[0]
+        clues.sort(key=lambda x: (counts.get(x, 0), -len(x), original_order[x]))
     return clues[:limit]
 
 
 def hybrid_recall_rows(con, user_text, k=6):
     """Fuse FTS5 BM25, exact tag clues (including 2-char names), and legacy magnet recall."""
-    clues = memory_clues(user_text)
+    clues = memory_clues(con, user_text)
     ranked = {}
     sources = {}
     def add_rank(rows, source):
