@@ -778,6 +778,7 @@ def fake(messages, temperature=0.8, max_tokens=None, model=None, provider_config
 app._llm_chat_once = fake
 assert app.llm_chat([{"role":"user","content":"test"}]) == "fallback-ok"
 assert calls == ["deepseek", "openai"], calls
+assert app.LLM_CONTEXT.provider == "openai" and app.LLM_CONTEXT.model == app.PROVIDER_DEFAULTS["openai"][1]
 calls.clear()
 def fatal(messages, temperature=0.8, max_tokens=None, model=None, provider_config=None):
     calls.append(provider_config["provider"])
