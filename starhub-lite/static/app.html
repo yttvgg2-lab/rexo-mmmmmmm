@@ -546,8 +546,8 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 .phone.home-mode{background:#fff!important}#netbar{margin-left:306px}
 @media(max-width:700px){.imessage-sidebar{display:none}.phone>header{padding:0 12px}#feed{margin:0;padding:16px 13px 22px}.phone>footer{margin:0;padding:9px 10px calc(9px + env(safe-area-inset-bottom))}#netbar{margin:0}#feed .bubble{max-width:84%!important}.phone>header .title{font-size:15px}}
 @media(min-width:701px) and (max-width:900px){.imessage-sidebar{width:260px}.phone>header{padding-left:280px}#feed{margin-left:260px}.phone>footer{margin-left:260px}#netbar{margin-left:260px}}
-.mc-tabs{display:flex;gap:8px;margin:12px 0}
-.mc-tabs button{flex:1;border:1px solid #e4e4e8;background:#f7f7f9;border-radius:12px;padding:10px;font:inherit;font-size:13px;color:#555}
+.mc-tabs{display:flex;gap:8px;margin:12px 0;overflow-x:auto;padding-bottom:3px}
+.mc-tabs button{flex:1;min-width:78px;white-space:nowrap;border:1px solid #e4e4e8;background:#f7f7f9;border-radius:12px;padding:10px;font:inherit;font-size:13px;color:#555}
 .mc-tabs button.on{background:#e5f1ff;border-color:#9ccaff;color:#0868c7;font-weight:650}
 .mc-toolbar{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}
 .mc-toolbar input[type=search],.mc-toolbar select{flex:1;min-width:120px}
@@ -2237,7 +2237,7 @@ async function editMemoryDocument(id){
     const d=(await mcRequest('/api/memory/documents/'+id)).document;mcEditingDocument=id;
     $('#mcDocTitle').value=d.title;$('#mcDocType').value=d.doc_type;$('#mcDocBody').value=d.body;
     $('#mcSaveDoc').textContent='保存新版本';$('#mcCancelDoc').hidden=false;
-    $('#mcDocResult').textContent='目前版本 v'+d.current_version+'；保存正文或標題修改會建立新版本。';
+    $('#mcDocResult').textContent='目前版本 v'+d.current_version+'；歷史：'+(d.versions||[]).map(v=>'v'+v.version+' '+v.created_at).join('、')+'。保存正文或標題修改會建立新版本。';
     $('#mcDocTitle').scrollIntoView({behavior:'smooth',block:'center'});
   }catch(e){alert(e.message);}
 }
@@ -2322,7 +2322,7 @@ $('#mcSaveDiary').onclick=async()=>{
     out.className='result ok';out.textContent='已保存 v'+d.version+'。';$('#mcDiaryContent').value='';await loadDiary();
   }catch(e){out.className='result bad';out.textContent=e.message;}
 };
-$('#mcDiaryDate').value=new Date().toISOString().slice(0,10);
+{const today=new Date();$('#mcDiaryDate').value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');}
 async function loadInvestigations(){
   const box=$('#mcInvestigationList');if(!box)return;
   box.innerHTML='<div class="empty">讀取調查…</div>';
@@ -2371,6 +2371,27 @@ async function loadInvestigationDetail(id){
     const rationale=el('textarea');rationale.rows=2;rationale.placeholder='為何這項來源屬於此判斷？';
     const addEvidence=el('button','btn','加入來源證據');addEvidence.onclick=async()=>{try{await mcRequest('/api/memory/investigations/'+id+'/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({memory_entry_id:Number(entryId.value),judgment:judgment.value,rationale:rationale.value})});await loadInvestigationDetail(id);await loadInvestigations();}catch(e){alert(e.message);}};
     evidenceForm.append(entryId,judgment,rationale,addEvidence);box.appendChild(evidenceForm);
+    const candidateForm=el('article','mem');candidateForm.appendChild(el('strong',null,'搜尋候選記憶'));
+    candidateForm.appendChild(el('div','mc-entry-meta','使用混合搜尋尋找可能相關的記憶；結果只作候選，不會自動合併事件。'));
+    const candidateQuery=el('input');candidateQuery.type='search';candidateQuery.placeholder='輸入人物、事件、日期或關鍵原句';
+    const candidateRun=el('button','mini','搜尋候選');const candidateResults=el('div');
+    candidateRun.onclick=async()=>{
+      const q=candidateQuery.value.trim();if(!q){candidateResults.textContent='請輸入搜尋線索。';return;}
+      candidateResults.textContent='搜尋中…';
+      try{
+        const found=await mcRequest('/api/memory/search?q='+encodeURIComponent(q));candidateResults.innerHTML='';
+        if(!found.results||!found.results.length){candidateResults.appendChild(el('div','empty','沒有候選記憶。'));return;}
+        found.results.forEach(m=>{
+          const result=el('div','mc-evidence','記憶 #'+m.id+' · '+m.summary+'\n召回：'+(m.sources||[]).join(', '));
+          const add=el('button','mini','加入為未判斷證據');add.onclick=async()=>{
+            try{await mcRequest('/api/memory/investigations/'+id+'/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({memory_entry_id:m.id,judgment:'undetermined',rationale:'由混合搜尋找到的候選，尚待人工核實。'})});await loadInvestigationDetail(id);await loadInvestigations();}
+            catch(e){alert(e.message);}
+          };
+          result.appendChild(add);candidateResults.appendChild(result);
+        });
+      }catch(e){candidateResults.textContent='搜尋失敗：'+e.message;}
+    };
+    candidateForm.append(candidateQuery,candidateRun,candidateResults);box.appendChild(candidateForm);
   }catch(e){box.textContent='無法讀取調查：'+e.message;}
 }
 $('#mcRefresh').onclick=()=>{loadMemoryCenterStatus();loadMemoryEntries();loadInvestigations();};
