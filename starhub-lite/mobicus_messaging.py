@@ -125,14 +125,14 @@ def handle_post(handler, path, db):
                     meta = json.loads(row["meta_json"] or "{}")
                 except Exception:
                     meta = {}
-                if meta.get("mobicus_followup"):
-                    continue
                 cur = con.execute(
                     "INSERT INTO mobicus_message_receipts(message_id,delivered_at,read_at) VALUES(?,?,?) "
                     "ON CONFLICT(message_id) DO UPDATE SET read_at=COALESCE(read_at,excluded.read_at)",
                     (mid, now, now))
                 if cur.rowcount:
                     marked += 1
+                    if meta.get("mobicus_followup"):
+                        continue
                     enabled = con.execute(
                         "SELECT value FROM mobicus_message_settings WHERE key='followup_enabled'").fetchone()
                     delay = con.execute(
