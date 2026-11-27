@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f3f5fb"><title>Mobicus 使用教程</title>
+<style>
+:root{color-scheme:light;--ink:#202432;--muted:#657086;--line:#e2e7f0;--blue:#2869d8;--pale:#edf3ff;--green:#eaf7ef;--amber:#fff5df}
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif}
+header{padding:34px 20px;background:linear-gradient(135deg,#e8efff,#f7eefa)}header,main{max-width:980px;margin:auto}
+header h1{font-size:32px;margin:0}header p{color:var(--muted);margin:6px 0}
+main{padding:24px 18px 70px}.toc,.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 6px 22px #27385a0a}
+h2{font-size:22px;margin:0 0 12px}h3{font-size:17px;margin:20px 0 6px}p,li{color:#424b5d}.muted{color:var(--muted);font-size:14px}
+a{color:var(--blue)}code{background:#f0f2f7;padding:2px 5px;border-radius:5px;overflow-wrap:anywhere}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin:14px 0}
+.step{border:1px solid var(--line);border-radius:13px;padding:13px;background:#fbfcff}
+.step b{display:block;color:var(--blue);margin-bottom:4px}.arrow{text-align:center;color:#9aa7bd;font-size:22px}
+.flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:14px 0}
+.node{flex:1 1 130px;border:1px solid #cfdcf5;background:var(--pale);border-radius:12px;padding:12px;text-align:center}
+.node strong{display:block}.node small{color:var(--muted)}.yes{background:var(--green);border-color:#b9dfc6}.no{background:var(--amber);border-color:#f1d79b}
+.note{padding:13px 15px;border-radius:12px;background:var(--pale);margin:12px 0}.warn{background:var(--amber)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:30px}
+@media(max-width:600px){header h1{font-size:27px}.panel,.toc{padding:15px}}
+</style></head>
+<body>
+<header><h1>Mobicus 使用教程</h1><p>從第一次接入 AI Provider，到日常聊天、工具批准、MCP 與記憶管理。</p><p class="muted">私人管理員工作空間 · 逐次工具批准 · 你的資料由自己的伺服器保存</p></header>
+<main>
+<nav class="toc"><strong>快速導覽</strong><ol>
+<li><a href="#first">第一次登入與接入 AI</a></li><li><a href="#chat">開始聊天與管理對話</a></li>
+<li><a href="#mcp">設定 MCP 工具</a></li><li><a href="#approval">AI 工具使用批准</a></li>
+<li><a href="#memory">Memory Center 記憶中心</a></li><li><a href="#roles">角色與個人化</a></li><li><a href="#smooth">連線不順時怎麼辦</a></li><li><a href="#security">安全與日常習慣</a></li></ol></nav>
+
+<section class="panel" id="first"><h2>1. 第一次登入與接入 AI</h2>
+<div class="steps"><div class="step"><b>01 · 登入</b>打開 Mobicus 網址，輸入管理員密碼。</div><div class="step"><b>02 · 設定</b>打開右上角齒輪或選單中的模型設定。</div><div class="step"><b>03 · 選供應商</b>選 OpenAI、DeepSeek、Anthropic 或 Google Gemini。</div><div class="step"><b>04 · 連線測試</b>填入 API Key、模型名稱及需要的 API Base，再保存並測試。</div></div>
+<p>API Key 請只填在 Mobicus 的設定表單，不要貼到聊天訊息、截圖或公開文件。不同供應商的 API Key 和模型名稱不能互相代用。</p>
+<h3>第一次接入流程圖</h3><div class="flow"><div class="node"><strong>管理員登入</strong><small>私有工作區</small></div><div class="arrow">→</div><div class="node"><strong>選 AI Provider</strong><small>OpenAI / DeepSeek / Anthropic / Gemini</small></div><div class="arrow">→</div><div class="node"><strong>保存設定</strong><small>Key 留在伺服器端</small></div><div class="arrow">→</div><div class="node yes"><strong>連線測試成功</strong><small>開始聊天</small></div></div>
+<div class="note warn">若測試失敗，先檢查 Key、模型 ID、API Base、帳戶餘額與供應商權限。不要把 Key 傳給任何人協助排錯。</div></section>
+
+<section class="panel" id="chat"><h2>2. 開始聊天與管理對話</h2>
+<ol><li>在 Home Dashboard 按「對話」，或從左側對話清單選擇現有對話。</li><li>輸入問題後按送出；支援多輪對話及附件。</li><li>使用新增對話建立獨立主題；切換對話不會把不同對話的訊息混在一起。</li><li>點擊自己的訊息或回覆，可使用複製、修改、重新生成、分支或刪除等操作（依訊息類型顯示）。</li><li>在模型設定選擇供應商及模型；切換後新一輪對話會使用新設定。</li></ol>
+<h3>日常聊天流程圖</h3><div class="flow"><div class="node"><strong>選對話／新對話</strong></div><div class="arrow">→</div><div class="node"><strong>輸入任務</strong><small>文字或附件</small></div><div class="arrow">→</div><div class="node"><strong>AI 回覆</strong><small>需要時提出工具請求</small></div><div class="arrow">→</div><div class="node yes"><strong>繼續對話</strong></div></div></section>
+
+<section class="panel" id="mcp"><h2>3. 設定 MCP 工具</h2>
+<ol><li>打開選單 →「MCP 工具」→「＋」。</li><li>輸入一個容易辨認的伺服器名稱。</li><li>選擇 <b>stdio</b>（在 Mobicus 伺服器上啟動程式）或 <b>HTTP</b>（連接遠端 MCP URL）。</li><li>填好指令／參數或 URL／Headers，按「測試連線」。</li><li>確認工具清單正確，再保存並啟用該 MCP Server。</li></ol>
+<table><tr><th>傳輸方式</th><th>適用情況</th><th>注意</th></tr><tr><td>stdio</td><td>本機程序，例如檔案系統 MCP</td><td>命令是在你的 VPS 上執行，不是在瀏覽器或手機上執行。只配置可信任的程式。</td></tr><tr><td>HTTP</td><td>遠端 MCP 服務</td><td>確認 URL、TLS 憑證及授權 Headers；Token 不要放進聊天。</td></tr></table>
+<div class="note warn">MCP 工具可能讀寫檔案、存取外部服務或執行命令。只啟用你信任的 Server；工具啟用不代表 AI 可以略過每次批准。</div></section>
+
+<section class="panel" id="approval"><h2>4. AI 工具使用批准（新功能）</h2>
+<p>你可以用自然語言要求 AI 完成任務。AI 會判斷是否需要內建工具或已啟用的 MCP 工具，但<strong>每一次工具呼叫都必須先取得你的批准</strong>。</p>
+<div class="flow"><div class="node"><strong>你提出任務</strong><small>例如：幫我查詢檔案</small></div><div class="arrow">→</div><div class="node"><strong>AI 選擇工具</strong><small>內建工具或 MCP</small></div><div class="arrow">→</div><div class="node"><strong>彈出批准視窗</strong><small>顯示工具與參數</small></div></div>
+<div class="flow"><div class="node yes"><strong>Yes / 只允許這次</strong><small>這一次呼叫獲准執行</small></div><div class="node no"><strong>No / 拒絕</strong><small>工具不會執行，AI 收到拒絕結果</small></div></div>
+<p>批准視窗會顯示工具名稱、參數及風險提示。請核對它將讀取、修改或傳送的內容。批准只適用於顯示的這一次呼叫，不會永久授權同一工具。</p>
+<div class="note warn">如果 180 秒內沒有選擇，請求會逾時並取消。刪除、寫入、外部傳送或執行命令等高風險操作，請特別仔細核對參數；必要時先在 MCP Server 本身限制可存取的路徑及權限。</div>
+<h3>你應該怎樣判斷？</h3><ul><li><b>批准：</b>工具和參數都符合你剛才要求的任務，目標與影響範圍清楚。</li><li><b>拒絕：</b>工具不認識、參數奇怪、目標路徑不對，或操作超出任務需要。</li><li><b>不確定：</b>先拒絕，再要求 AI 解釋為甚麼需要該工具，或把任務拆小。</li></ul></section>
+
+<section class="panel" id="memory"><h2>5. Memory Center 記憶中心</h2>
+<table><tr><th>分頁</th><th>用途</th></tr><tr><td>Entries／條目</td><td>查看記憶摘要、來源、標籤、狀態及可信度；可封存或管理條目。</td></tr><tr><td>Hybrid Search／混合搜尋</td><td>用關鍵字、中文短詞及全文線索尋找候選記憶。</td></tr><tr><td>Documents／長期文件</td><td>保存較長背景、研究筆記及專案資料；修改會建立新版本。</td></tr><tr><td>Cards／資訊卡</td><td>建立人物、事件或專案卡，並連結原始記憶、文件或訊息。</td></tr><tr><td>Diary／日記</td><td>保存每日回顧或角色日記；每次保存會追加版本。</td></tr><tr><td>Investigations／調查</td><td>整理線索、待解問題及證據；可標示支持、分散、矛盾或未判斷。</td></tr></table>
+<p>調查中的搜尋結果只是候選。你需要自行確認並加入證據，系統不會把不相關的碎片自動合併成同一事件。</p>
+<div class="note">目前混合搜尋主要使用全文／標籤等檢索路徑；Embedding 向量語意搜尋及把所有文件、資訊卡自動注入聊天上下文，仍屬後續開發項目。</div></section>
+
+<section class="panel" id="roles"><h2>6. 角色與個人化</h2>
+<ol><li>打開「角色」建立或選擇角色。</li><li>編輯角色名稱、標籤、人格描述及開場白。</li><li>在新對話或角色設定中選擇角色，讓該對話使用相應人格。</li><li>可用不同對話分開管理不同主題；角色的完整獨立記憶隔離仍在後續開發中，請勿把它當成已完成的安全隔離。</li></ol></section>
+
+<section class="panel" id="smooth"><h2>7. 連線不順時怎麼辦</h2>
+<ul><li>先看頂部網絡狀態提示；紅色提示代表瀏覽器暫時連不到伺服器。</li><li>檢查 VPS 的 Mobicus 服務是否運行，以及網域 HTTPS 是否正常。</li><li>切回頁面或恢復網絡後，Mobicus 會嘗試重新檢查連線並更新對話列表和訊息。</li><li>如果聊天串流中斷，先確認訊息有沒有已經送達，避免連續重複提交同一個操作。</li><li>若只有舊版介面，先使用瀏覽器的硬重新整理一次，讓最新前端載入；正常使用不應需要每次都刷新。</li></ul>
+<p>仍然不順時，打開「環境檢查」查看 API、HTTPS 和 MCP 狀態，記下錯誤訊息及發生時間。不要提供 API Key、Session Cookie 或管理員密碼。</p></section>
+
+<section class="panel" id="security"><h2>8. 安全與日常習慣</h2>
+<ul><li>只在可信任裝置使用管理員帳戶；不要分享管理員密碼。</li><li>API Key 和 MCP Token 只填在設定欄位，不要貼到聊天或教程截圖。</li><li>啟用最少量的 MCP Server，並在 Server 層限制檔案目錄、命令和外部服務權限。</li><li>每次工具批准都先看清楚工具名稱和參數；批准不是永久授權。</li><li>定期備份 SQLite 資料庫及設定，並確認備份可以還原。</li><li>對外發送、刪除及寫入等高影響操作，先確認內容與目標。</li></ul>
+<div class="note"><b>記住：</b>AI 可以替你提出操作方案和選擇工具；真正執行前，最後決定權仍然在你手上。</div></section>
+</main><footer>Mobicus · Private AI Workspace</footer>
+</body></html>
