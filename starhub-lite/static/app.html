@@ -1013,9 +1013,12 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <div class="sheet-body">
       <div id="mcStatus" class="mem"><div class="empty">讀取記憶系統狀態…</div></div>
       <div class="mc-tabs" role="tablist">
-        <button class="on" data-mc-tab="entries">記憶條目</button>
+        <button class="on" data-mc-tab="entries">條目</button>
         <button data-mc-tab="search">混合搜尋</button>
-        <button data-mc-tab="investigations">記憶調查</button>
+        <button data-mc-tab="documents">長期文件</button>
+        <button data-mc-tab="cards">資訊卡</button>
+        <button data-mc-tab="diary">日記</button>
+        <button data-mc-tab="investigations">調查</button>
       </div>
       <section id="mcEntriesPane">
         <div class="mc-toolbar">
@@ -1041,6 +1044,43 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
           <div class="mc-toolbar"><input id="mcHybridQuery" type="search" placeholder="輸入人物、事件、地點或原句"><button class="mini" id="mcHybridSearchBtn">搜尋記憶</button></div>
         </div>
         <div id="mcHybridResults"><div class="empty">輸入線索，搜尋相關記憶及來源。</div></div>
+      </section>
+      <section id="mcDocumentsPane" hidden>
+        <div class="mem">
+          <strong>長期文件</strong>
+          <p class="mc-entry-meta">保存較長背景、研究筆記及持續更新的資料。每次正文或標題變更都會建立版本。</p>
+          <label for="mcDocTitle">文件標題</label><input id="mcDocTitle" maxlength="200" placeholder="文件標題">
+          <label for="mcDocType">類型</label><select id="mcDocType"><option value="note">筆記</option><option value="background">背景資料</option><option value="research">研究</option><option value="project">專案</option><option value="relationship">關係資料</option></select>
+          <label for="mcDocBody">正文</label><textarea id="mcDocBody" rows="5" placeholder="輸入長期保存的內容…"></textarea>
+          <div class="mc-toolbar"><button class="btn" id="mcSaveDoc">新增文件</button><button class="btn ghost" id="mcCancelDoc" hidden>取消編輯</button></div>
+          <div class="result" id="mcDocResult"></div>
+        </div>
+        <div class="mc-toolbar"><input id="mcDocSearch" type="search" placeholder="搜尋文件"><button class="mini" id="mcDocSearchBtn">搜尋</button></div>
+        <div id="mcDocuments"><div class="empty">載入文件…</div></div>
+      </section>
+      <section id="mcCardsPane" hidden>
+        <div class="mem">
+          <strong>資訊卡</strong>
+          <p class="mc-entry-meta">以人物、事件、專案或主題整理來源連結；資訊卡不複製來源正文。</p>
+          <label for="mcCardTitle">標題</label><input id="mcCardTitle" maxlength="160" placeholder="例如：豆豆">
+          <label for="mcCardTopic">主題</label><input id="mcCardTopic" maxlength="120" placeholder="人物／寵物／專案／事件">
+          <label for="mcCardDescription">描述</label><textarea id="mcCardDescription" rows="2" placeholder="簡短說明這張卡片的用途"></textarea>
+          <button class="btn" id="mcCreateCard">建立資訊卡</button><div class="result" id="mcCardResult"></div>
+        </div>
+        <div id="mcCards"><div class="empty">載入資訊卡…</div></div>
+        <div id="mcCardDetail"></div>
+      </section>
+      <section id="mcDiaryPane" hidden>
+        <div class="mem">
+          <strong>日記與每日回顧</strong>
+          <p class="mc-entry-meta">每日摘要和角色日記以新版本保存，不會覆寫原始聊天訊息。</p>
+          <div class="mc-toolbar"><label for="mcDiaryDate">日期</label><input id="mcDiaryDate" type="date"><select id="mcDiaryKind"><option value="daily_review">每日回顧</option><option value="role_diary">角色日記</option></select></div>
+          <label for="mcDiaryRole">角色 ID（角色日記可填；留空代表通用）</label><input id="mcDiaryRole" type="number" min="1" placeholder="可留空">
+          <label for="mcDiaryContent">內容</label><textarea id="mcDiaryContent" rows="4" placeholder="記錄今天的重要事情、回顧或角色日記…"></textarea>
+          <div class="mc-toolbar"><input id="mcDiaryStart" type="number" min="1" placeholder="來源訊息起始 ID（可選）"><input id="mcDiaryEnd" type="number" min="1" placeholder="來源訊息結束 ID（可選）"></div>
+          <button class="btn" id="mcSaveDiary">保存日記版本</button><div class="result" id="mcDiaryResult"></div>
+        </div>
+        <div id="mcDiaryEntries"><div class="empty">載入日記…</div></div>
       </section>
       <section id="mcInvestigationsPane" hidden>
         <div class="mem">
@@ -2077,7 +2117,7 @@ async function mcRequest(url, options){
 }
 async function openMemoryCenter(){
   openSheet('memoryCenterSheet');
-  await Promise.all([loadMemoryCenterStatus(),loadMemoryEntries(),loadInvestigations()]);
+  await Promise.all([loadMemoryCenterStatus(),loadMemoryEntries(),loadInvestigations(),loadDocuments(),loadCards(),loadDiary()]);
 }
 async function loadMemoryCenterStatus(){
   const box=$('#mcStatus');
@@ -2093,6 +2133,9 @@ function setMemoryTab(tab){
   document.querySelectorAll('[data-mc-tab]').forEach(b=>b.classList.toggle('on',b.dataset.mcTab===tab));
   $('#mcEntriesPane').hidden=tab!=='entries';
   $('#mcSearchPane').hidden=tab!=='search';
+  $('#mcDocumentsPane').hidden=tab!=='documents';
+  $('#mcCardsPane').hidden=tab!=='cards';
+  $('#mcDiaryPane').hidden=tab!=='diary';
   $('#mcInvestigationsPane').hidden=tab!=='investigations';
 }
 document.querySelectorAll('[data-mc-tab]').forEach(b=>b.onclick=()=>setMemoryTab(b.dataset.mcTab));
@@ -2170,6 +2213,116 @@ $('#mcCancelEntry').onclick=()=>{$('#mcEntryEditor').hidden=true;mcEditingEntry=
 $('#mcSearchBtn').onclick=loadMemoryEntries;
 $('#mcSearch').addEventListener('keydown',e=>{if(e.key==='Enter')loadMemoryEntries();});
 $('#mcEntryStatus').onchange=loadMemoryEntries;
+/* Documents: every content edit creates an immutable numbered version. */
+let mcEditingDocument=null;
+async function loadDocuments(){
+  const box=$('#mcDocuments');if(!box)return;box.innerHTML='<div class="empty">讀取文件…</div>';
+  try{
+    const q=encodeURIComponent($('#mcDocSearch')?.value||'');
+    const data=await mcRequest('/api/memory/documents?q='+q);box.innerHTML='';
+    if(!data.documents.length){box.appendChild(el('div','empty','尚未有長期文件。'));return;}
+    data.documents.forEach(d=>{
+      const card=el('article','mem');card.appendChild(el('strong',null,d.title));
+      card.appendChild(el('div','mc-entry-meta','#'+d.id+' · '+d.doc_type+' · v'+d.current_version+' · '+d.status+' · '+d.updated_at));
+      card.appendChild(el('p',null,d.preview||''));
+      const acts=el('div','srv-actions');
+      const edit=el('button','mini','編輯／新版本');edit.onclick=()=>editMemoryDocument(d.id);
+      const archive=el('button','mini',d.status==='active'?'封存':'恢復');archive.onclick=async()=>{try{await mcRequest('/api/memory/documents/'+d.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:d.status==='active'?'archived':'active'})});loadDocuments();}catch(e){alert(e.message);}};
+      acts.append(edit,archive);card.appendChild(acts);box.appendChild(card);
+    });
+  }catch(e){box.textContent='文件讀取失敗：'+e.message;}
+}
+async function editMemoryDocument(id){
+  try{
+    const d=(await mcRequest('/api/memory/documents/'+id)).document;mcEditingDocument=id;
+    $('#mcDocTitle').value=d.title;$('#mcDocType').value=d.doc_type;$('#mcDocBody').value=d.body;
+    $('#mcSaveDoc').textContent='保存新版本';$('#mcCancelDoc').hidden=false;
+    $('#mcDocResult').textContent='目前版本 v'+d.current_version+'；保存正文或標題修改會建立新版本。';
+    $('#mcDocTitle').scrollIntoView({behavior:'smooth',block:'center'});
+  }catch(e){alert(e.message);}
+}
+$('#mcSaveDoc').onclick=async()=>{
+  const out=$('#mcDocResult');out.className='result';out.textContent='儲存中…';
+  const body={title:$('#mcDocTitle').value,doc_type:$('#mcDocType').value,body:$('#mcDocBody').value};
+  try{
+    if(mcEditingDocument){
+      const d=await mcRequest('/api/memory/documents/'+mcEditingDocument,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      out.className='result ok';out.textContent=d.new_version?'已建立版本 v'+d.version:'沒有內容變更，版本未增加。';
+    }else{
+      const d=await mcRequest('/api/memory/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      out.className='result ok';out.textContent='文件已建立（#'+d.id+'，v1）。';
+    }
+    mcEditingDocument=null;$('#mcDocTitle').value='';$('#mcDocBody').value='';$('#mcSaveDoc').textContent='新增文件';$('#mcCancelDoc').hidden=true;await loadDocuments();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+$('#mcCancelDoc').onclick=()=>{mcEditingDocument=null;$('#mcDocTitle').value='';$('#mcDocBody').value='';$('#mcSaveDoc').textContent='新增文件';$('#mcCancelDoc').hidden=true;$('#mcDocResult').textContent='';};
+$('#mcDocSearchBtn').onclick=loadDocuments;$('#mcDocSearch').addEventListener('keydown',e=>{if(e.key==='Enter')loadDocuments();});
+
+/* Information cards link to source records instead of duplicating them. */
+async function loadCards(){
+  const box=$('#mcCards');if(!box)return;box.innerHTML='<div class="empty">讀取資訊卡…</div>';
+  try{
+    const data=await mcRequest('/api/memory/cards');box.innerHTML='';
+    if(!data.cards.length){box.appendChild(el('div','empty','尚未有資訊卡。'));return;}
+    data.cards.forEach(card=>{
+      const row=el('article','mc-investigation');row.appendChild(el('h3',null,card.title));
+      row.appendChild(el('p',null,card.description||''));
+      row.appendChild(el('div','mc-entry-meta','#'+card.id+' · '+(card.topic||'未分類')+' · '+card.link_count+' 個來源 · '+card.status));
+      const b=el('button','mini','查看來源／連結');b.onclick=()=>loadCardDetail(card.id);row.appendChild(b);box.appendChild(row);
+    });
+  }catch(e){box.textContent='資訊卡讀取失敗：'+e.message;}
+}
+$('#mcCreateCard').onclick=async()=>{
+  const out=$('#mcCardResult');out.className='result';out.textContent='建立中…';
+  try{
+    const d=await mcRequest('/api/memory/cards',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:$('#mcCardTitle').value,topic:$('#mcCardTopic').value,description:$('#mcCardDescription').value})});
+    $('#mcCardTitle').value='';$('#mcCardTopic').value='';$('#mcCardDescription').value='';
+    out.className='result ok';out.textContent='資訊卡已建立（#'+d.id+'）。';await loadCards();await loadCardDetail(d.id);
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+async function loadCardDetail(id){
+  const box=$('#mcCardDetail');box.innerHTML='<div class="empty">讀取資訊卡…</div>';
+  try{
+    const d=await mcRequest('/api/memory/cards/'+id);box.innerHTML='';
+    const card=el('article','mem');card.appendChild(el('strong',null,'來源連結 · '+d.card.title));
+    (d.links||[]).forEach(link=>card.appendChild(el('div','mc-entry-source',link.source_type+' #'+link.source_id+' · '+(link.source_label||'來源不存在')+(link.note?'\n'+link.note:''))));
+    if(!d.links.length)card.appendChild(el('div','empty','尚未連結來源。'));
+    const form=el('article','mem');form.appendChild(el('strong',null,'加入來源'));
+    const type=el('select');[['memory','記憶條目'],['document','長期文件'],['message','聊天訊息']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;type.appendChild(o);});
+    const source=el('input');source.type='number';source.min='1';source.placeholder='來源 ID（記憶／文件／訊息）';
+    const note=el('input');note.placeholder='關聯說明（可選）';
+    const add=el('button','btn','連結來源');add.onclick=async()=>{try{await mcRequest('/api/memory/cards/'+id+'/links',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_type:type.value,source_id:Number(source.value),note:note.value})});await loadCardDetail(id);await loadCards();}catch(e){alert(e.message);}};
+    form.append(type,source,note,add);box.append(card,form);
+  }catch(e){box.textContent='無法讀取資訊卡：'+e.message;}
+}
+
+/* Diary revisions are append-only; original chat messages remain untouched. */
+async function loadDiary(){
+  const box=$('#mcDiaryEntries');if(!box)return;box.innerHTML='<div class="empty">讀取日記…</div>';
+  try{
+    const data=await mcRequest('/api/memory/diary');box.innerHTML='';
+    if(!data.entries.length){box.appendChild(el('div','empty','尚未有日記或每日回顧。'));return;}
+    data.entries.forEach(d=>{
+      const card=el('article','mem');card.appendChild(el('strong',null,d.entry_date+' · '+(d.kind==='daily_review'?'每日回顧':'角色日記')));
+      card.appendChild(el('div','mc-entry-meta','v'+d.version+' · '+(d.role_id?'角色 #'+d.role_id:'通用')+' · '+d.created_at));
+      card.appendChild(el('p',null,d.content));
+      if(d.source_start_msg_id||d.source_end_msg_id)card.appendChild(el('div','mc-entry-meta','來源訊息：'+(d.source_start_msg_id||'?')+' – '+(d.source_end_msg_id||'?')));
+      box.appendChild(card);
+    });
+  }catch(e){box.textContent='日記讀取失敗：'+e.message;}
+}
+$('#mcSaveDiary').onclick=async()=>{
+  const out=$('#mcDiaryResult');out.className='result';out.textContent='保存中…';
+  const body={entry_date:$('#mcDiaryDate').value,kind:$('#mcDiaryKind').value,content:$('#mcDiaryContent').value,
+    role_id:$('#mcDiaryRole').value?Number($('#mcDiaryRole').value):null,
+    source_start_msg_id:$('#mcDiaryStart').value?Number($('#mcDiaryStart').value):null,
+    source_end_msg_id:$('#mcDiaryEnd').value?Number($('#mcDiaryEnd').value):null};
+  try{
+    const d=await mcRequest('/api/memory/diary',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    out.className='result ok';out.textContent='已保存 v'+d.version+'。';$('#mcDiaryContent').value='';await loadDiary();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+$('#mcDiaryDate').value=new Date().toISOString().slice(0,10);
 async function loadInvestigations(){
   const box=$('#mcInvestigationList');if(!box)return;
   box.innerHTML='<div class="empty">讀取調查…</div>';
