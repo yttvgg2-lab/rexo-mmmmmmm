@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, urlparse, quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import mcp_client
+import mobicus_features
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
@@ -315,6 +316,7 @@ def init_db():
     con = db()
     con.executescript(SCHEMA)
     con.commit()
+    mobicus_features.init_db(con)
     # Optional FTS5 trigram index. Older SQLite builds must still start normally.
     fts_before = con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
@@ -1775,6 +1777,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
         if not self._require_admin():
             return
+        if mobicus_features.handle_get(self, p, db) is not False:
+            return
         if p == "/api/tool-approvals":
             con = db()
             try:
@@ -2358,6 +2362,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
+        if mobicus_features.handle_post(self, p, db) is not False:
+            return
         if p == "/api/tool-approval":
             body = self._body()
             approval_id = str(body.get("approval_id") or "")
