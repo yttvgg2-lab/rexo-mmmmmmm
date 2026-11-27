@@ -3356,7 +3356,7 @@ document.querySelector('#mkCreate').onclick=async()=>{
 
 let mealAnalysisPending = false;
 function applyMealEstimate(reply){
-  const match=String(reply||'').match(/<nutrition>\\s*([\\s\\S]*?)\\s*<\\/nutrition>/i);
+  const match=String(reply||'').match(/<nutrition>\s*([\s\S]*?)\s*<\/nutrition>/i);
   if(!match){document.querySelector('#mealResult').textContent='AI 已分析照片，但未能讀取結構化營養資料；請按聊天回覆手動填寫。';return false;}
   try{
     const data=JSON.parse(match[1]);
