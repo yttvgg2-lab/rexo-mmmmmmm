@@ -1450,6 +1450,7 @@ async function toggleVoiceNote(){
     mobicusVoiceRecorder.ondataavailable=e=>{if(e.data&&e.data.size)mobicusVoiceChunks.push(e.data);};
     mobicusVoiceRecorder.onerror=()=>addNote('錄音發生問題，請再試一次。');
     mobicusVoiceRecorder.onstop=async()=>{
+      button.textContent='🎧'; button.classList.remove('on');
       try{
         const blob=new Blob(mobicusVoiceChunks,{type:mobicusVoiceRecorder.mimeType||'audio/webm'});
         if(blob.size>8*1024*1024){addNote('語音訊息超過 8MB，請縮短後再錄。');return;}
@@ -1467,7 +1468,8 @@ async function toggleVoiceNote(){
     };
     mobicusVoiceRecorder.start();button.textContent='■';button.classList.add('on');
     addNote('正在錄音… 再按一次停止錄音。');
-    setTimeout(()=>{if(mobicusVoiceRecorder?.state==='recording')toggleVoiceNote();},120000);
+    const activeRecorder=mobicusVoiceRecorder;
+    setTimeout(()=>{if(activeRecorder.state==='recording'){activeRecorder.stop();button.textContent='🎧';button.classList.remove('on');}},120000);
   }catch(e){addNote('無法開始錄音：'+e.message);}
 }
 $('#voiceNoteBtn').addEventListener('click',toggleVoiceNote);
