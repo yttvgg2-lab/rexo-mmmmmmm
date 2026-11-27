@@ -3407,7 +3407,7 @@ async function uploadFiles(list){
 
 async function send(){
   const text = input.value.trim();
-  if (!text) return;
+  if (!text && !SH.atts.length) return;
   if (activeToolApproval){
     if (/^(yes|y|approve|approved|批准|同意|允許|可以)$/i.test(text)){
       input.value = ''; input.style.height = 'auto';
