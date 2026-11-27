@@ -113,8 +113,9 @@ def handle_post(handler, path, db):
                 if meta.get("mobicus_followup"):
                     continue
                 cur = con.execute(
-                    "INSERT OR IGNORE INTO mobicus_message_receipts(message_id,delivered_at,read_at) "
-                    "VALUES(?,?,?)", (mid, now, now))
+                    "INSERT INTO mobicus_message_receipts(message_id,delivered_at,read_at) VALUES(?,?,?) "
+                    "ON CONFLICT(message_id) DO UPDATE SET read_at=COALESCE(read_at,excluded.read_at)",
+                    (mid, now, now))
                 if cur.rowcount:
                     marked += 1
                     enabled = con.execute(
