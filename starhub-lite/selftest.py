@@ -739,7 +739,7 @@ def test_mobicus_features(env):
 
 def test_gateway(env):
     probe = r"""
-import os, sys, tempfile
+import os, sys, tempfile, time
 sys.path.insert(0, os.getcwd())
 import app
 dbfile = tempfile.mktemp(prefix="mobicus-gateway-", suffix=".db")
