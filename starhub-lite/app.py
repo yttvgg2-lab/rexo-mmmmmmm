@@ -3254,9 +3254,10 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(UPLOAD_DIR, store), "wb") as fh:
                 fh.write(raw)
             mime = body.get("mime") or mimetypes.guess_type(name)[0] or "application/octet-stream"
+            file_type = ("image" if mime.startswith("image/") else
+                         "audio" if mime.startswith("audio/") else "file")
             return self._json({"ok": True, "url": "/uploads/" + store, "name": name,
-                               "type": "image" if mime.startswith("image/") else "file",
-                               "mime": mime, "size": len(raw)})
+                               "type": file_type, "mime": mime, "size": len(raw)})
         if p == "/api/regenerate":
             return self.regenerate()
         if p == "/api/chat":
