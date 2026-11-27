@@ -207,6 +207,18 @@ CREATE TABLE IF NOT EXISTS tool_calls (
   server TEXT, tool TEXT, args TEXT, ok INTEGER, error TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
+CREATE TABLE IF NOT EXISTS tool_approvals (
+  approval_id TEXT PRIMARY KEY,
+  conversation_id INTEGER NOT NULL,
+  tool_name TEXT NOT NULL,
+  server_name TEXT NOT NULL DEFAULT '',
+  arguments TEXT NOT NULL DEFAULT '{}',
+  risk TEXT NOT NULL DEFAULT 'normal',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tool_approvals_status ON tool_approvals(status, created_at);
 CREATE TABLE IF NOT EXISTS memory_entry_meta (
   entry_id INTEGER PRIMARY KEY REFERENCES memory_entries(id) ON DELETE CASCADE,
   kind TEXT NOT NULL DEFAULT 'fact',
@@ -813,6 +825,45 @@ def run_tool_call(server_name, tool, args):
     con.commit()
     con.close()
     return bool(ok), text
+
+
+def request_tool_approval(conversation_id, tool_name, server_name, args, send):
+    """Pause the agent until the administrator explicitly approves this exact call."""
+    approval_id = secrets.token_urlsafe(24)
+    risk = "high" if any(x in tool_name.lower() for x in
+                         ("delete", "remove", "write", "edit", "send", "exec", "shell", "run", "restart")) else "normal"
+    con = db()
+    con.execute(
+        "INSERT INTO tool_approvals(approval_id,conversation_id,tool_name,server_name,arguments,risk) "
+        "VALUES(?,?,?,?,?,?)",
+        (approval_id, conversation_id, tool_name, server_name,
+         json.dumps(args, ensure_ascii=False), risk))
+    con.commit()
+    con.close()
+    send({"type":"approval_required","approval_id":approval_id,"name":tool_name,
+          "server":server_name,"arguments":args,"risk":risk,
+          "message":"AI 想使用工具；請檢查操作內容後批准或拒絕。"})
+    deadline = time.time() + 180
+    last_ping = 0
+    while time.time() < deadline:
+        con = db()
+        row = con.execute("SELECT status FROM tool_approvals WHERE approval_id=?",
+                          (approval_id,)).fetchone()
+        con.close()
+        status = row["status"] if row else "denied"
+        if status != "pending":
+            return status == "approved"
+        if time.time() - last_ping >= 15:
+            send({"type":"approval_wait","approval_id":approval_id,"seconds_left":max(0,int(deadline-time.time()))})
+            last_ping = time.time()
+        time.sleep(0.5)
+    con = db()
+    con.execute("UPDATE tool_approvals SET status='expired' WHERE approval_id=? AND status='pending'",
+                (approval_id,))
+    con.commit()
+    con.close()
+    send({"type":"approval_expired","approval_id":approval_id})
+    return False
 
 
 def norm_base(base):
@@ -1713,6 +1764,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._auth_status()
         if p == "/api/health":
             return self._json({"ok": True})
+        if p == "/api/tool-approvals":
+            con = db()
+            try:
+                rows = [dict(r) for r in con.execute(
+                    "SELECT approval_id,conversation_id,tool_name,server_name,arguments,risk,created_at "
+                    "FROM tool_approvals WHERE status='pending' ORDER BY created_at DESC LIMIT 10").fetchall()]
+                for row in rows:
+                    try: row["arguments"] = json.loads(row["arguments"])
+                    except Exception: row["arguments"] = {}
+                return self._json({"approvals":rows})
+            finally: con.close()
         # Login page and static assets must be public so the admin can sign in.
         if p in ("/", "/index.html"):
             return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
@@ -2294,6 +2356,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
+        if p == "/api/tool-approval":
+            body = self._body()
+            approval_id = str(body.get("approval_id") or "")
+            decision = body.get("decision")
+            if decision not in ("approved", "denied") or not re.fullmatch(r"[A-Za-z0-9_-]{20,80}", approval_id):
+                return self._json({"ok":False,"error":"批准資料無效"},400)
+            con = db()
+            cur = con.execute(
+                "UPDATE tool_approvals SET status=?,decided_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') "
+                "WHERE approval_id=? AND status='pending'",
+                (decision,approval_id))
+            con.commit()
+            changed = cur.rowcount
+            con.close()
+            return self._json({"ok":bool(changed),"error":None if changed else "此請求已處理或已逾時"})
         if p == "/api/memory/documents":
             body=self._body()
             title=str(body.get("title") or "").strip()[:200]
@@ -3102,12 +3179,23 @@ class Handler(BaseHTTPRequestHandler):
             rounds += 1
             results = []
             for name, args in ops_calls[:3]:
+                approved = request_tool_approval(conv, name, "內建工具", args, send)
+                if not approved:
+                    results.append(f"{name} → 使用者拒絕或批准逾時；工具沒有執行")
+                    log(f"builtin {name} denied/expired")
+                    continue
                 send({"type": "tool", "name": name, "args": args})
                 ok, out = run_builtin_tool(name, args)
                 results.append(f"{name} → {'成功' if ok else '失敗'}：{out[:1500]}")
                 log(f"builtin {name} ok={ok}")
             for srv, tool, args in mcp_calls[:3]:
-                send({"type": "tool", "name": f"{srv}.{tool}", "args": args})
+                tool_name = f"{srv}.{tool}"
+                approved = request_tool_approval(conv, tool_name, srv, args, send)
+                if not approved:
+                    results.append(f"{tool_name} → 使用者拒絕或批准逾時；MCP 工具沒有執行")
+                    log(f"tool {tool_name} denied/expired")
+                    continue
+                send({"type": "tool", "name": tool_name, "args": args})
                 ok, out = run_tool_call(srv, tool, args)
                 results.append(f"{srv}.{tool} → {'成功' if ok else '失敗'}：{out[:1500]}")
                 log(f"tool {srv}.{tool} ok={ok}")
