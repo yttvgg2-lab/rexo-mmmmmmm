@@ -1767,6 +1767,8 @@ class Handler(BaseHTTPRequestHandler):
         # Login page and static assets must be public so the admin can sign in.
         if p in ("/", "/index.html"):
             return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
+        if p == "/guide.html":
+            return self._file(os.path.join(STATIC_DIR, "guide.html"), "text/html; charset=utf-8")
         if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js"):
             ctype = ("application/manifest+json" if p.endswith("webmanifest") else
                      "application/javascript; charset=utf-8" if p.endswith(".js") else "image/png")
