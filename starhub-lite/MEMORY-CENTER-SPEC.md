@@ -1,6 +1,6 @@
 # StarHub Lite — Memory Center 規格
 
-版本：1.0  
+版本：1.1  
 架構決策：通用助手 + 多角色；私人管理員模式；Memory Center 優先；工具採 Allowlist。
 
 ## 1. 目標與邊界
