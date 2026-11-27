@@ -1,10 +1,10 @@
-# 小手機 ·  
+# Mobicus · Private AI Workspace
 
 一個跑在自己電腦、手機打開就用得嘅 AI app。你掌控接口、掌控工具、掌控代碼。
 
-- **StarHub 外殼**：首頁（日期／第幾天／協作者）、氣泡＋頭像、思考摘要、訊息操作（重 roll／修改／分支／上下文起點／刪除）
+- **Mobicus 外殼**：首頁（日期／第幾天／協作者）、氣泡＋頭像、思考摘要、訊息操作（重 roll／修改／分支／上下文起點／刪除）
 - **聊天**：OpenAI 相容接口（DeepSeek / OpenAI / 本地 Ollama 都得），多對話，手機優先
-- **MCP 工具**：喺 app 內新增 MCP 伺服器（stdio 或 http），模型自己決定幾時用
+- **MCP 工具**：喺 app 內新增 MCP 伺服器（stdio 或 http），模型可提出工具呼叫，但每次執行前都會彈出批准視窗
 - **改 code**：app 內建編輯器，直接改 `app.py` / `app.html`，儲存、重啟
 - **記憶**：SQLite 單庫、摘要標籤、磁鐵召回（照《StarHub 記憶系統 SPEC》）
 - **雙方思考**：訊息可以附「心底話」，模型只見到標記，要自己呼叫工具先讀到；讀過即鎖定
@@ -86,10 +86,10 @@ Key 只存喺你電腦嘅 `memory.db`，唔會回傳瀏覽器、唔會寫入前�
 > 呢版係「樣＋核心工具」：外觀主題（ wallpaper、精調、思考流光、方案）、世界書、應用桌面、供應商多帳戶、真實 token 用量／緩存命中率未做。
 > 世界書暫時會開 `persona.md` 俾你改。
 
-## 6. MCP 工具
+## 6. MCP 工具與逐次批准
 
 按 **具** → **＋** → 填名稱、類型、指令或網址 → **測試連線**。
-見到工具清單就代表通；之後聊天時模型會自己決定要唔要呼叫。
+見到工具清單就代表通；之後聊天時模型可以自行判斷是否需要呼叫，但每次呼叫都必須先由管理員在彈窗按「Yes / 只允許這次」。按 No 或 180 秒無回應就不會執行。
 
 ![MCP](docs/mcp.png)
 
@@ -111,11 +111,11 @@ Key 只存喺你電腦嘅 `memory.db`，唔會回傳瀏覽器、唔會寫入前�
 
 ### 佢點樣用工具
 
-模型輸出 `[[MCP:伺服器.工具 {"參數":...}]]` → 系統真係去執行 → 結果回灌 →
+模型提出 `[[MCP:伺服器.工具 {"參數":...}]]` → 彈出批准視窗（顯示工具與參數）→ 你按 Yes → 系統執行 → 結果回灌 →
 模型再開口。一次最多 3 個工具、最多 2 輪，失敗會照實同你講（唔會假裝成功）。
 每次呼叫都記入 `tool_calls` 表，可以審計。
 
-> ⚠️ stdio MCP = 你部電腦上跑任意指令。只加你信得過嘅 server。
+> ⚠️ stdio MCP = 你的 Mobicus VPS 上執行程式／命令，不是在瀏覽器執行。只啟用可信任 Server，並限制它能存取的路徑與權限。
 
 ## 7. 改 code（新）
 
@@ -396,3 +396,21 @@ Phase 2 adds three read-only product surfaces while retaining the existing app:
 - **Device Hub** shows local server, HTTPS/voice and configured MCP status.
 
 See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 2 API additions do not change the SQLite schema.
+
+
+## 12. Mobicus 新功能與使用教程
+
+- **逐次工具批准**：AI 可自行提出內建工具或已啟用 MCP 工具呼叫；每次執行前都會彈出批准視窗。你按「Yes / 只允許這次」才執行，按「No / 拒絕」或 180 秒逾時則取消。批准不會永久授權。
+- **重新連線**：API 讀取會避免使用舊快取，遇到暫時網絡錯誤會有限次重試；瀏覽器恢復連線或從背景返回時，會自動更新對話列表與訊息。
+- **品牌**：網站標題、登入頁及 PWA 名稱改為 Mobicus。
+- **完整操作教程**：登入後選單 →「使用教程」，或直接開啟 `/guide.html`。教程包含首次接入、聊天、MCP、工具批准、Memory Center、角色、安全及排錯流程圖。
+
+工具批准流程：
+
+```text
+你提出任務 → AI 選擇工具 → Mobicus 顯示工具名稱與參數
+                                  ├─ Yes → 執行這一次 → 回傳真實結果
+                                  └─ No  → 不執行 → AI 以拒絕結果繼續回覆
+```
+
+**注意**：這次改善了暫時性 API 讀取失敗及網絡恢復行為，但若仍然頻繁斷線，應查看 VPS systemd 日誌、瀏覽器 Network/Console 及反向代理記錄；不能單憑前端改善就保證所有卡頓已解決。
