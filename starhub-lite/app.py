@@ -2012,6 +2012,14 @@ class Handler(BaseHTTPRequestHandler):
             c = cfg()
             return self._json({"provider": c["provider"], "api_base": c["api_base"], "model": c["model"],
                                "vision_model": c["vision_model"], "has_key": bool(c["api_key"])})
+        if p == "/api/provider-profile":
+            q = parse_qs(urlparse(self.path).query)
+            provider = (q.get("provider") or [""])[0].lower()
+            if provider not in PROVIDER_DEFAULTS:
+                return self._json({"error": "unsupported_provider"}, 400)
+            c = provider_cfg(provider, cfg()["provider"])
+            return self._json({"provider": provider, "api_base": c["api_base"],
+                               "model": c["model"], "has_key": bool(c["api_key"])})
         if p == "/api/gateway":
             con = db()
             try:
