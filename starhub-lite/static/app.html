@@ -3018,7 +3018,20 @@ async function uploadFiles(list){
 
 async function send(){
   const text = input.value.trim();
-  if (!text || busy) return;
+  if (!text) return;
+  if (activeToolApproval){
+    if (/^(yes|y|approve|approved|批准|同意|允許|可以)$/i.test(text)){
+      input.value = ''; input.style.height = 'auto';
+      await decideToolApproval('approved'); return;
+    }
+    if (/^(no|n|deny|denied|拒絕|不要|不允許)$/i.test(text)){
+      input.value = ''; input.style.height = 'auto';
+      await decideToolApproval('denied'); return;
+    }
+    addNote('目前有一項工具申請等待確認。請回覆 Yes 批准，或 No 拒絕。');
+    input.value = ''; return;
+  }
+  if (busy) return;
   const thought = document.querySelector('#thoughtInput').value.trim();
   if (SH.view !== 'chat') showView('chat');
   input.value = ''; input.style.height = 'auto';
@@ -3052,7 +3065,18 @@ async function send(){
         if (!chunk.startsWith('data:')) continue;
         let evt; try{ evt = JSON.parse(chunk.slice(5).trim()); }catch(e){ continue; }
         if (evt.type === 'delta'){ acc += evt.text; bubble.textContent = visibleText(acc); feed.scrollTop = feed.scrollHeight; }
-        if (evt.type === 'tool'){ bubble.textContent = '🔧 ' + evt.name; }
+        if (evt.type === 'approval_required'){
+          showToolApproval(evt); setBusy(false);
+          addNote('⏸ AI 正在等待你批准工具：' + evt.name + '。你可以在聊天輸入 Yes 或 No。');
+        }
+        if (evt.type === 'approval_wait'){
+          const status=document.querySelector('#toolApprovalStatus');
+          if(status && activeToolApproval===evt.approval_id) status.textContent='等待批准… '+evt.seconds_left+' 秒後自動取消。';
+        }
+        if (evt.type === 'approval_expired'){
+          closeToolApproval(); addNote('工具批准已逾時，沒有執行。');
+        }
+        if (evt.type === 'tool'){ closeToolApproval(); bubble.textContent = '🔧 ' + evt.name; }
         if (evt.type === 'reset'){ acc = ''; bubble.textContent = '…'; }
         if (evt.type === 'error'){ bubble.textContent = '⚠️ ' + evt.error; }
       }
