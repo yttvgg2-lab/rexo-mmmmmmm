@@ -1356,7 +1356,20 @@ function setDay(){
 
 async function send(){
   const text = input.value.trim();
-  if (!text || busy) return;
+  if (!text) return;
+  if (activeToolApproval){
+    if (/^(yes|y|approve|approved|批准|同意|允許|可以)$/i.test(text)){
+      input.value = ''; input.style.height = 'auto';
+      await decideToolApproval('approved'); return;
+    }
+    if (/^(no|n|deny|denied|拒絕|不要|不允許)$/i.test(text)){
+      input.value = ''; input.style.height = 'auto';
+      await decideToolApproval('denied'); return;
+    }
+    addNote('目前有一項工具申請等待確認。請回覆 Yes 批准，或 No 拒絕。');
+    input.value = ''; return;
+  }
+  if (busy) return;
   const thought = $('#thoughtInput').value.trim();
   const turnId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
   input.value = ''; input.style.height = 'auto';
@@ -1397,6 +1410,7 @@ async function send(){
         if (evt.type === 'approval_required'){
           ph.remove();
           showToolApproval(evt);
+          setBusy(false);
           addNote('⏸ 等待你批准工具：' + evt.name);
         }
         if (evt.type === 'approval_wait'){
