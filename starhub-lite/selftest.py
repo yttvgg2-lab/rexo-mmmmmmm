@@ -435,6 +435,19 @@ def test_shell(env):
     st, audio = post(env.base + "/api/upload", {"name": "voice-test.webm", "mime": "audio/webm",
                                                 "data": b64encode(b"fake-audio").decode()})
     check("語音訊息：音訊上傳會標記為 audio", st == 200 and audio.get("type") == "audio", audio)
+    if audio.get("ok"):
+        voice_events = sse(env.base + "/api/chat", {
+            "text": "（語音訊息）", "conversation_id": cid,
+            "attachments": [{"url": audio["url"], "name": audio["name"], "type": "audio",
+                             "mime": audio["mime"]}],
+            "client_turn_id": "voice-note-test"
+        })
+        voice_rows = get(env.base + f"/api/messages?conv={cid}")["messages"]
+        voice_user = next((m for m in reversed(voice_rows) if m["role"] == "user"
+                           and m["content"] == "（語音訊息）"), None)
+        voice_saved = json.loads(voice_user["attachments"]) if voice_user and voice_user.get("attachments") else []
+        check("語音訊息：音訊附件可隨訊息保存", bool(voice_saved) and voice_saved[0].get("type") == "audio",
+              voice_saved)
 
     led = get(env.base + f"/api/ledger?conv={cid}")
     check("上下文賬本有指紋同 tokens", bool(led.get("fingerprint")) and led.get("tokens_in", 0) > 0, led)
