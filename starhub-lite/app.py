@@ -244,6 +244,58 @@ CREATE TABLE IF NOT EXISTS memory_investigation_evidence (
 );
 CREATE INDEX IF NOT EXISTS idx_memory_clues_investigation ON memory_investigation_clues(investigation_id, id);
 CREATE INDEX IF NOT EXISTS idx_memory_evidence_investigation ON memory_investigation_evidence(investigation_id, id);
+CREATE TABLE IF NOT EXISTS memory_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  doc_type TEXT NOT NULL DEFAULT 'note',
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  current_version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS memory_document_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  document_id INTEGER NOT NULL REFERENCES memory_documents(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  UNIQUE(document_id, version)
+);
+CREATE TABLE IF NOT EXISTS memory_cards (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  topic TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS memory_card_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id INTEGER NOT NULL REFERENCES memory_cards(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL CHECK(source_type IN ('memory','document','message')),
+  source_id INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  UNIQUE(card_id, source_type, source_id)
+);
+CREATE TABLE IF NOT EXISTS memory_diary_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_date TEXT NOT NULL,
+  role_id INTEGER,
+  kind TEXT NOT NULL CHECK(kind IN ('daily_review','role_diary')),
+  content TEXT NOT NULL,
+  source_start_msg_id INTEGER,
+  source_end_msg_id INTEGER,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  UNIQUE(entry_date, role_id, kind, version)
+);
+CREATE INDEX IF NOT EXISTS idx_memory_documents_status ON memory_documents(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_memory_cards_status ON memory_cards(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_memory_diary_date ON memory_diary_entries(entry_date DESC, role_id, kind);
 """
 
 
@@ -1885,6 +1937,67 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"investigation": dict(row), "clues": clues, "evidence": evidence})
             finally:
                 con.close()
+        if p == "/api/memory/documents":
+            q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0].strip()[:160]
+            con = db()
+            try:
+                sql = "SELECT id,title,doc_type,substr(body,1,280) AS preview,status,current_version,created_at,updated_at FROM memory_documents"
+                args = ()
+                if q:
+                    sql += " WHERE title LIKE ? OR body LIKE ?"
+                    args = ("%" + q + "%", "%" + q + "%")
+                sql += " ORDER BY updated_at DESC,id DESC LIMIT 100"
+                return self._json({"documents": [dict(x) for x in con.execute(sql,args).fetchall()]})
+            finally:
+                con.close()
+        if p.startswith("/api/memory/documents/"):
+            try: did = int(p.rsplit("/",1)[1])
+            except ValueError: return self._json({"error":"invalid document id"},400)
+            con = db()
+            try:
+                row = con.execute("SELECT * FROM memory_documents WHERE id=?",(did,)).fetchone()
+                if not row: return self._json({"error":"document not found"},404)
+                versions = [dict(x) for x in con.execute(
+                    "SELECT version,title,created_at FROM memory_document_versions WHERE document_id=? ORDER BY version DESC",
+                    (did,)).fetchall()]
+                return self._json({"document":dict(row),"versions":versions})
+            finally: con.close()
+        if p == "/api/memory/cards":
+            con = db()
+            try:
+                rows = [dict(x) for x in con.execute(
+                    """SELECT c.*,(SELECT COUNT(*) FROM memory_card_links l WHERE l.card_id=c.id) AS link_count
+                       FROM memory_cards c ORDER BY c.updated_at DESC,c.id DESC LIMIT 100""").fetchall()]
+                return self._json({"cards":rows})
+            finally: con.close()
+        if p.startswith("/api/memory/cards/"):
+            try: card_id = int(p.rsplit("/",1)[1])
+            except ValueError: return self._json({"error":"invalid card id"},400)
+            con = db()
+            try:
+                row=con.execute("SELECT * FROM memory_cards WHERE id=?",(card_id,)).fetchone()
+                if not row:return self._json({"error":"card not found"},404)
+                links=[dict(x) for x in con.execute(
+                    """SELECT l.*,CASE l.source_type
+                         WHEN 'memory' THEN (SELECT summary FROM memory_entries WHERE id=l.source_id)
+                         WHEN 'document' THEN (SELECT title FROM memory_documents WHERE id=l.source_id)
+                         WHEN 'message' THEN (SELECT content FROM messages WHERE id=l.source_id)
+                       END AS source_label
+                       FROM memory_card_links l WHERE l.card_id=? ORDER BY l.id DESC""",(card_id,)).fetchall()]
+                return self._json({"card":dict(row),"links":links})
+            finally: con.close()
+        if p == "/api/memory/diary":
+            q = parse_qs(urlparse(self.path).query)
+            date = (q.get("date") or [""])[0][:10]
+            con = db()
+            try:
+                sql = "SELECT * FROM memory_diary_entries"
+                args = ()
+                if date:
+                    sql += " WHERE entry_date=?"; args=(date,)
+                sql += " ORDER BY entry_date DESC,role_id,kind,version DESC LIMIT 100"
+                return self._json({"entries":[dict(x) for x in con.execute(sql,args).fetchall()]})
+            finally: con.close()
         if p == "/api/memory/status":
             con = db()
             fts = bool(con.execute(
@@ -2044,6 +2157,51 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             code, msg = edit_user_thought(body.get("message_id"), body.get("thought"))
             return self._json({"ok": code == 200, "message": msg, "code": code}, code)
+        if p.startswith("/api/memory/documents/"):
+            try: did = int(p.rsplit("/",1)[1])
+            except ValueError: return self._json({"error":"invalid document id"},400)
+            body=self._body()
+            con=db()
+            try:
+                row=con.execute("SELECT * FROM memory_documents WHERE id=?",(did,)).fetchone()
+                if not row:return self._json({"error":"document not found"},404)
+                title=str(body.get("title",row["title"]) or "").strip()[:200]
+                text=str(body.get("body",row["body"]) or "")[:50000]
+                doc_type=str(body.get("doc_type",row["doc_type"]) or "note")[:40]
+                status=body.get("status",row["status"])
+                if not title or status not in ("active","archived"):
+                    return self._json({"error":"invalid document title or status"},400)
+                changed=(title!=row["title"] or text!=row["body"])
+                version=row["current_version"]+(1 if changed else 0)
+                con.execute("UPDATE memory_documents SET title=?,body=?,doc_type=?,status=?,current_version=?,updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                            (title,text,doc_type,status,version,did))
+                if changed:
+                    con.execute("INSERT INTO memory_document_versions(document_id,version,title,body) VALUES(?,?,?,?)",
+                                (did,version,title,text))
+                con.commit()
+                return self._json({"ok":True,"version":version,"new_version":changed})
+            finally: con.close()
+        if p.startswith("/api/memory/cards/"):
+            try: card_id=int(p.rsplit("/",1)[1])
+            except ValueError:return self._json({"error":"invalid card id"},400)
+            body=self._body()
+            fields=[];values=[]
+            for key,limit in (("title",160),("topic",120),("description",4000)):
+                if key in body:
+                    value=str(body.get(key) or "").strip()[:limit]
+                    if key=="title" and not value:return self._json({"error":"title cannot be empty"},400)
+                    fields.append(key+"=?");values.append(value)
+            if "status" in body:
+                if body["status"] not in ("active","archived"):return self._json({"error":"invalid status"},400)
+                fields.append("status=?");values.append(body["status"])
+            if not fields:return self._json({"error":"no fields to update"},400)
+            fields.append("updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')")
+            con=db()
+            try:
+                cur=con.execute("UPDATE memory_cards SET "+",".join(fields)+" WHERE id=?",tuple(values)+(card_id,))
+                con.commit()
+                return self._json({"ok":cur.rowcount>0},200 if cur.rowcount else 404)
+            finally:con.close()
         if p.startswith("/api/memory/investigations/"):
             try:
                 iid = int(p.rsplit("/", 1)[1])
@@ -2136,6 +2294,79 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
+        if p == "/api/memory/documents":
+            body=self._body()
+            title=str(body.get("title") or "").strip()[:200]
+            content=str(body.get("body") or "")[:50000]
+            doc_type=str(body.get("doc_type") or "note")[:40]
+            if not title or not content.strip():return self._json({"ok":False,"error":"標題和正文不可留空"},400)
+            con=db()
+            try:
+                cur=con.execute("INSERT INTO memory_documents(title,doc_type,body) VALUES(?,?,?)",(title,doc_type,content))
+                did=cur.lastrowid
+                con.execute("INSERT INTO memory_document_versions(document_id,version,title,body) VALUES(?,1,?,?)",(did,title,content))
+                con.commit()
+                return self._json({"ok":True,"id":did,"version":1})
+            finally:con.close()
+        if p == "/api/memory/cards":
+            body=self._body()
+            title=str(body.get("title") or "").strip()[:160]
+            if not title:return self._json({"ok":False,"error":"請輸入資訊卡標題"},400)
+            con=db()
+            try:
+                cur=con.execute("INSERT INTO memory_cards(title,topic,description) VALUES(?,?,?)",
+                                (title,str(body.get("topic") or "")[:120],str(body.get("description") or "")[:4000]))
+                con.commit()
+                return self._json({"ok":True,"id":cur.lastrowid})
+            finally:con.close()
+        if p.startswith("/api/memory/cards/") and p.endswith("/links"):
+            parts=p.strip("/").split("/")
+            try:card_id=int(parts[3])
+            except (IndexError,ValueError):return self._json({"ok":False,"error":"invalid card id"},400)
+            body=self._body()
+            source_type=body.get("source_type")
+            try:source_id=int(body.get("source_id"))
+            except (TypeError,ValueError):return self._json({"ok":False,"error":"invalid source id"},400)
+            if source_type not in ("memory","document","message"):return self._json({"ok":False,"error":"invalid source type"},400)
+            table={"memory":"memory_entries","document":"memory_documents","message":"messages"}[source_type]
+            con=db()
+            try:
+                if not con.execute("SELECT 1 FROM memory_cards WHERE id=?",(card_id,)).fetchone():
+                    return self._json({"ok":False,"error":"card not found"},404)
+                if not con.execute("SELECT 1 FROM "+table+" WHERE id=?",(source_id,)).fetchone():
+                    return self._json({"ok":False,"error":"source not found"},404)
+                con.execute("INSERT OR IGNORE INTO memory_card_links(card_id,source_type,source_id,note) VALUES(?,?,?,?)",
+                            (card_id,source_type,source_id,str(body.get("note") or "")[:500]))
+                con.execute("UPDATE memory_cards SET updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",(card_id,))
+                con.commit()
+                return self._json({"ok":True})
+            finally:con.close()
+        if p == "/api/memory/diary":
+            body=self._body()
+            date=str(body.get("entry_date") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:10]
+            try:datetime.strptime(date,"%Y-%m-%d")
+            except ValueError:return self._json({"ok":False,"error":"日期格式必須 YYYY-MM-DD"},400)
+            kind=body.get("kind","daily_review")
+            if kind not in ("daily_review","role_diary"):return self._json({"ok":False,"error":"invalid diary kind"},400)
+            content=str(body.get("content") or "").strip()[:12000]
+            if not content:return self._json({"ok":False,"error":"日記內容不可留空"},400)
+            role_id=body.get("role_id")
+            try:role_id=int(role_id) if role_id is not None else None
+            except (TypeError,ValueError):return self._json({"ok":False,"error":"invalid role id"},400)
+            try:
+                start=int(body["source_start_msg_id"]) if body.get("source_start_msg_id") is not None else None
+                end=int(body["source_end_msg_id"]) if body.get("source_end_msg_id") is not None else None
+            except (TypeError,ValueError):return self._json({"ok":False,"error":"invalid source message range"},400)
+            con=db()
+            try:
+                version=con.execute("SELECT COALESCE(MAX(version),0)+1 FROM memory_diary_entries WHERE entry_date=? AND role_id IS ? AND kind=?",
+                                    (date,role_id,kind)).fetchone()[0]
+                cur=con.execute("""INSERT INTO memory_diary_entries
+                    (entry_date,role_id,kind,content,source_start_msg_id,source_end_msg_id,version)
+                    VALUES(?,?,?,?,?,?,?)""",(date,role_id,kind,content,start,end,version))
+                con.commit()
+                return self._json({"ok":True,"id":cur.lastrowid,"version":version})
+            finally:con.close()
         if p == "/api/memory/investigations":
             body = self._body()
             title = str(body.get("title") or "").strip()[:160]
