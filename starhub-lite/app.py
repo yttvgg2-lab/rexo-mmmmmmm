@@ -3257,11 +3257,17 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT * FROM mobicus_group_members WHERE group_id=? AND role_id IS NOT NULL ORDER BY id LIMIT 4",
             (gid,)).fetchall()
         history = con.execute(
-            "SELECT author_name,content FROM mobicus_group_messages WHERE group_id=? ORDER BY id DESC LIMIT 16",
+            "SELECT author_name,content,author_type FROM mobicus_group_messages WHERE group_id=? ORDER BY id DESC LIMIT 16",
             (gid,)).fetchall()[::-1]
         con.close()
         if not members:
             return self._json({"error": "請先加入至少一個已建立的 AI 角色"}, 400)
+        latest_user = next((row["content"] for row in reversed(history)
+                            if row["author_type"] == "user"), "")
+        mentioned = [member for member in members
+                     if "@" + member["display_name"] in latest_user]
+        if mentioned:
+            members = mentioned
         transcript = "\\n".join(f"{row['author_name']}: {row['content']}" for row in history)
         replies = []
         for member in members:
@@ -3291,6 +3297,7 @@ class Handler(BaseHTTPRequestHandler):
                 con.commit()
                 con.close()
                 replies.append({"name": name, "role_id": member["role_id"], "content": answer})
+                transcript += f"\\n{name}: {answer}"
             except Exception as exc:
                 replies.append({"name": name, "role_id": member["role_id"], "error": str(exc)[:300]})
         return self._json({"ok": True, "replies": replies})
