@@ -214,6 +214,38 @@ def init_db():
     con = db()
     con.executescript(SCHEMA)
     con.commit()
+    # Optional FTS5 trigram index. Older SQLite builds must still start normally.
+    fts_before = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
+    try:
+        con.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5("
+            "summary, detail, content='memory_entries', content_rowid='id', tokenize='trigram')")
+        con.executescript("""
+            CREATE TRIGGER IF NOT EXISTS memory_entries_ai AFTER INSERT ON memory_entries BEGIN
+              INSERT INTO memory_fts(rowid, summary, detail)
+              VALUES(new.id, new.summary, COALESCE(new.detail, ''));
+            END;
+            CREATE TRIGGER IF NOT EXISTS memory_entries_ad AFTER DELETE ON memory_entries BEGIN
+              INSERT INTO memory_fts(memory_fts, rowid, summary, detail)
+              VALUES('delete', old.id, old.summary, COALESCE(old.detail, ''));
+            END;
+            CREATE TRIGGER IF NOT EXISTS memory_entries_au AFTER UPDATE OF summary, detail ON memory_entries BEGIN
+              INSERT INTO memory_fts(memory_fts, rowid, summary, detail)
+              VALUES('delete', old.id, old.summary, COALESCE(old.detail, ''));
+              INSERT INTO memory_fts(rowid, summary, detail)
+              VALUES(new.id, new.summary, COALESCE(new.detail, ''));
+            END;
+        """)
+        if not fts_before:
+            con.execute("INSERT INTO memory_fts(memory_fts) VALUES('rebuild')")
+        con.execute("INSERT INTO settings(k,v) VALUES('memory_fts_status','available') "
+                    "ON CONFLICT(k) DO UPDATE SET v='available'")
+    except sqlite3.OperationalError as e:
+        con.execute("INSERT INTO settings(k,v) VALUES('memory_fts_status',?) "
+                    "ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                    ("unavailable: " + str(e)[:180],))
+    con.commit()
     # 舊資料庫升級：messages 表逐步加欄，唔可以 DROP 重建
     have = {r["name"] for r in con.execute("PRAGMA table_info(messages)")}
     for col, ddl in (("user_thought", "TEXT"), ("thought_seen_at", "TEXT"),
@@ -811,29 +843,127 @@ EMOTION_AXES = "開心, 平靜, 低落, 焦慮, 生氣, 疲憊, 想念, 撒嬌"
 TOPIC_AXES = "日常, 工作, 學習, 健康, 感情, 興趣, 計畫, 閒聊"
 
 
-def recall(con, user_text, k=6, budget_chars=700):
-    """磁鐵召回：直接把用戶這句話丟給標籤表比對，命中的標籤越重／越近越前。
+def memory_clues(user_text, limit=36):
+    """Deterministic lightweight clue extraction; no tokenizer dependency."""
+    import unicodedata
+    text = unicodedata.normalize("NFKC", user_text or "")
+    clues = []
+    def add(value):
+        value = (value or "").strip().strip("，。！？!?；;：:、()（）[]【】\"'「」『』")
+        if 2 <= len(value) <= 48 and value not in clues:
+            clues.append(value)
+    for pattern in (r"《([^》]{2,48})》", r"[「『\"']([^」』\"']{2,48})[」』\"']"):
+        for value in re.findall(pattern, text):
+            add(value)
+    for value in re.findall(r"[A-Za-z][A-Za-z0-9_.-]{1,40}", text):
+        add(value)
+    # Chinese runs yield overlapping bigrams and trigrams. Bigrams are used
+    # only by the exact-tag lane; FTS5 trigram needs at least three characters.
+    for run in re.findall(r"[\u3400-\u9fff]{2,}", text):
+        add(run)
+        for n in (3, 2):
+            for i in range(max(0, len(run) - n + 1)):
+                add(run[i:i+n])
+    # Prefer the globally rarer named/tagged clues, then preserve query order.
+    if clues:
+        con = db()
+        counts = {}
+        try:
+            for clue in clues:
+                counts[clue] = con.execute(
+                    "SELECT COUNT(*) FROM memory_tags WHERE lower(tag)=lower(?)", (clue,)
+                ).fetchone()[0]
+        finally:
+            con.close()
+        clues.sort(key=lambda x: (counts.get(x, 0), -len(x), clues.index(x)))
+    return clues[:limit]
 
-    用 instr(句子, 標籤) 而不是先分詞再精確比對——中文沒有空白，
-    分詞一錯就召回不到，這是零基礎版最容易踩的坑。
-    """
+
+def hybrid_recall_rows(con, user_text, k=6):
+    """Fuse FTS5 BM25, exact tag clues (including 2-char names), and legacy magnet recall."""
+    clues = memory_clues(user_text)
+    ranked = {}
+    sources = {}
+    def add_rank(rows, source):
+        for rank, row in enumerate(rows, 1):
+            eid = int(row["id"])
+            ranked[eid] = ranked.get(eid, 0.0) + 1.0 / (60.0 + rank)
+            sources.setdefault(eid, set()).add(source)
+
+    # FTS5 trigram lane: only 3+ character clues are valid tokenizer terms.
+    fts_terms = [x for x in clues if len(x) >= 3]
+    fts_enabled = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
+    if fts_enabled and fts_terms:
+        expr = " OR ".join('"' + x.replace('"', '""') + '"' for x in fts_terms[:12])
+        try:
+            rows = con.execute(
+                """SELECT e.id, bm25(memory_fts) AS bm25_score
+                   FROM memory_fts JOIN memory_entries e ON e.id=memory_fts.rowid
+                   WHERE memory_fts MATCH ? AND e.active=1
+                   ORDER BY bm25_score ASC LIMIT ?""", (expr, k * 8)
+            ).fetchall()
+            add_rank(rows, "fts5_bm25")
+        except sqlite3.OperationalError:
+            pass
+
+    # Exact tag lane is deliberately independent of trigram, so two-character
+    # Chinese names such as 阿晴 or 豆豆 remain searchable.
+    exact_terms = clues[:24]
+    if exact_terms:
+        marks = ",".join("?" for _ in exact_terms)
+        rows = con.execute(
+            f"""SELECT e.id, SUM(t.weight) AS tag_score
+                FROM memory_tags t JOIN memory_entries e ON e.id=t.entry_id
+                WHERE e.active=1 AND lower(t.tag) IN ({marks})
+                GROUP BY e.id ORDER BY tag_score DESC, e.created_at DESC LIMIT ?""",
+            tuple(x.lower() for x in exact_terms) + (k * 8,)
+        ).fetchall()
+        add_rank(rows, "exact_tags")
+
+    # Preserve the original substring magnet lane for backward compatibility.
     rows = con.execute(
-        """SELECT e.id, e.summary, e.created_at, SUM(t.weight) AS score
-           FROM memory_tags t JOIN memory_entries e ON e.id = t.entry_id
-           WHERE e.active = 1 AND length(t.tag) >= 2
-             AND instr(lower(?), lower(t.tag)) > 0
-           GROUP BY e.id ORDER BY score DESC, e.created_at DESC LIMIT ?""",
-        (user_text, k * 3),
+        """SELECT e.id, SUM(t.weight) AS tag_score
+           FROM memory_tags t JOIN memory_entries e ON e.id=t.entry_id
+           WHERE e.active=1 AND length(t.tag)>=2
+             AND instr(lower(?), lower(t.tag))>0
+           GROUP BY e.id ORDER BY tag_score DESC, e.created_at DESC LIMIT ?""",
+        (user_text or "", k * 8)
     ).fetchall()
+    add_rank(rows, "legacy_magnet")
+
+    if not ranked:
+        return []
+    ids = sorted(ranked, key=lambda eid: ranked[eid], reverse=True)[:k]
+    marks = ",".join("?" for _ in ids)
+    details = con.execute(
+        f"""SELECT e.id,e.summary,e.detail,e.source_msg_id,e.created_at,
+                   m.conversation_id,m.content AS source_content,m.created_at AS source_created_at
+            FROM memory_entries e LEFT JOIN messages m ON m.id=e.source_msg_id
+            WHERE e.id IN ({marks}) AND e.active=1""", tuple(ids)
+    ).fetchall()
+    by_id = {int(r["id"]): dict(r) for r in details}
+    out = []
+    for eid in ids:
+        if eid not in by_id:
+            continue
+        item = by_id[eid]
+        item["score"] = ranked[eid]
+        item["sources"] = sorted(sources.get(eid, []))
+        out.append(item)
+    return out
+
+
+def recall(con, user_text, k=6, budget_chars=700):
+    """Hybrid recall; keeps the original string-list contract used by compose_prompt."""
+    rows = hybrid_recall_rows(con, user_text, k=k)
     picked, used = [], 0
-    for r in rows:
-        block = f"·{r['summary']}"
+    for row in rows:
+        block = f"·{row['summary']}"
         if used + len(block) > budget_chars:
             break
         picked.append(block)
         used += len(block)
-        if len(picked) >= k:
-            break
     return picked
 
 
@@ -1600,6 +1730,25 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchall()[::-1]
             con.close()
             return self._json({"messages": [dict(r) for r in rows]})
+        if p == "/api/memory/status":
+            con = db()
+            fts = bool(con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone())
+            count = con.execute("SELECT COUNT(*) FROM memory_entries WHERE active=1").fetchone()[0]
+            con.close()
+            return self._json({"ok": True, "fts5_trigram": fts, "vector": "not_configured",
+                               "active_memories": count,
+                               "retrieval_lanes": ["fts5_bm25", "exact_tags", "legacy_magnet"]})
+        if p == "/api/memory/search":
+            q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0].strip()
+            if not q:
+                return self._json({"results": []})
+            con = db()
+            try:
+                rows = hybrid_recall_rows(con, q, k=20)
+                return self._json({"query": q, "results": rows})
+            finally:
+                con.close()
         if p == "/api/memories":
             con = db()
             rows = con.execute(
