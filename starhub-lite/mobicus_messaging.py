@@ -66,11 +66,19 @@ def cancel_followups_for_conversation(con, conversation_id):
 
 def handle_get(handler, path, db):
     if path == "/api/mobicus/push/config":
+        ready = bool(os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
+                     and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
+                     and os.environ.get("MOBICUS_VAPID_SUBJECT"))
+        try:
+            import importlib.util
+            library_available = importlib.util.find_spec("pywebpush") is not None
+        except Exception:
+            library_available = False
         return handler._json({
-            "enabled": bool(os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
-                            and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
-                            and os.environ.get("MOBICUS_VAPID_SUBJECT")),
-            "public_key": os.environ.get("MOBICUS_VAPID_PUBLIC_KEY", "")
+            "enabled": ready and library_available,
+            "reason": "pywebpush_not_installed" if ready and not library_available else
+                      ("vapid_not_configured" if not ready else ""),
+            "public_key": os.environ.get("MOBICUS_VAPID_PUBLIC_KEY", "") if ready else ""
         })
 
     if path == "/api/mobicus/messages/lookup":
