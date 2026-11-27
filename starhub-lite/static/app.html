@@ -1014,6 +1014,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <div id="mcStatus" class="mem"><div class="empty">讀取記憶系統狀態…</div></div>
       <div class="mc-tabs" role="tablist">
         <button class="on" data-mc-tab="entries">記憶條目</button>
+        <button data-mc-tab="search">混合搜尋</button>
         <button data-mc-tab="investigations">記憶調查</button>
       </div>
       <section id="mcEntriesPane">
@@ -1032,6 +1033,14 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
           <div class="mc-toolbar"><button class="btn" id="mcSaveEntry">儲存</button><button class="btn ghost" id="mcCancelEntry">取消</button></div>
           <div class="result" id="mcEntryResult"></div>
         </div>
+      </section>
+      <section id="mcSearchPane" hidden>
+        <div class="mem">
+          <strong>Hybrid Retrieval</strong>
+          <p class="mc-entry-meta">以 FTS5 BM25、精確標籤和舊式標籤召回融合排序。向量語意索引尚未設定。</p>
+          <div class="mc-toolbar"><input id="mcHybridQuery" type="search" placeholder="輸入人物、事件、地點或原句"><button class="mini" id="mcHybridSearchBtn">搜尋記憶</button></div>
+        </div>
+        <div id="mcHybridResults"><div class="empty">輸入線索，搜尋相關記憶及來源。</div></div>
       </section>
       <section id="mcInvestigationsPane" hidden>
         <div class="mem">
@@ -2083,9 +2092,30 @@ async function loadMemoryCenterStatus(){
 function setMemoryTab(tab){
   document.querySelectorAll('[data-mc-tab]').forEach(b=>b.classList.toggle('on',b.dataset.mcTab===tab));
   $('#mcEntriesPane').hidden=tab!=='entries';
+  $('#mcSearchPane').hidden=tab!=='search';
   $('#mcInvestigationsPane').hidden=tab!=='investigations';
 }
 document.querySelectorAll('[data-mc-tab]').forEach(b=>b.onclick=()=>setMemoryTab(b.dataset.mcTab));
+async function runMemoryHybridSearch(){
+  const box=$('#mcHybridResults'),query=$('#mcHybridQuery').value.trim();
+  if(!query){box.innerHTML='<div class="empty">請先輸入搜尋線索。</div>';return;}
+  box.innerHTML='<div class="empty">正在進行混合搜尋…</div>';
+  try{
+    const data=await mcRequest('/api/memory/search?q='+encodeURIComponent(query));box.innerHTML='';
+    if(!data.results||!data.results.length){box.appendChild(el('div','empty','沒有找到相關記憶。'));return;}
+    data.results.forEach(m=>{
+      const card=el('article','mem');card.appendChild(el('p',null,m.summary||'（無摘要）'));
+      card.appendChild(el('div','mc-entry-meta','#'+m.id+' · 排名分數 '+Number(m.score||0).toFixed(5)+' · 召回：'+(m.sources||[]).join(', ')));
+      if(m.source_content)card.appendChild(el('div','mc-entry-source','來源訊息 #'+m.source_msg_id+' · '+m.source_content.slice(0,500)));
+      const actions=el('div','srv-actions');
+      const edit=el('button','mini','查看／編輯');edit.onclick=()=>openMemoryEntryEditor(m.id);
+      const use=el('button','mini','複製記憶 ID');use.onclick=()=>{navigator.clipboard?.writeText(String(m.id));use.textContent='已複製 #'+m.id;};
+      actions.append(edit,use);card.appendChild(actions);box.appendChild(card);
+    });
+  }catch(e){box.innerHTML='';box.appendChild(el('div','empty','搜尋失敗：'+e.message));}
+}
+$('#mcHybridSearchBtn').onclick=runMemoryHybridSearch;
+$('#mcHybridQuery').addEventListener('keydown',e=>{if(e.key==='Enter')runMemoryHybridSearch();});
 async function loadMemoryEntries(){
   const box=$('#mcEntries'); if(!box)return;
   box.innerHTML='<div class="empty">讀取記憶條目…</div>';
@@ -2098,7 +2128,7 @@ async function loadMemoryEntries(){
     data.entries.forEach(m=>{
       const card=el('article','mem');
       card.appendChild(el('p',null,m.summary||'（無摘要）'));
-      const meta=el('div','mc-entry-meta',(m.kind||'fact')+' · '+(m.status||'active')+' · 可信度 '+Number(m.confidence||0).toFixed(2)+' · '+(m.created_at||''));
+      const meta=el('div','mc-entry-meta','#'+m.id+' · '+(m.kind||'fact')+' · '+(m.status||'active')+' · 可信度 '+Number(m.confidence||0).toFixed(2)+' · '+(m.created_at||''));
       card.appendChild(meta);
       const tags=el('div','tags');(m.tags||[]).forEach(t=>tags.appendChild(el('span','tag',t.axis+':'+t.tag)));card.appendChild(tags);
       if(m.source_content)card.appendChild(el('div','mc-entry-source','來源訊息 #'+m.source_msg_id+' · '+m.source_content.slice(0,500)));
