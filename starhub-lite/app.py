@@ -1809,6 +1809,29 @@ class Handler(BaseHTTPRequestHandler):
                 iid = int(p.rsplit("/", 1)[1])
             except ValueError:
                 return self._json({"error": "invalid investigation id"}, 400)
+            con = db()
+            try:
+                row = con.execute("SELECT * FROM memory_investigations WHERE id=?", (iid,)).fetchone()
+                if not row:
+                    return self._json({"error": "investigation not found"}, 404)
+                clues = [dict(x) for x in con.execute(
+                    "SELECT * FROM memory_investigation_clues WHERE investigation_id=? ORDER BY id",
+                    (iid,)).fetchall()]
+                evidence = [dict(x) for x in con.execute(
+                    """SELECT v.*,e.summary AS memory_summary,e.source_msg_id AS memory_source_msg_id,
+                              m.content AS source_content,m.conversation_id AS source_conversation_id
+                       FROM memory_investigation_evidence v
+                       LEFT JOIN memory_entries e ON e.id=v.memory_entry_id
+                       LEFT JOIN messages m ON m.id=COALESCE(v.source_msg_id,e.source_msg_id)
+                       WHERE v.investigation_id=? ORDER BY v.id DESC""", (iid,)).fetchall()]
+                return self._json({"investigation": dict(row), "clues": clues, "evidence": evidence})
+            finally:
+                con.close()
+        if p.startswith("/api/memory/investigations/"):
+            try:
+                iid = int(p.rsplit("/", 1)[1])
+            except ValueError:
+                return self._json({"error": "invalid investigation id"}, 400)
             body = self._body()
             status = body.get("status")
             if status is not None and status not in ("open", "resolved", "inconclusive", "archived"):
