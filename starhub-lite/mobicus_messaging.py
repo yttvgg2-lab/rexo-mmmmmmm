@@ -4,6 +4,7 @@ Additive SQLite tables only. Follow-up delivery is performed by the app's
 background worker, so it still runs while the browser is closed.
 """
 import json
+import os
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -31,6 +32,15 @@ def init_db(con):
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS mobicus_push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      endpoint TEXT NOT NULL UNIQUE,
+      subscription_json TEXT NOT NULL,
+      user_agent TEXT NOT NULL DEFAULT '',
+      created_at REAL NOT NULL,
+      updated_at REAL NOT NULL,
+      last_success_at REAL
+    );
     INSERT OR IGNORE INTO mobicus_message_settings(key,value) VALUES
       ('followup_enabled','1'), ('followup_delay_seconds','1800');
     """)
@@ -55,6 +65,14 @@ def cancel_followups_for_conversation(con, conversation_id):
 
 
 def handle_get(handler, path, db):
+    if path == "/api/mobicus/push/config":
+        return handler._json({
+            "enabled": bool(os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
+                            and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
+                            and os.environ.get("MOBICUS_VAPID_SUBJECT")),
+            "public_key": os.environ.get("MOBICUS_VAPID_PUBLIC_KEY", "")
+        })
+
     if path == "/api/mobicus/messages/lookup":
         q = parse_qs(urlparse(handler.path).query)
         try:
@@ -100,6 +118,48 @@ def handle_get(handler, path, db):
 
 
 def handle_post(handler, path, db):
+    if path == "/api/mobicus/push/subscribe":
+        body = handler._body()
+        subscription = body.get("subscription")
+        if not isinstance(subscription, dict):
+            return handler._json({"error": "推播訂閱資料無效"}, 400)
+        endpoint = str(subscription.get("endpoint") or "").strip()
+        parsed = urlparse(endpoint)
+        host = (parsed.hostname or "").lower()
+        allowed = ("push.apple.com", "fcm.googleapis.com",
+                   "push.services.mozilla.com", "notify.windows.com")
+        if parsed.scheme != "https" or not any(host == d or host.endswith("." + d) for d in allowed):
+            return handler._json({"error": "推播服務端點不受支援"}, 400)
+        keys = subscription.get("keys") if isinstance(subscription.get("keys"), dict) else {}
+        if not keys.get("p256dh") or not keys.get("auth"):
+            return handler._json({"error": "推播加密金鑰缺失"}, 400)
+        now = time.time()
+        con = db()
+        try:
+            con.execute(
+                "INSERT INTO mobicus_push_subscriptions(endpoint,subscription_json,user_agent,created_at,updated_at) "
+                "VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET "
+                "subscription_json=excluded.subscription_json,user_agent=excluded.user_agent,updated_at=excluded.updated_at",
+                (endpoint, json.dumps(subscription, ensure_ascii=False),
+                 str(handler.headers.get("User-Agent") or "")[:300], now, now))
+            con.commit()
+            return handler._json({"ok": True})
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/push/unsubscribe":
+        body = handler._body()
+        endpoint = str(body.get("endpoint") or "").strip()
+        if not endpoint:
+            return handler._json({"error": "推播端點缺失"}, 400)
+        con = db()
+        try:
+            cur = con.execute("DELETE FROM mobicus_push_subscriptions WHERE endpoint=?", (endpoint,))
+            con.commit()
+            return handler._json({"ok": True, "removed": cur.rowcount > 0})
+        finally:
+            con.close()
+
     if path == "/api/mobicus/messages/read":
         body = handler._body()
         raw_ids = body.get("message_ids")
