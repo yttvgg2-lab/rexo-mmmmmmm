@@ -1113,13 +1113,9 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
         <label style="display:flex;align-items:center;gap:8px;margin:10px 0">
           <input type="checkbox" id="gatewayEnabled" checked style="width:auto"> 啟用自動故障切換
         </label>
-        <label>備援供應商順序（可多選；按住 Ctrl／Command 選取）</label>
-        <select id="gatewayFallbacks" multiple size="4" style="min-height:112px">
-          <option value="openai">OpenAI</option>
-          <option value="deepseek">DeepSeek</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="gemini">Google Gemini</option>
-        </select>
+        <label>備援供應商順序（由左至右，逗號分隔）</label>
+        <input type="text" id="gatewayFallbacks" placeholder="openai,anthropic,gemini" autocomplete="off" spellcheck="false">
+        <p class="hint">可用名稱：openai、deepseek、anthropic、gemini；主要供應商會自動排除。</p>
         <button class="btn ghost" id="saveGateway" type="button">儲存 Gateway 設定</button>
         <div class="result" id="gatewayStatus"></div>
         <div class="hint" id="gatewayEvents" style="white-space:pre-wrap;margin-top:8px">尚無故障切換紀錄。</div>
@@ -2342,9 +2338,7 @@ async function loadGatewaySettings(){
   try{
     const g = await (await fetch('/api/gateway', {cache:'no-store'})).json();
     $('#gatewayEnabled').checked = !!g.enabled;
-    const primary = $('#cfgProvider').value;
-    const options = [...$('#gatewayFallbacks').options];
-    options.forEach(o => { o.disabled = o.value === primary; o.selected = (g.fallbacks || []).includes(o.value); });
+    $('#gatewayFallbacks').value = (g.fallbacks || []).join(',');
     events.textContent = (g.events || []).length
       ? g.events.map(e => `${e.created_at} · ${e.requested_provider} → ${e.attempted_provider} · ${e.outcome}${e.error ? ' · ' + e.error : ''}`).join('\n')
       : '尚無故障切換紀錄。';
@@ -2356,7 +2350,7 @@ $('#saveGateway').onclick = async () => {
   const status = $('#gatewayStatus'), btn = $('#saveGateway');
   btn.disabled = true;
   try{
-    const fallbacks = [...$('#gatewayFallbacks').selectedOptions].map(o=>o.value).filter(v=>v!==$('#cfgProvider').value);
+    const fallbacks = $('#gatewayFallbacks').value.split(/[，,\s]+/).map(v=>v.trim().toLowerCase()).filter(Boolean).filter((v,i,a)=>v!==$('#cfgProvider').value&&a.indexOf(v)===i);
     const response = await fetch('/api/gateway', {method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({enabled:$('#gatewayEnabled').checked,fallbacks})});
     const data = await response.json();
