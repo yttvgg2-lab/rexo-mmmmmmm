@@ -496,7 +496,31 @@ body.auth-required .phone{visibility:hidden}
 #adminLoginError{min-height:20px;margin-top:12px;color:#c62828;font-size:13px}
 #adminLogoutBtn{font-size:12px;padding:0 9px}
 @media(prefers-color-scheme:dark){#adminLoginGate{background:radial-gradient(ellipse at top,#15263d,#111114 65%);color:#f5f5f7}#adminLoginGate .login-card{background:rgba(38,38,42,.96);border-color:#444}#adminLoginGate p{color:#aaa}#adminLoginGate input{background:#242428;border-color:#555;color:#fff}}
-</style><style id="imessage-full-redesign">
+</style><style id="dashboard-clock-upgrade">
+#home[hidden],#feed[hidden]{display:none!important}
+#home:not([hidden]){display:flex!important;flex-direction:column;flex:1;min-height:0;overflow:auto;margin:0;padding:24px max(20px,calc((100% - 920px)/2)) 30px;box-sizing:border-box}
+.phone.home-mode .imessage-sidebar{display:none!important}
+.phone.home-mode>header{padding-left:20px}
+.phone.home-mode>footer{display:none!important}
+.phone.home-mode #netbar{margin-left:0}
+.phone:not(.home-mode) #home{display:none!important}
+.phone:not(.home-mode) #feed:not([hidden]){display:block!important}
+.phone:not(.home-mode) .imessage-sidebar{display:flex}
+.clock-tabs{display:flex;gap:7px;margin:16px 0 12px}
+.clock-tabs button{flex:1;border:1px solid #e1e1e7;background:#f7f7f9;border-radius:12px;padding:10px 6px;color:#555;font:inherit;font-size:13px}
+.clock-tabs button.on{background:#e4f1ff;border-color:#9ccaff;color:#0868c7;font-weight:650}
+.clock-form{padding:4px 0 12px}
+.clock-form input{width:100%;padding:11px 12px;border:1px solid #dddde4;border-radius:12px;background:#fff;font:inherit}
+.clock-stopwatch-actions{display:flex;gap:7px}.clock-stopwatch-actions .btn{flex:1;margin-top:4px;padding:10px 6px}
+.clock-list-head{display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px}
+.clock-item{display:flex;align-items:center;gap:10px;padding:12px 10px;margin:8px 0;border:1px solid #e7e7ec;border-radius:14px;background:#fff}
+.clock-item-main{min-width:0;flex:1}.clock-item-title{font-weight:650;font-size:14px}.clock-item-meta{font-size:12px;color:#777;margin-top:4px}
+.clock-item-time{font-variant-numeric:tabular-nums;font-size:17px;font-weight:700;color:#1677d2}
+.clock-item button{border:0;border-radius:9px;padding:7px 9px;background:#f4f4f6;color:#555}
+.phone.home-mode #home{padding-top:30px}
+@media(max-width:700px){#home:not([hidden]){padding:20px 16px calc(24px + env(safe-area-inset-bottom))}.clock-stopwatch-actions{gap:5px}}
+</style>
+<style id="imessage-full-redesign">
 :root{--im-blue:#0a84ff;--im-sidebar:#f5f5f7;--im-line:#d8d8dd;--im-text:#17171a}
 html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!important;background:#fff!important;color:var(--im-text)}
 .phone{width:100%!important;max-width:none!important;height:100dvh!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;display:flex;flex-direction:column;background:#fff!important;overflow:hidden}
@@ -523,30 +547,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 @media(max-width:700px){.imessage-sidebar{display:none}.phone>header{padding:0 12px}#feed{margin:0;padding:16px 13px 22px}.phone>footer{margin:0;padding:9px 10px calc(9px + env(safe-area-inset-bottom))}#netbar{margin:0}#feed .bubble{max-width:84%!important}.phone>header .title{font-size:15px}}
 @media(min-width:701px) and (max-width:900px){.imessage-sidebar{width:260px}.phone>header{padding-left:280px}#feed{margin-left:260px}.phone>footer{margin-left:260px}#netbar{margin-left:260px}}
 </style>
-<style id="dashboard-clock-upgrade">
-#home[hidden],#feed[hidden]{display:none!important}
-#home:not([hidden]){display:flex!important;flex-direction:column;flex:1;min-height:0;overflow:auto;margin:0;padding:24px max(20px,calc((100% - 920px)/2)) 30px;box-sizing:border-box}
-.phone.home-mode .imessage-sidebar{display:none!important}
-.phone.home-mode>header{padding-left:20px}
-.phone.home-mode>footer{display:none!important}
-.phone.home-mode #netbar{margin-left:0}
-.phone:not(.home-mode) #home{display:none!important}
-.phone:not(.home-mode) #feed:not([hidden]){display:block!important}
-.phone:not(.home-mode) .imessage-sidebar{display:flex}
-.clock-tabs{display:flex;gap:7px;margin:16px 0 12px}
-.clock-tabs button{flex:1;border:1px solid #e1e1e7;background:#f7f7f9;border-radius:12px;padding:10px 6px;color:#555;font:inherit;font-size:13px}
-.clock-tabs button.on{background:#e4f1ff;border-color:#9ccaff;color:#0868c7;font-weight:650}
-.clock-form{padding:4px 0 12px}
-.clock-form input{width:100%;padding:11px 12px;border:1px solid #dddde4;border-radius:12px;background:#fff;font:inherit}
-.clock-stopwatch-actions{display:flex;gap:7px}.clock-stopwatch-actions .btn{flex:1;margin-top:4px;padding:10px 6px}
-.clock-list-head{display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px}
-.clock-item{display:flex;align-items:center;gap:10px;padding:12px 10px;margin:8px 0;border:1px solid #e7e7ec;border-radius:14px;background:#fff}
-.clock-item-main{min-width:0;flex:1}.clock-item-title{font-weight:650;font-size:14px}.clock-item-meta{font-size:12px;color:#777;margin-top:4px}
-.clock-item-time{font-variant-numeric:tabular-nums;font-size:17px;font-weight:700;color:#1677d2}
-.clock-item button{border:0;border-radius:9px;padding:7px 9px;background:#f4f4f6;color:#555}
-.phone.home-mode #home{padding-top:30px}
-@media(max-width:700px){#home:not([hidden]){padding:20px 16px calc(24px + env(safe-area-inset-bottom))}.clock-stopwatch-actions{gap:5px}}
-</style>
+
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>StarHub Lite</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
 <div class="phone">
@@ -2587,7 +2588,15 @@ async function loadClock(){
       if(clockNotified.has(x.id)) return;
       clockNotified.add(x.id);
       if('Notification' in window && Notification.permission==='granted'){
-        try{ new Notification('StarHub 提醒：'+x.label,{body:x.kind==='timer'?'倒數時間到了':'鬧鐘時間到了',tag:'starhub-clock-'+x.id}); }catch(e){}
+        const title='StarHub 提醒：'+x.label, options={body:x.kind==='timer'?'倒數時間到了':'鬧鐘時間到了',tag:'starhub-clock-'+x.id};
+        try{
+          if('serviceWorker' in navigator){
+            navigator.serviceWorker.getRegistration().then(reg=>{
+              if(reg && reg.showNotification) return reg.showNotification(title,options);
+              try{ new Notification(title,options); }catch(e){}
+            }).catch(()=>{try{new Notification(title,options)}catch(e){}});
+          }else{new Notification(title,options);}
+        }catch(e){}
       }
     });
     renderClockItems();
@@ -3215,6 +3224,9 @@ async function openToolbox(){
   check();
 })();
 
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
 initStarHub();
 </script>
 </body>
