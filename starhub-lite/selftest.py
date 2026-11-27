@@ -61,10 +61,11 @@ def post(url, body=None, timeout=20, method="POST"):
             return e.code, {}
 
 
-def sse(url, body, timeout=30):
+def sse(url, body, timeout=30, approve_tools=True):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json"})
     events = []
+    base = url.rsplit("/api/chat", 1)[0]
     with urllib.request.urlopen(req, timeout=timeout) as r:
         buf = b""
         while True:
@@ -75,7 +76,14 @@ def sse(url, body, timeout=30):
             if buf.endswith(b"\n\n"):
                 for line in buf.decode("utf-8", "replace").splitlines():
                     if line.startswith("data:"):
-                        events.append(json.loads(line[5:].strip()))
+                        evt = json.loads(line[5:].strip())
+                        events.append(evt)
+                        if evt.get("type") == "approval_required":
+                            decision = "approved" if approve_tools else "denied"
+                            st, result = post(base + "/api/tool-approval",
+                                              {"approval_id": evt["approval_id"], "decision": decision})
+                            if st != 200 or not result.get("ok"):
+                                raise AssertionError("tool approval endpoint failed: " + repr(result))
                 buf = b""
                 if any(e.get("type") in ("done", "error") for e in events):
                     break
@@ -284,8 +292,19 @@ def test_mcp(env):
 
     ev = sse(env.base + "/api/chat", {"text": "而家幾點？用工具睇", "client_turn_id": "tool1"})
     tools = [e for e in ev if e["type"] == "tool"]
+    approvals = [e for e in ev if e["type"] == "approval_required"]
     done = [e for e in ev if e["type"] == "done"][0]
-    check("聊天工具迴圈（真係呼叫）", bool(tools) and "失敗" not in done["reply"], (tools, done["reply"]))
+    check("聊天工具迴圈：先彈出批准請求", bool(approvals), ev)
+    check("聊天工具迴圈：批准後才執行內建工具",
+          bool(tools) and "失敗" not in done["reply"], (tools, done["reply"]))
+    denied = sse(env.base + "/api/chat",
+                 {"text": "而家幾點？用工具睇", "client_turn_id": "tool-denied"},
+                 approve_tools=False)
+    denied_done = [e for e in denied if e["type"] == "done"]
+    check("聊天工具迴圈：拒絕後不執行工具",
+          bool([e for e in denied if e["type"] == "approval_required"])
+          and not [e for e in denied if e["type"] == "tool"]
+          and bool(denied_done) and "拒絕" in denied_done[0]["reply"], denied)
 
 
 def test_editor(env):
