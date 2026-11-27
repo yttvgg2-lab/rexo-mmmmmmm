@@ -517,6 +517,9 @@ def gateway_retryable(error):
     return False
 
 
+LLM_CONTEXT = threading.local()
+
+
 def gateway_log(requested, attempted, model, outcome, error="", latency_ms=0):
     try:
         con = db()
@@ -1089,6 +1092,9 @@ def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
                                     model=selected_model, provider_config=current)
             elapsed = int((time.time() - started) * 1000)
             gateway_log(primary_provider, provider, selected_model, "success", "", elapsed)
+            LLM_CONTEXT.provider = provider
+            LLM_CONTEXT.model = selected_model
+            LLM_CONTEXT.requested_provider = primary_provider
             if provider != primary_provider:
                 log(f"Mobicus Gateway fallback: {primary_provider} -> {provider} ({elapsed}ms)")
             return result
@@ -3388,6 +3394,10 @@ class Handler(BaseHTTPRequestHandler):
                 for sentence in splitter.push(d):
                     send({"type": "sentence", "text": sentence})
 
+        primary_cfg = cfg()
+        LLM_CONTEXT.provider = primary_cfg["provider"]
+        LLM_CONTEXT.model = primary_cfg["model"]
+        LLM_CONTEXT.requested_provider = primary_cfg["provider"]
         rounds, full = 0, ""
         while True:
             try:
@@ -3431,7 +3441,10 @@ class Handler(BaseHTTPRequestHandler):
             for sentence in splitter.flush():
                 send({"type": "sentence", "text": sentence})
         clean, thought_out = split_thought(full)
-        model = cfg()["model"]
+        primary_provider = cfg()["provider"]
+        actual_provider = getattr(LLM_CONTEXT, "provider", primary_provider)
+        actual_model = getattr(LLM_CONTEXT, "model", cfg()["model"])
+        model = actual_model if actual_provider == primary_provider else f"{actual_provider} · {actual_model}"
         tokens_out = est_tokens(clean)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         con = db()
