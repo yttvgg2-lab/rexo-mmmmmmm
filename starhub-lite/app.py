@@ -3263,6 +3263,11 @@ class Handler(BaseHTTPRequestHandler):
             " VALUES(?,?,?,?,?,?)", (conv, "assistant", clean, thought_out, model, tokens_out))
         mid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
         mobicus_messaging.mark_delivered(con, mid)
+        user_stamp = time.time()
+        con.execute(
+            "INSERT INTO mobicus_message_receipts(message_id,delivered_at,read_at) VALUES(?,?,?) "
+            "ON CONFLICT(message_id) DO UPDATE SET read_at=COALESCE(read_at,excluded.read_at)",
+            (uid, user_stamp, user_stamp))
         con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
         con.commit()
         total = con.execute("SELECT COUNT(*) c FROM messages WHERE conversation_id=?", (conv,)).fetchone()["c"]
