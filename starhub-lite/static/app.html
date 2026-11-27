@@ -1506,7 +1506,7 @@ async function toggleVoiceNote(){
         const result=await response.json();
         if(!response.ok||!result.ok)throw new Error(result.error||'上傳失敗');
         SH.atts.push({url:result.url,name:result.name,type:'audio',mime:result.mime});
-        updateAttBar();addNote('語音訊息已加入；可按送出傳送。');
+        updateAttBar();addNote('語音訊息已加入；可按送出傳送。AI 暫不會自動轉錄附件，想讓 AI 理解內容可補充文字，或使用語音輸入。');
       }catch(e){addNote('語音訊息上傳失敗：'+e.message);}
       finally{if(mobicusVoiceStream)mobicusVoiceStream.getTracks().forEach(t=>t.stop());mobicusVoiceStream=null;mobicusVoiceRecorder=null;mobicusVoiceChunks=[];}
     };
