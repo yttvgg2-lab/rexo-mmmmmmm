@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-COPY = ["app.py", "mcp_client.py", "persona.md", "static", "dev"]
+COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "persona.md", "static", "dev"]
 
 passed, failed = [], []
 
@@ -677,6 +677,53 @@ def test_https(env):
         p.terminate()
 
 
+
+def test_mobicus_features(env):
+    status, created = post(env.base + "/api/mobicus/groups",
+                           {"title": "測試群組", "description": "Mobicus Group"})
+    group = created.get("group") or {}
+    gid = group.get("id")
+    check("Mobicus Group：建立群組", status == 201 and bool(gid), created)
+    if gid:
+        status, member = post(env.base + f"/api/mobicus/groups/{gid}/members",
+                              {"display_name": "測試助手"})
+        check("Mobicus Group：新增群組成員", status == 200 and
+              len((member.get("group") or {}).get("members", [])) == 1, member)
+        status, message = post(env.base + f"/api/mobicus/groups/{gid}/messages",
+                               {"content": "你好", "author_type": "user", "author_name": "使用者"})
+        check("Mobicus Group：群組訊息保存", status == 201 and
+              message.get("message", {}).get("content") == "你好", message)
+        detail = get(env.base + f"/api/mobicus/groups/{gid}")
+        check("Mobicus Group：群組資料讀取", len((detail.get("group") or {}).get("messages", [])) == 1, detail)
+
+    event = {"event_key": "selftest-knock-once", "event_type": "test",
+             "title": "測試提醒", "payload": {"source": "selftest"}}
+    st1, knock1 = post(env.base + "/api/mobicus/knock/events", event)
+    st2, knock2 = post(env.base + "/api/mobicus/knock/events", event)
+    check("Mobicus Knock：事件建立及去重",
+          st1 == 201 and st2 == 200 and knock1.get("id") == knock2.get("id"),
+          {"first": knock1, "duplicate": knock2})
+    knock_list = get(env.base + "/api/mobicus/knock/events?status=all")
+    check("Mobicus Knock：事件列表", any(x.get("title") == "測試提醒"
+          for x in knock_list.get("events", [])), knock_list)
+
+    status, meal = post(env.base + "/api/mobicus/meals",
+                        {"meal_date": "2026-11-27", "meal_type": "lunch",
+                         "foods": [{"name": "測試食物", "portion": "1份"}],
+                         "calories": 500, "protein_g": 30, "carbs_g": 55,
+                         "fat_g": 15, "confirmed": True})
+    check("Mobicus Nutrition：新增餐點紀錄", status == 201 and meal.get("ok"), meal)
+    meals = get(env.base + "/api/mobicus/meals?date=2026-11-27")
+    check("Mobicus Nutrition：餐點列表", len(meals.get("meals", [])) == 1, meals)
+    status, goals = post(env.base + "/api/mobicus/nutrition/goals",
+                         {"calories": 2000, "protein_g": 120, "carbs_g": 220, "fat_g": 65})
+    check("Mobicus Nutrition：每日目標保存", status == 200 and goals.get("ok"), goals)
+    summary = get(env.base + "/api/mobicus/nutrition/summary?from=2026-11-27&to=2026-11-27")
+    totals = summary.get("totals") or {}
+    check("Mobicus Nutrition：營養總計", totals.get("calories") == 500 and
+          totals.get("protein_g") == 30, summary)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true")
@@ -714,6 +761,8 @@ def main():
         test_moments(env)
         print("⑬ 語音合成")
         test_tts(env)
+        print("⑮ Mobicus Group / Knock / Nutrition")
+        test_mobicus_features(env)
         print("⑭ 重啟")
         test_restart(env)
         print("⑮ 舊資料庫升級")
