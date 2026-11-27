@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""StarHub Lite — 跑在自己電腦上的「虛擬小手機」後端。
+"""Mobicus — 私人 AI 工作區後端。
 
 單檔、只用 Python 標準庫 + SQLite，照《StarHub 記憶系統教程 SPEC》第 9-12 章
 的最小骨架實作，另加手機優先的前端。
@@ -1709,7 +1709,7 @@ class SentenceSplitter:
 # ---------------------------------------------------------------- HTTP
 
 def log(*a):
-    print("[starhub]", *a, flush=True)
+    print("[Mobicus]", *a, flush=True)
 
 
 
