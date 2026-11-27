@@ -36,6 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import mcp_client
 import mobicus_features
+import mobicus_messaging
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
@@ -317,6 +318,7 @@ def init_db():
     con.executescript(SCHEMA)
     con.commit()
     mobicus_features.init_db(con)
+    mobicus_messaging.init_db(con)
     # Optional FTS5 trigram index. Older SQLite builds must still start normally.
     fts_before = con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
@@ -1779,6 +1781,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if mobicus_features.handle_get(self, p, db) is not False:
             return
+        if mobicus_messaging.handle_get(self, p, db) is not False:
+            return
         if p == "/api/tool-approvals":
             con = db()
             try:
@@ -1885,9 +1889,11 @@ class Handler(BaseHTTPRequestHandler):
             q = parse_qs(urlparse(self.path).query)
             cid = int((q.get("conv") or [active_conv()])[0])
             rows = con.execute(
-                "SELECT id, role, content, thought, user_thought, thought_seen_at, created_at,"
-                " conversation_id, attachments, model, tokens, context_start "
-                "FROM messages WHERE conversation_id=? AND archived=0 ORDER BY id DESC LIMIT 60",
+                "SELECT m.id, m.role, m.content, m.thought, m.user_thought, m.thought_seen_at, m.created_at,"
+                " m.conversation_id, m.attachments, m.model, m.tokens, m.context_start, m.meta_json,"
+                " r.delivered_at AS delivered_at, r.read_at AS read_at "
+                "FROM messages m LEFT JOIN mobicus_message_receipts r ON r.message_id=m.id "
+                "WHERE m.conversation_id=? AND m.archived=0 ORDER BY m.id DESC LIMIT 60",
                 (cid,)
             ).fetchall()[::-1]
             con.close()
@@ -2365,6 +2371,8 @@ class Handler(BaseHTTPRequestHandler):
         if re.fullmatch(r"/api/mobicus/groups/\d+/run", p):
             return self.run_mobicus_group()
         if mobicus_features.handle_post(self, p, db) is not False:
+            return
+        if mobicus_messaging.handle_post(self, p, db) is not False:
             return
         if p == "/api/tool-approval":
             body = self._body()
@@ -3104,15 +3112,43 @@ class Handler(BaseHTTPRequestHandler):
                 con.close()
                 return self._json({"error": "duplicate_turn", "message_id": existing["id"]}, 409)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        reply_to = body.get("reply_to_message_id")
+        quoted = None
+        if reply_to not in (None, ""):
+            try:
+                reply_to = int(reply_to)
+                quoted = con.execute(
+                    "SELECT id,role,content FROM messages WHERE id=? AND conversation_id=? AND archived=0",
+                    (reply_to, conv)).fetchone()
+                if not quoted:
+                    con.close()
+                    return self._json({"error": "引用的訊息不存在或不屬於此對話"}, 400)
+            except (TypeError, ValueError):
+                con.close()
+                return self._json({"error": "引用訊息 ID 無效"}, 400)
         con.execute(
-            "INSERT INTO messages(conversation_id, role, content, user_thought, client_turn_id, attachments)"
-            " VALUES(?,?,?,?,?,?)",
+            "INSERT INTO messages(conversation_id, role, content, user_thought, client_turn_id, attachments, meta_json)"
+            " VALUES(?,?,?,?,?,?,?)",
             (conv, "user", text, thought, turn_id,
-             json.dumps(attachments, ensure_ascii=False) if attachments else None))
+             json.dumps(attachments, ensure_ascii=False) if attachments else None,
+             json.dumps({"reply_to_message_id": reply_to}, ensure_ascii=False) if reply_to else None))
+        uid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+        mobicus_messaging.mark_delivered(con, uid)
+        previous_assistant = con.execute(
+            "SELECT id FROM messages WHERE conversation_id=? AND role='assistant' AND archived=0 ORDER BY id DESC LIMIT 1",
+            (conv,)).fetchone()
+        if previous_assistant:
+            stamp = time.time()
+            con.execute(
+                "INSERT INTO mobicus_message_receipts(message_id,delivered_at,read_at) VALUES(?,?,?) "
+                "ON CONFLICT(message_id) DO UPDATE SET read_at=COALESCE(read_at,excluded.read_at)",
+                (previous_assistant["id"], stamp, stamp))
+        mobicus_messaging.cancel_followups_for_conversation(con, conv)
         con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
         con.commit()
-        uid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
         con.close()
+        if quoted:
+            text = "【引用訊息 #" + str(quoted["id"]) + "｜" + ("你" if quoted["role"] == "user" else "Mobicus") + "】\n" + quoted["content"][:3000] + "\n【引用結束】\n\n" + text
         self.stream_reply(conv, text, thought, attachments, bool(body.get("voice")), uid)
 
     def regenerate(self):
@@ -3225,9 +3261,10 @@ class Handler(BaseHTTPRequestHandler):
         con.execute(
             "INSERT INTO messages(conversation_id, role, content, thought, model, tokens)"
             " VALUES(?,?,?,?,?,?)", (conv, "assistant", clean, thought_out, model, tokens_out))
+        mid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+        mobicus_messaging.mark_delivered(con, mid)
         con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
         con.commit()
-        mid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
         total = con.execute("SELECT COUNT(*) c FROM messages WHERE conversation_id=?", (conv,)).fetchone()["c"]
         con.close()
         _ledger[conv] = {"fingerprint": fp, "system": system[:4000], "tokens_in": tokens_in,
@@ -3371,6 +3408,17 @@ def main():
     print(f"  電腦：     {scheme}://127.0.0.1:{args.port}")
     print(f"  手機：     {scheme}://{ip}:{args.port}   ← 同一個 Wi-Fi 下開這個")
     print("  收工：Ctrl+C\n", flush=True)
+    def followup_worker():
+        while True:
+            try:
+                sent = mobicus_messaging.process_due_followups(db)
+                if sent:
+                    log(f"Mobicus Knock follow-ups delivered={sent}")
+            except Exception as exc:
+                log(f"Mobicus follow-up worker error: {exc}")
+            time.sleep(15)
+
+    threading.Thread(target=followup_worker, name="mobicus-followups", daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
