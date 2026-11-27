@@ -2242,7 +2242,10 @@ async function loadProviderProfile(provider){
     if(r.ok){ $('#cfgBase').value = p.api_base || (d && d[0]) || ''; $('#cfgModel').value = p.model || (d && d[1]) || ''; }
   }catch(e){}
 }
-$('#cfgProvider').addEventListener('change', () => loadProviderProfile($('#cfgProvider').value));
+$('#cfgProvider').addEventListener('change', async () => {
+  await loadProviderProfile($('#cfgProvider').value);
+  await loadGatewaySettings();
+});
 
 async function loadGatewaySettings(){
   const status = $('#gatewayStatus'), events = $('#gatewayEvents');
