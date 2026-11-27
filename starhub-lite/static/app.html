@@ -482,7 +482,7 @@
   .phone[data-wall="night"] #feed .row.me .bubble,
   .phone[data-wall="night"] #feed .msg.me .bubble{background:linear-gradient(180deg,#3f8cff,#2f6fe4) !important; color:#fff !important}
 </style>
-</head>
+<style id="visual-ui-editor-styles">.phone{--uie-accent:#0a84ff;--uie-font:15px;--uie-radius:20px;--uie-width:86%}.phone #feed .bubble{font-size:var(--uie-font)!important;border-radius:var(--uie-radius)!important;max-width:var(--uie-width)!important}.phone #feed .row.me .bubble,.phone #feed .msg.me .bubble{background:var(--uie-accent)!important}.uie-preview{display:flex;flex-direction:column;gap:9px;padding:14px;background:rgba(130,140,160,.10);border-radius:16px;margin:8px 0 14px}.uie-bubble{padding:10px 13px;border-radius:20px;max-width:86%;font-size:14px;line-height:1.4}.uie-bubble.incoming{align-self:flex-start;background:#e9e9eb;color:#171717}.uie-bubble.outgoing{align-self:flex-end;background:var(--uie-accent,#0a84ff);color:white}#visualEditorSheet input[type=range]{width:100%;accent-color:var(--uie-accent,#0a84ff)}</style></head>
 <body>
 <div class="phone">
   <div id="boot"><div class="boot-mark">小</div><div class="boot-text">小手機</div></div>
@@ -492,7 +492,7 @@
     <button class="icon-btn" id="menuBtn" title="選單">☰</button>
     <div class="title" id="tbTitle">小手機</div>
     <div class="spacer"></div>
-    <button class="icon-btn" id="layoutBtn" title="佈局">▤</button>
+    <button class="icon-btn" id="layoutBtn" title="佈局">▤</button><button class="icon-btn" id="visualEditorBtn" title="視覺編輯器">✦</button>
     <button class="icon-btn" id="convBtn" title="對話">◫</button>
     <button class="icon-btn" id="cfgBtn" title="設定">⚙</button>
   </header>
@@ -2149,7 +2149,7 @@ window.addEventListener('beforeunload', (e) => {
 
 /* init → initStarHub() 喺下面 */
 </script>
-<script>
+<section class="sheet" id="visualEditorSheet"><div class="sheet-head"><h2>視覺編輯器</h2><div class="spacer"></div><button class="icon-btn" data-close="visualEditorSheet">✕</button></div><div class="sheet-body"><p class="hint">即時調整外觀；設定保存在這個瀏覽器。</p><label>訊息主色</label><input id="uieAccent" type="color" value="#0a84ff"><label>字體大小</label><input id="uieFont" type="range" min="13" max="19" value="15"><div class="hint" id="uieFontValue">15 px</div><label>氣泡圓角</label><input id="uieRadius" type="range" min="12" max="28" value="20"><div class="hint" id="uieRadiusValue">20 px</div><label>訊息欄寬度</label><select id="uieWidth"><option value="78">窄</option><option value="86" selected>標準</option><option value="94">寬</option></select><label>預覽</label><div class="uie-preview"><div class="uie-bubble incoming">你好！這是 StarHub Lite 的新外觀。</div><div class="uie-bubble outgoing">可以自己調整顏色和樣式 ✨</div></div><button class="btn" id="uieReset">重設預設外觀</button><div class="result" id="uieResult"></div></div></section><script>
 /* ================= StarHub shell v2 ================= */
 var SH = { view: 'home', conv: 1, convs: [], atts: [], prefs: null, models: null };
 
@@ -2949,7 +2949,7 @@ async function openToolbox(){
   }catch(e){ box.innerHTML = '<div class="empty">讀唔到工具</div>'; }
 }
 
-initStarHub();
+(function(){const d={accent:"#0a84ff",font:15,radius:20,width:86},$=id=>document.getElementById(id);function read(){try{return {...d,...JSON.parse(localStorage.getItem("starhub-ui-editor")||"{}")}}catch(e){return {...d}}}function apply(v){const p=document.querySelector(".phone");if(!p)return;p.style.setProperty("--uie-accent",v.accent);p.style.setProperty("--uie-font",v.font+"px");p.style.setProperty("--uie-radius",v.radius+"px");p.style.setProperty("--uie-width",v.width+"%");if($("uieAccent"))$("uieAccent").value=v.accent;if($("uieFont"))$("uieFont").value=v.font;if($("uieRadius"))$("uieRadius").value=v.radius;if($("uieWidth"))$("uieWidth").value=String(v.width);if($("uieFontValue"))$("uieFontValue").textContent=v.font+" px";if($("uieRadiusValue"))$("uieRadiusValue").textContent=v.radius+" px"}function save(){const v={accent:$("uieAccent").value,font:+$("uieFont").value,radius:+$("uieRadius").value,width:+$("uieWidth").value};try{localStorage.setItem("starhub-ui-editor",JSON.stringify(v))}catch(e){}apply(v);$("uieResult").textContent="外觀已即時套用並儲存。"}document.addEventListener("DOMContentLoaded",()=>{apply(read());["uieAccent","uieFont","uieRadius","uieWidth"].forEach(id=>$(id)?.addEventListener("input",save));$("visualEditorBtn")?.addEventListener("click",()=>openSheet("visualEditorSheet"));$("uieReset")?.addEventListener("click",()=>{try{localStorage.removeItem("starhub-ui-editor")}catch(e){}apply({...d});$("uieResult").textContent="已重設預設外觀。"})})})();initStarHub();
 </script>
 </body>
 </html>
