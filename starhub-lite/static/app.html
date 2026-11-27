@@ -716,6 +716,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <div class="sheet-head"><h2>Mobicus Knock · 主動提醒</h2><div class="spacer"></div><button class="icon-btn" data-close="mobicusKnockSheet">✕</button></div>
     <div class="sheet-body">
       <p class="hint" style="text-align:left">管理提醒事件；事件會去重，時間到後可由 Mobicus 讀取處理。</p>
+      <button class="btn ghost" id="mkNotify">啟用提醒通知</button><div class="result" id="mkNotifyStatus"></div>
       <label>提醒內容</label><input id="mkTitle" maxlength="200" placeholder="例如：記得喝水">
       <label>提醒時間</label><input id="mkWhen" type="datetime-local">
       <button class="btn" id="mkCreate">建立提醒</button><div class="result" id="mkResult"></div>
@@ -3138,6 +3139,11 @@ async function send(){
         }
         if (evt.type === 'tool'){ closeToolApproval(); bubble.textContent = '🔧 ' + evt.name; }
         if (evt.type === 'reset'){ acc = ''; bubble.textContent = '…'; }
+        if (evt.type === 'done' && mealAnalysisPending){
+          mealAnalysisPending=false;
+          const reply=evt.reply||acc;
+          openMobicusMeals().then(()=>applyMealEstimate(reply));
+        }
         if (evt.type === 'error'){ bubble.textContent = '⚠️ ' + evt.error; }
       }
     }
@@ -3312,6 +3318,26 @@ document.querySelector('#mgSend').onclick=async()=>{
 };
 
 async function openMobicusKnock(){openSheet('mobicusKnockSheet');await loadMobicusKnock();}
+const knockNotified = new Set();
+async function pollMobicusKnock(){
+  try{
+    const j=await fetch('/api/mobicus/knock/events?status=all',{cache:'no-store'}).then(r=>r.json());
+    (j.events||[]).filter(x=>x.status==='delivered').forEach(x=>{
+      if(knockNotified.has(x.id))return;knockNotified.add(x.id);
+      if('Notification' in window && Notification.permission==='granted'){
+        try{new Notification('Mobicus 提醒：'+x.title,{body:x.event_type||'提醒時間到了',tag:'mobicus-knock-'+x.id});}catch(e){}
+      }
+    });
+    if(document.querySelector('#mobicusKnockSheet')?.classList.contains('show'))await loadMobicusKnock();
+  }catch(e){}
+}
+document.querySelector('#mkNotify').onclick=async()=>{
+  const out=document.querySelector('#mkNotifyStatus');
+  if(!('Notification' in window)){out.textContent='此瀏覽器不支援通知。';return;}
+  const p=await Notification.requestPermission();out.textContent=p==='granted'?'提醒通知已啟用。':'尚未允許通知。';
+};
+if(!window.mobicusKnockPoller)window.mobicusKnockPoller=setInterval(()=>{if(!document.hidden)pollMobicusKnock();},15000);
+pollMobicusKnock();
 async function loadMobicusKnock(){
   const box=document.querySelector('#mkList');if(!box)return;
   try{const r=await fetch('/api/mobicus/knock/events?status=all');const j=await r.json();box.innerHTML='';
@@ -3328,6 +3354,21 @@ document.querySelector('#mkCreate').onclick=async()=>{
   if(r.ok){document.querySelector('#mkTitle').value='';await loadMobicusKnock();}
 };
 
+let mealAnalysisPending = false;
+function applyMealEstimate(reply){
+  const match=String(reply||'').match(/<nutrition>\\s*([\\s\\S]*?)\\s*<\\/nutrition>/i);
+  if(!match){document.querySelector('#mealResult').textContent='AI 已分析照片，但未能讀取結構化營養資料；請按聊天回覆手動填寫。';return false;}
+  try{
+    const data=JSON.parse(match[1]);
+    document.querySelector('#mealFoods').value=(data.foods||[]).map(x=>typeof x==='string'?x:[x.name||'食物',x.portion||''].filter(Boolean).join(' ')).join('、');
+    document.querySelector('#mealCalories').value=Number(data.calories||0);
+    document.querySelector('#mealProtein').value=Number(data.protein_g||0);
+    document.querySelector('#mealCarbs').value=Number(data.carbs_g||0);
+    document.querySelector('#mealFat').value=Number(data.fat_g||0);
+    document.querySelector('#mealResult').textContent='已填入 AI 估算值；請核對食物與份量後再保存。';
+    return true;
+  }catch(e){document.querySelector('#mealResult').textContent='營養資料格式未能解析，請按聊天回覆手動填寫。';return false;}
+}
 async function openMobicusMeals(){
   openSheet('mobicusMealsSheet');
   const g=await fetch('/api/mobicus/nutrition/goals').then(r=>r.json()).catch(()=>({goals:{}}));
@@ -3364,9 +3405,11 @@ document.querySelector('#mealAnalyzePhoto').onclick=()=>document.querySelector('
 document.querySelector('#mealPhoto').onchange=async(e)=>{
   const files=e.target.files;if(!files||!files.length)return;
   await uploadFiles(files);e.target.value='';
+  if(!SH.atts.length){alert('照片上傳失敗，請檢查檔案大小或連線。');return;}
   closeSheet('mobicusMealsSheet');scrim.classList.remove('show');
   showView('chat');
-  input.value='請分析我附上的餐點照片，辨識食物和大約份量，估算熱量、蛋白質、碳水及脂肪。請清楚標示估算的不確定性，先讓我確認，不要自行保存紀錄。';
+  mealAnalysisPending=true;
+  input.value='請分析我附上的餐點照片，辨識食物和大約份量，估算熱量、蛋白質、碳水及脂肪。請清楚標示估算的不確定性，先讓我確認，不要自行保存紀錄。請在回覆最後附上以下格式的資料區塊，數字只填估算值：<nutrition>{"foods":[{"name":"食物","portion":"份量"}],"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0}</nutrition>';
   await send();
 };
 
