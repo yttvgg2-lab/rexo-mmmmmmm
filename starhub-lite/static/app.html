@@ -706,7 +706,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
         <label>加入 AI 角色</label><select id="mgRole"><option value="">載入角色中…</option></select>
         <div class="row"><input id="mgMemberName" placeholder="可自訂顯示名稱"><button class="btn ghost" id="mgAddMember">加入角色</button></div>
         <label>群組訊息</label><div id="mgMessages"></div>
-        <div class="row"><input id="mgMessage" placeholder="輸入群組訊息"><button class="btn" id="mgSend">送出</button></div>
+        <div class="row"><input id="mgMessage" placeholder="輸入訊息；可用 @角色名稱 指定回應"><button class="btn" id="mgSend">送出</button></div>
         <button class="btn ghost" id="mgRun">讓 AI 角色輪流回應</button><div class="result" id="mgRunResult"></div>
       </div>
     </div>
@@ -3314,7 +3314,12 @@ document.querySelector('#mgSend').onclick=async()=>{
   const input=document.querySelector('#mgMessage'),content=input.value.trim();if(!content)return;
   const r=await fetch('/api/mobicus/groups/'+activeMobicusGroup+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content,author_type:'user',author_name:'你'})});
   const j=await r.json();if(!r.ok){alert(j.error||'送出失敗');return;}
-  input.value='';await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
+  input.value='';
+  const out=document.querySelector('#mgRunResult');out.textContent='群組 AI 正在回應…';
+  const ai=await fetch('/api/mobicus/groups/'+activeMobicusGroup+'/run',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const result=await ai.json();
+  out.textContent=ai.ok?(result.replies||[]).map(x=>x.name+': '+(x.error||'已回應')).join(' · '):(result.error||'AI 回應失敗');
+  await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
 };
 
 async function openMobicusKnock(){openSheet('mobicusKnockSheet');await loadMobicusKnock();}
