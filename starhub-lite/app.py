@@ -107,6 +107,17 @@ CREATE TABLE IF NOT EXISTS tagger_watermark (
 CREATE TABLE IF NOT EXISTS settings (
   k TEXT PRIMARY KEY, v TEXT
 );
+CREATE TABLE IF NOT EXISTS gateway_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  requested_provider TEXT NOT NULL,
+  attempted_provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  error TEXT,
+  latency_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_gateway_events_created ON gateway_events(id DESC);
 CREATE TABLE IF NOT EXISTS admin_sessions (
   token_hash TEXT PRIMARY KEY,
   expires_at INTEGER NOT NULL,
@@ -448,19 +459,69 @@ PROVIDER_DEFAULTS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", "GEMINI_API_KEY"),
 }
 
-def cfg():
-    provider = get_setting("provider", "deepseek").lower()
+def provider_cfg(provider, primary=None):
+    provider = (provider or "").lower()
     if provider not in PROVIDER_DEFAULTS:
-        provider = "deepseek"
+        raise LLMError("不支援的 AI 服務商：" + provider)
     default_base, default_model, env_key = PROVIDER_DEFAULTS[provider]
+    primary = primary or get_setting("provider", "deepseek").lower()
     legacy_key = get_setting("api_key", "") if provider == "deepseek" else ""
+    if provider == primary:
+        base = get_setting("api_base", default_base)
+        model = get_setting("model", default_model)
+    else:
+        base = get_setting(provider + "_api_base", default_base)
+        model = get_setting(provider + "_model", default_model)
     return {
         "provider": provider,
-        "api_base": get_setting("api_base", default_base).rstrip("/"),
+        "api_base": (base or default_base).rstrip("/"),
         "api_key": get_setting(provider + "_api_key", "") or os.environ.get(env_key, "") or legacy_key,
-        "model": get_setting("model", default_model),
+        "model": model or default_model,
         "vision_model": get_setting("vision_model", ""),
     }
+
+
+def cfg():
+    return provider_cfg(get_setting("provider", "deepseek").lower())
+
+
+def gateway_fallback_order(primary):
+    raw = get_setting("gateway_fallbacks", "")
+    try:
+        order = json.loads(raw) if raw else [p for p in PROVIDER_DEFAULTS if p != primary]
+    except Exception:
+        order = [p for p in PROVIDER_DEFAULTS if p != primary]
+    if not isinstance(order, list):
+        order = [p for p in PROVIDER_DEFAULTS if p != primary]
+    clean = []
+    for p in order:
+        p = str(p).lower()
+        if p in PROVIDER_DEFAULTS and p != primary and p not in clean:
+            clean.append(p)
+    return clean
+
+
+def gateway_retryable(error):
+    message = str(error or "").lower()
+    if any(x in message for x in ("http 408", "http 409", "http 425", "http 429",
+                                  "http 500", "http 502", "http 503", "http 504",
+                                  "逾時", "timeout", "timed out", "連不上", "connection",
+                                  "temporarily unavailable", "remote end closed")):
+        return True
+    return False
+
+
+def gateway_log(requested, attempted, model, outcome, error="", latency_ms=0):
+    try:
+        con = db()
+        con.execute(
+            "INSERT INTO gateway_events(requested_provider,attempted_provider,model,outcome,error,latency_ms) "
+            "VALUES(?,?,?,?,?,?)",
+            (requested, attempted, model, outcome, str(error or "")[:500], max(0, int(latency_ms))))
+        con.commit()
+        con.close()
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- MCP 工具
@@ -964,8 +1025,8 @@ def _provider_json(url, payload, headers, timeout=120):
     except socket.timeout:
         raise LLMError("服務商回應逾時")
 
-def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
-    c=cfg()
+def _llm_chat_once(messages, temperature=0.8, max_tokens=None, model=None, provider_config=None):
+    c=provider_config or cfg()
     if not c["api_key"]:
         raise LLMError(f"尚未設定 {c['provider']} API Key：請到設定填入")
     selected_model=model or c["model"]
@@ -997,6 +1058,46 @@ def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
         try: return "".join(p.get("text","") for p in data["candidates"][0]["content"]["parts"])
         except Exception: raise LLMError("Gemini 回傳格式不正確或沒有可用候選內容")
     raise LLMError("不支援的 AI 服務商")
+
+def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
+    primary = cfg()
+    primary_provider = primary["provider"]
+    if not primary["api_key"]:
+        raise LLMError(f"尚未設定 {primary_provider} API Key：請到設定填入")
+    enabled = get_setting("gateway_failover_enabled", "1") == "1"
+    candidates = [primary_provider]
+    if enabled:
+        candidates.extend(gateway_fallback_order(primary_provider))
+    failures = []
+    for index, provider in enumerate(candidates):
+        current = primary if provider == primary_provider else provider_cfg(provider, primary_provider)
+        if not current["api_key"]:
+            if index == 0:
+                raise LLMError(f"尚未設定 {provider} API Key：請到設定填入")
+            gateway_log(primary_provider, provider, model or current["model"], "skipped", "未設定 API Key")
+            continue
+        selected_model = model if provider == primary_provider and model else current["model"]
+        started = time.time()
+        try:
+            result = _llm_chat_once(messages, temperature=temperature, max_tokens=max_tokens,
+                                    model=selected_model, provider_config=current)
+            elapsed = int((time.time() - started) * 1000)
+            gateway_log(primary_provider, provider, selected_model, "success", "", elapsed)
+            if provider != primary_provider:
+                log(f"Mobicus Gateway fallback: {primary_provider} -> {provider} ({elapsed}ms)")
+            return result
+        except LLMError as exc:
+            elapsed = int((time.time() - started) * 1000)
+            retryable = gateway_retryable(exc)
+            gateway_log(primary_provider, provider, selected_model,
+                        "retryable_error" if retryable else "fatal_error", str(exc), elapsed)
+            failures.append(f"{provider}: {exc}")
+            if not retryable or index == len(candidates) - 1:
+                break
+    if len(failures) > 1:
+        raise LLMError("主要 AI 及備援服務均未能完成請求：\n" + "\n".join(failures))
+    raise LLMError(failures[0] if failures else "沒有可用的 AI 服務商")
+
 
 def llm_stream(messages, on_delta, temperature=0.8):
     # Unified provider adapter: stream the completed text to the existing UI callback.
