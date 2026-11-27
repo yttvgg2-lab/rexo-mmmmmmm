@@ -245,6 +245,47 @@ def handle_post(handler, path, db):
     return False
 
 
+def send_push_notifications(db, title, body, url='/', tag='mobicus'):
+    """Send visible Web Push notifications when VAPID is configured; safe no-op otherwise."""
+    public_key = os.environ.get('MOBICUS_VAPID_PUBLIC_KEY', '')
+    private_key = os.environ.get('MOBICUS_VAPID_PRIVATE_KEY', '')
+    subject = os.environ.get('MOBICUS_VAPID_SUBJECT', '')
+    if not (public_key and private_key and subject):
+        return {'sent': 0, 'disabled': True}
+    try:
+        from pywebpush import webpush
+    except Exception:
+        return {'sent': 0, 'disabled': True, 'error': 'pywebpush_not_installed'}
+    con = db()
+    try:
+        rows = con.execute('SELECT id,endpoint,subscription_json FROM mobicus_push_subscriptions').fetchall()
+    finally:
+        con.close()
+    sent = removed = failed = 0
+    payload = json.dumps({'title': str(title)[:100], 'body': str(body)[:240],
+                          'url': str(url)[:500], 'tag': str(tag)[:100]}, ensure_ascii=False)
+    for row in rows:
+        try:
+            webpush(subscription_info=json.loads(row['subscription_json']), data=payload,
+                    vapid_private_key=private_key, vapid_claims={'sub': subject}, ttl=3600)
+            con = db()
+            con.execute('UPDATE mobicus_push_subscriptions SET last_success_at=?,updated_at=? WHERE id=?',
+                        (time.time(), time.time(), row['id']))
+            con.commit()
+            con.close()
+            sent += 1
+        except Exception as exc:
+            status = getattr(exc, 'status_code', None)
+            if status in (404, 410):
+                con = db()
+                con.execute('DELETE FROM mobicus_push_subscriptions WHERE id=?', (row['id'],))
+                con.commit()
+                con.close()
+                removed += 1
+            else:
+                failed += 1
+    return {'sent': sent, 'removed': removed, 'failed': failed}
+
 def process_due_followups(db):
     """Create at most one gentle assistant check-in for each read message."""
     con = db()
@@ -287,6 +328,10 @@ def process_due_followups(db):
                 (mid, now, row["id"]))
             sent += 1
         con.commit()
+        if sent:
+            send_push_notifications(db, 'Mobicus 有一則新訊息',
+                                    '我剛才那段訊息你看過了。你不用急著回覆。',
+                                    '/', 'mobicus-followup')
         return sent
     finally:
         con.close()
