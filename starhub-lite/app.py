@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""StarHub Lite — 跑在自己電腦上的「虛擬小手機」後端。
+"""Mobicus — 私人 AI 工作區後端。
 
 單檔、只用 Python 標準庫 + SQLite，照《StarHub 記憶系統教程 SPEC》第 9-12 章
 的最小骨架實作，另加手機優先的前端。
@@ -35,6 +35,8 @@ from urllib.parse import parse_qs, urlparse, quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import mcp_client
+import mobicus_features
+import mobicus_messaging
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
@@ -105,6 +107,17 @@ CREATE TABLE IF NOT EXISTS tagger_watermark (
 CREATE TABLE IF NOT EXISTS settings (
   k TEXT PRIMARY KEY, v TEXT
 );
+CREATE TABLE IF NOT EXISTS gateway_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  requested_provider TEXT NOT NULL,
+  attempted_provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  error TEXT,
+  latency_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_gateway_events_created ON gateway_events(id DESC);
 CREATE TABLE IF NOT EXISTS admin_sessions (
   token_hash TEXT PRIMARY KEY,
   expires_at INTEGER NOT NULL,
@@ -199,7 +212,8 @@ CREATE TABLE IF NOT EXISTS clock_items (
   status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   fired_at REAL,
-  conversation_id INTEGER
+  conversation_id INTEGER,
+  push_sent_at REAL
 );
 CREATE INDEX IF NOT EXISTS idx_clock_due ON clock_items(status, due_at);
 CREATE TABLE IF NOT EXISTS tool_calls (
@@ -315,6 +329,8 @@ def init_db():
     con = db()
     con.executescript(SCHEMA)
     con.commit()
+    mobicus_features.init_db(con)
+    mobicus_messaging.init_db(con)
     # Optional FTS5 trigram index. Older SQLite builds must still start normally.
     fts_before = con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
@@ -347,6 +363,11 @@ def init_db():
                     "ON CONFLICT(k) DO UPDATE SET v=excluded.v",
                     ("unavailable: " + str(e)[:180],))
     con.commit()
+    # 舊資料庫升級：鬧鐘加入背景推送狀態，唔重建或清除既有紀錄
+    clock_cols = {r["name"] for r in con.execute("PRAGMA table_info(clock_items)")}
+    if "push_sent_at" not in clock_cols:
+        con.execute("ALTER TABLE clock_items ADD COLUMN push_sent_at REAL")
+        con.commit()
     # 舊資料庫升級：messages 表逐步加欄，唔可以 DROP 重建
     have = {r["name"] for r in con.execute("PRAGMA table_info(messages)")}
     for col, ddl in (("user_thought", "TEXT"), ("thought_seen_at", "TEXT"),
@@ -444,19 +465,75 @@ PROVIDER_DEFAULTS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", "GEMINI_API_KEY"),
 }
 
-def cfg():
-    provider = get_setting("provider", "deepseek").lower()
+def provider_cfg(provider, primary=None):
+    provider = (provider or "").lower()
     if provider not in PROVIDER_DEFAULTS:
-        provider = "deepseek"
+        raise LLMError("不支援的 AI 服務商：" + provider)
     default_base, default_model, env_key = PROVIDER_DEFAULTS[provider]
+    primary = primary or get_setting("provider", "deepseek").lower()
     legacy_key = get_setting("api_key", "") if provider == "deepseek" else ""
+    if provider == primary:
+        base = get_setting("api_base", default_base)
+        model = get_setting("model", default_model)
+    else:
+        base = get_setting(provider + "_api_base", default_base)
+        model = get_setting(provider + "_model", default_model)
     return {
         "provider": provider,
-        "api_base": get_setting("api_base", default_base).rstrip("/"),
+        "api_base": (base or default_base).rstrip("/"),
         "api_key": get_setting(provider + "_api_key", "") or os.environ.get(env_key, "") or legacy_key,
-        "model": get_setting("model", default_model),
+        "model": model or default_model,
         "vision_model": get_setting("vision_model", ""),
     }
+
+
+def cfg():
+    return provider_cfg(get_setting("provider", "deepseek").lower())
+
+
+def gateway_fallback_order(primary):
+    raw = get_setting("gateway_fallbacks", "")
+    try:
+        order = json.loads(raw) if raw else [p for p in PROVIDER_DEFAULTS if p != primary]
+    except Exception:
+        order = [p for p in PROVIDER_DEFAULTS if p != primary]
+    if not isinstance(order, list):
+        order = [p for p in PROVIDER_DEFAULTS if p != primary]
+    clean = []
+    for p in order:
+        p = str(p).lower()
+        if p in PROVIDER_DEFAULTS and p != primary and p not in clean:
+            clean.append(p)
+    return clean
+
+
+def gateway_retryable(error):
+    message = str(error or "").lower()
+    if any(x in message for x in ("http 408", "http 409", "http 425", "http 429",
+                                  "http 500", "http 502", "http 503", "http 504",
+                                  "逾時", "timeout", "timed out", "連不上", "connection",
+                                  "temporarily unavailable", "remote end closed")):
+        return True
+    return False
+
+
+LLM_CONTEXT = threading.local()
+
+
+def gateway_log(requested, attempted, model, outcome, error="", latency_ms=0):
+    try:
+        con = db()
+        cur = con.execute(
+            "INSERT INTO gateway_events(requested_provider,attempted_provider,model,outcome,error,latency_ms) "
+            "VALUES(?,?,?,?,?,?)",
+            (requested, attempted, model, outcome, str(error or "")[:500], max(0, int(latency_ms))))
+        if cur.lastrowid % 100 == 0:
+            con.execute("DELETE FROM gateway_events WHERE id NOT IN "
+                        "(SELECT id FROM gateway_events ORDER BY id DESC LIMIT 500)")
+        con.commit()
+        con.close()
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- MCP 工具
@@ -516,6 +593,8 @@ def tools_for_prompt(max_tools=24, with_thought_tool=False):
     if with_thought_tool:
         lines.append("- read_user_thought(message_id*)：讀取某條訊息附帶的人類心裡話")
         count += 1
+    lines.append("- search_messages(query*, limit)：搜尋你和我以前的訊息；引用來源時請用〔訊息 #ID〕格式")
+    count += 1
     lines.extend([
         "- clock_create_alarm(label, when_iso)：建立鬧鐘；when_iso 必須是帶時區的 ISO 8601 日期時間",
         "- clock_create_timer(label, duration_seconds)：建立倒數計時器，duration_seconds 為秒",
@@ -793,6 +872,31 @@ def clock_builtin(name, args):
 
 
 def run_builtin_tool(name, args):
+    if name == "search_messages":
+        query = str(args.get("query") or "").strip()[:160]
+        if not query:
+            return False, "請提供要搜尋的關鍵字"
+        try:
+            limit = max(1, min(10, int(args.get("limit", 6))))
+        except (TypeError, ValueError):
+            limit = 6
+        con = db()
+        try:
+            rows = con.execute(
+                "SELECT m.id,m.conversation_id,m.role,m.content,m.created_at,c.title "
+                "FROM messages m JOIN conversations c ON c.id=m.conversation_id "
+                "WHERE m.archived=0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT ?",
+                ("%" + query + "%", limit)).fetchall()
+            results = [{
+                "citation": "〔訊息 #" + str(row["id"]) + "〕",
+                "message_id": row["id"], "conversation_id": row["conversation_id"],
+                "speaker": "你" if row["role"] == "user" else "Mobicus",
+                "conversation": row["title"], "created_at": row["created_at"],
+                "content": row["content"][:900]
+            } for row in rows]
+            return True, json.dumps({"query": query, "results": results}, ensure_ascii=False)
+        finally:
+            con.close()
     if name == "read_user_thought":
         status, text = read_user_thought(args.get("message_id"))
         if status == "ok":
@@ -933,8 +1037,8 @@ def _provider_json(url, payload, headers, timeout=120):
     except socket.timeout:
         raise LLMError("服務商回應逾時")
 
-def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
-    c=cfg()
+def _llm_chat_once(messages, temperature=0.8, max_tokens=None, model=None, provider_config=None):
+    c=provider_config or cfg()
     if not c["api_key"]:
         raise LLMError(f"尚未設定 {c['provider']} API Key：請到設定填入")
     selected_model=model or c["model"]
@@ -966,6 +1070,49 @@ def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
         try: return "".join(p.get("text","") for p in data["candidates"][0]["content"]["parts"])
         except Exception: raise LLMError("Gemini 回傳格式不正確或沒有可用候選內容")
     raise LLMError("不支援的 AI 服務商")
+
+def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
+    primary = cfg()
+    primary_provider = primary["provider"]
+    if not primary["api_key"]:
+        raise LLMError(f"尚未設定 {primary_provider} API Key：請到設定填入")
+    enabled = get_setting("gateway_failover_enabled", "1") == "1"
+    candidates = [primary_provider]
+    if enabled:
+        candidates.extend(gateway_fallback_order(primary_provider))
+    failures = []
+    for index, provider in enumerate(candidates):
+        current = primary if provider == primary_provider else provider_cfg(provider, primary_provider)
+        if not current["api_key"]:
+            if index == 0:
+                raise LLMError(f"尚未設定 {provider} API Key：請到設定填入")
+            gateway_log(primary_provider, provider, model or current["model"], "skipped", "未設定 API Key")
+            continue
+        selected_model = model if provider == primary_provider and model else current["model"]
+        started = time.time()
+        try:
+            result = _llm_chat_once(messages, temperature=temperature, max_tokens=max_tokens,
+                                    model=selected_model, provider_config=current)
+            elapsed = int((time.time() - started) * 1000)
+            gateway_log(primary_provider, provider, selected_model, "success", "", elapsed)
+            LLM_CONTEXT.provider = provider
+            LLM_CONTEXT.model = selected_model
+            LLM_CONTEXT.requested_provider = primary_provider
+            if provider != primary_provider:
+                log(f"Mobicus Gateway fallback: {primary_provider} -> {provider} ({elapsed}ms)")
+            return result
+        except LLMError as exc:
+            elapsed = int((time.time() - started) * 1000)
+            retryable = gateway_retryable(exc)
+            gateway_log(primary_provider, provider, selected_model,
+                        "retryable_error" if retryable else "fatal_error", str(exc), elapsed)
+            failures.append(f"{provider}: {exc}")
+            if not retryable or index == len(candidates) - 1:
+                break
+    if len(failures) > 1:
+        raise LLMError("主要 AI 及備援服務均未能完成請求：\n" + "\n".join(failures))
+    raise LLMError(failures[0] if failures else "沒有可用的 AI 服務商")
+
 
 def llm_stream(messages, on_delta, temperature=0.8):
     # Unified provider adapter: stream the completed text to the existing UI callback.
@@ -1571,7 +1718,7 @@ class SentenceSplitter:
 # ---------------------------------------------------------------- HTTP
 
 def log(*a):
-    print("[starhub]", *a, flush=True)
+    print("[Mobicus]", *a, flush=True)
 
 
 
@@ -1775,6 +1922,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
         if not self._require_admin():
             return
+        if mobicus_features.handle_get(self, p, db) is not False:
+            return
+        if mobicus_messaging.handle_get(self, p, db) is not False:
+            return
         if p == "/api/tool-approvals":
             con = db()
             try:
@@ -1876,14 +2027,38 @@ class Handler(BaseHTTPRequestHandler):
             c = cfg()
             return self._json({"provider": c["provider"], "api_base": c["api_base"], "model": c["model"],
                                "vision_model": c["vision_model"], "has_key": bool(c["api_key"])})
+        if p == "/api/provider-profile":
+            q = parse_qs(urlparse(self.path).query)
+            provider = (q.get("provider") or [""])[0].lower()
+            if provider not in PROVIDER_DEFAULTS:
+                return self._json({"error": "unsupported_provider"}, 400)
+            c = provider_cfg(provider, cfg()["provider"])
+            return self._json({"provider": provider, "api_base": c["api_base"],
+                               "model": c["model"], "has_key": bool(c["api_key"])})
+        if p == "/api/gateway":
+            con = db()
+            try:
+                events = [dict(r) for r in con.execute(
+                    "SELECT requested_provider,attempted_provider,model,outcome,error,latency_ms,created_at "
+                    "FROM gateway_events ORDER BY id DESC LIMIT 20").fetchall()]
+            finally:
+                con.close()
+            return self._json({
+                "enabled": get_setting("gateway_failover_enabled", "1") == "1",
+                "fallbacks": gateway_fallback_order(cfg()["provider"]),
+                "providers": list(PROVIDER_DEFAULTS.keys()),
+                "events": events
+            })
         if p == "/api/messages":
             con = db()
             q = parse_qs(urlparse(self.path).query)
             cid = int((q.get("conv") or [active_conv()])[0])
             rows = con.execute(
-                "SELECT id, role, content, thought, user_thought, thought_seen_at, created_at,"
-                " conversation_id, attachments, model, tokens, context_start "
-                "FROM messages WHERE conversation_id=? AND archived=0 ORDER BY id DESC LIMIT 60",
+                "SELECT m.id, m.role, m.content, m.thought, m.user_thought, m.thought_seen_at, m.created_at,"
+                " m.conversation_id, m.client_turn_id, m.attachments, m.model, m.tokens, m.context_start, m.meta_json,"
+                " r.delivered_at AS delivered_at, r.read_at AS read_at "
+                "FROM messages m LEFT JOIN mobicus_message_receipts r ON r.message_id=m.id "
+                "WHERE m.conversation_id=? AND m.archived=0 ORDER BY m.id DESC LIMIT 60",
                 (cid,)
             ).fetchall()[::-1]
             con.close()
@@ -2358,6 +2533,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not _origin_ok(self):
             return self._json({"error": "Origin not allowed"}, 403)
+        if re.fullmatch(r"/api/mobicus/groups/\d+/run", p):
+            return self.run_mobicus_group()
+        if mobicus_features.handle_post(self, p, db) is not False:
+            return
+        if mobicus_messaging.handle_post(self, p, db) is not False:
+            return
         if p == "/api/tool-approval":
             body = self._body()
             approval_id = str(body.get("approval_id") or "")
@@ -2557,6 +2738,24 @@ class Handler(BaseHTTPRequestHandler):
             ok, result = clock_builtin({"start":"stopwatch_start","stop":"stopwatch_stop",
                                         "lap":"stopwatch_lap"}.get(action, ""), body)
             return self._json({"ok": ok, "message": result}, 200 if ok else 400)
+        if p == "/api/gateway":
+            body = self._body()
+            enabled = body.get("enabled", True)
+            if not isinstance(enabled, bool):
+                return self._json({"error": "enabled 必須為 true 或 false"}, 400)
+            fallbacks = body.get("fallbacks", [])
+            if not isinstance(fallbacks, list):
+                return self._json({"error": "fallbacks 必須是陣列"}, 400)
+            primary = cfg()["provider"]
+            clean = []
+            for item in fallbacks:
+                name = str(item).lower()
+                if name not in PROVIDER_DEFAULTS or name == primary or name in clean:
+                    return self._json({"error": "備援服務商清單包含無效或重複項目"}, 400)
+                clean.append(name)
+            set_setting("gateway_failover_enabled", "1" if enabled else "0")
+            set_setting("gateway_fallbacks", json.dumps(clean))
+            return self._json({"ok": True, "enabled": enabled, "fallbacks": clean})
         if p == "/api/config":
             body = self._body()
             provider = (body.get("provider") or get_setting("provider","deepseek")).lower()
@@ -2570,6 +2769,8 @@ class Handler(BaseHTTPRequestHandler):
             else: set_setting("api_base",PROVIDER_DEFAULTS[provider][0])
             if model: set_setting("model",model)
             else: set_setting("model",PROVIDER_DEFAULTS[provider][1])
+            set_setting(provider+"_api_base", base or PROVIDER_DEFAULTS[provider][0])
+            set_setting(provider+"_model", model or PROVIDER_DEFAULTS[provider][1])
             if key: set_setting(provider+"_api_key",key)  # key remains server-side in SQLite
             if "vision_model" in body: set_setting("vision_model",(body.get("vision_model") or "").strip())
             return self._json({"ok":True})
@@ -3062,9 +3263,10 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(UPLOAD_DIR, store), "wb") as fh:
                 fh.write(raw)
             mime = body.get("mime") or mimetypes.guess_type(name)[0] or "application/octet-stream"
+            file_type = ("image" if mime.startswith("image/") else
+                         "audio" if mime.startswith("audio/") else "file")
             return self._json({"ok": True, "url": "/uploads/" + store, "name": name,
-                               "type": "image" if mime.startswith("image/") else "file",
-                               "mime": mime, "size": len(raw)})
+                               "type": file_type, "mime": mime, "size": len(raw)})
         if p == "/api/regenerate":
             return self.regenerate()
         if p == "/api/chat":
@@ -3096,15 +3298,43 @@ class Handler(BaseHTTPRequestHandler):
                 con.close()
                 return self._json({"error": "duplicate_turn", "message_id": existing["id"]}, 409)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        reply_to = body.get("reply_to_message_id")
+        quoted = None
+        if reply_to not in (None, ""):
+            try:
+                reply_to = int(reply_to)
+                quoted = con.execute(
+                    "SELECT id,role,content FROM messages WHERE id=? AND conversation_id=? AND archived=0",
+                    (reply_to, conv)).fetchone()
+                if not quoted:
+                    con.close()
+                    return self._json({"error": "引用的訊息不存在或不屬於此對話"}, 400)
+            except (TypeError, ValueError):
+                con.close()
+                return self._json({"error": "引用訊息 ID 無效"}, 400)
         con.execute(
-            "INSERT INTO messages(conversation_id, role, content, user_thought, client_turn_id, attachments)"
-            " VALUES(?,?,?,?,?,?)",
+            "INSERT INTO messages(conversation_id, role, content, user_thought, client_turn_id, attachments, meta_json)"
+            " VALUES(?,?,?,?,?,?,?)",
             (conv, "user", text, thought, turn_id,
-             json.dumps(attachments, ensure_ascii=False) if attachments else None))
+             json.dumps(attachments, ensure_ascii=False) if attachments else None,
+             json.dumps({"reply_to_message_id": reply_to}, ensure_ascii=False) if reply_to else None))
+        uid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+        mobicus_messaging.mark_delivered(con, uid)
+        previous_assistant = con.execute(
+            "SELECT id FROM messages WHERE conversation_id=? AND role='assistant' AND archived=0 ORDER BY id DESC LIMIT 1",
+            (conv,)).fetchone()
+        if previous_assistant:
+            stamp = time.time()
+            con.execute(
+                "INSERT INTO mobicus_message_receipts(message_id,delivered_at,read_at) VALUES(?,?,?) "
+                "ON CONFLICT(message_id) DO UPDATE SET read_at=COALESCE(read_at,excluded.read_at)",
+                (previous_assistant["id"], stamp, stamp))
+        mobicus_messaging.cancel_followups_for_conversation(con, conv)
         con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
         con.commit()
-        uid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
         con.close()
+        if quoted:
+            text = "【引用訊息 #" + str(quoted["id"]) + "｜" + ("你" if quoted["role"] == "user" else "Mobicus") + "】\n" + quoted["content"][:3000] + "\n【引用結束】\n\n" + text
         self.stream_reply(conv, text, thought, attachments, bool(body.get("voice")), uid)
 
     def regenerate(self):
@@ -3167,6 +3397,10 @@ class Handler(BaseHTTPRequestHandler):
                 for sentence in splitter.push(d):
                     send({"type": "sentence", "text": sentence})
 
+        primary_cfg = cfg()
+        LLM_CONTEXT.provider = primary_cfg["provider"]
+        LLM_CONTEXT.model = primary_cfg["model"]
+        LLM_CONTEXT.requested_provider = primary_cfg["provider"]
         rounds, full = 0, ""
         while True:
             try:
@@ -3210,18 +3444,29 @@ class Handler(BaseHTTPRequestHandler):
             for sentence in splitter.flush():
                 send({"type": "sentence", "text": sentence})
         clean, thought_out = split_thought(full)
-        model = cfg()["model"]
+        primary_provider = cfg()["provider"]
+        actual_provider = getattr(LLM_CONTEXT, "provider", primary_provider)
+        actual_model = getattr(LLM_CONTEXT, "model", cfg()["model"])
+        model = actual_model if actual_provider == primary_provider else f"{actual_provider} · {actual_model}"
         tokens_out = est_tokens(clean)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         con = db()
         con.execute(
             "INSERT INTO messages(conversation_id, role, content, thought, model, tokens)"
             " VALUES(?,?,?,?,?,?)", (conv, "assistant", clean, thought_out, model, tokens_out))
+        mid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+        mobicus_messaging.mark_delivered(con, mid)
+        user_stamp = time.time()
+        con.execute(
+            "INSERT INTO mobicus_message_receipts(message_id,delivered_at,read_at) VALUES(?,?,?) "
+            "ON CONFLICT(message_id) DO UPDATE SET read_at=COALESCE(read_at,excluded.read_at)",
+            (uid, user_stamp, user_stamp))
         con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
         con.commit()
-        mid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
         total = con.execute("SELECT COUNT(*) c FROM messages WHERE conversation_id=?", (conv,)).fetchone()["c"]
         con.close()
+        mobicus_messaging.send_push_notifications(
+            db, "Mobicus 有新訊息", "你收到一則新回覆，打開 Mobicus 查看。", "/", "mobicus-chat")
         _ledger[conv] = {"fingerprint": fp, "system": system[:4000], "tokens_in": tokens_in,
                          "tokens_out": tokens_out, "model": model, "memories": memories,
                          "tools": tool_count, "history": max(0, len(msgs) - 2), "at": now}
@@ -3234,6 +3479,65 @@ class Handler(BaseHTTPRequestHandler):
 
         if total % 8 == 0 and cfg()["api_key"]:
             threading.Thread(target=self._bg_tag, daemon=True).start()
+
+    def run_mobicus_group(self):
+        match = re.fullmatch(r"/api/mobicus/groups/(\d+)/run", self.path.split("?")[0])
+        if not match:
+            return self._json({"error": "群組路徑無效"}, 400)
+        gid = int(match.group(1))
+        con = db()
+        group = con.execute("SELECT * FROM mobicus_groups WHERE id=?", (gid,)).fetchone()
+        if not group:
+            con.close()
+            return self._json({"error": "群組不存在"}, 404)
+        members = con.execute(
+            "SELECT * FROM mobicus_group_members WHERE group_id=? AND role_id IS NOT NULL ORDER BY id LIMIT 4",
+            (gid,)).fetchall()
+        history = con.execute(
+            "SELECT author_name,content,author_type FROM mobicus_group_messages WHERE group_id=? ORDER BY id DESC LIMIT 16",
+            (gid,)).fetchall()[::-1]
+        con.close()
+        if not members:
+            return self._json({"error": "請先加入至少一個已建立的 AI 角色"}, 400)
+        latest_user = next((row["content"] for row in reversed(history)
+                            if row["author_type"] == "user"), "")
+        mentioned = [member for member in members
+                     if "@" + member["display_name"] in latest_user]
+        if mentioned:
+            members = mentioned
+        transcript = "\\n".join(f"{row['author_name']}: {row['content']}" for row in history)
+        replies = []
+        for member in members:
+            name = member["display_name"]
+            persona = member["persona_snapshot"] or ""
+            system = (
+                f"你正在 Mobicus 群組「{group['title']}」中，以角色「{name}」的身份參與。\\n"
+                f"角色設定：{persona[:5000]}\\n"
+                "請保持角色一致，只以自己的身份回覆。不要代替其他成員發言；"
+                "根據群組最近對話自然回應，避免重複已說過的內容，回覆精簡。"
+            )
+            messages = [
+                {"role": "system", "content": system},
+                {"role": "user", "content": "群組最近對話：\\n" + (transcript or "群組剛建立，請簡短打招呼。") +
+                 "\\n請以你的角色身份發言。"}
+            ]
+            try:
+                answer = llm_stream(messages, lambda _delta: None)
+                answer = str(answer or "").strip()[:8000]
+                if not answer:
+                    continue
+                con = db()
+                con.execute(
+                    "INSERT INTO mobicus_group_messages(group_id,author_type,author_name,role_id,content) "
+                    "VALUES(?,?,?,?,?)", (gid, "assistant", name, member["role_id"], answer))
+                con.execute("UPDATE mobicus_groups SET updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?", (gid,))
+                con.commit()
+                con.close()
+                replies.append({"name": name, "role_id": member["role_id"], "content": answer})
+                transcript += f"\\n{name}: {answer}"
+            except Exception as exc:
+                replies.append({"name": name, "role_id": member["role_id"], "error": str(exc)[:300]})
+        return self._json({"ok": True, "replies": replies})
 
     def _bg_tag(self):
         try:
@@ -3270,6 +3574,35 @@ class StarHubHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
+def process_due_clock_pushes():
+    """Mark due alarms/timers and return recent fired items not yet pushed."""
+    con = db()
+    try:
+        now = time.time()
+        con.execute(
+            "UPDATE clock_items SET status='fired',fired_at=COALESCE(fired_at,?) "
+            "WHERE status='active' AND kind IN ('alarm','timer') AND due_at<=?",
+            (now, now))
+        rows = [dict(r) for r in con.execute(
+            "SELECT id,kind,label,fired_at FROM clock_items "
+            "WHERE status='fired' AND push_sent_at IS NULL AND fired_at>=? "
+            "ORDER BY fired_at,id LIMIT 30", (now - 86400,)).fetchall()]
+        con.commit()
+        return rows
+    finally:
+        con.close()
+
+
+def mark_clock_push_sent(item_id):
+    con = db()
+    try:
+        con.execute("UPDATE clock_items SET push_sent_at=? WHERE id=? AND push_sent_at IS NULL",
+                    (time.time(), int(item_id)))
+        con.commit()
+    finally:
+        con.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8000)
@@ -3300,10 +3633,36 @@ def main():
         scheme = "https"
     srv.voice_tls = args.https
     ip = lan_ip()
-    print("\n  StarHub Lite 已啟動")
+    print("\n  Mobicus 已啟動")
     print(f"  電腦：     {scheme}://127.0.0.1:{args.port}")
     print(f"  手機：     {scheme}://{ip}:{args.port}   ← 同一個 Wi-Fi 下開這個")
     print("  收工：Ctrl+C\n", flush=True)
+    def followup_worker():
+        while True:
+            try:
+                sent = mobicus_messaging.process_due_followups(db)
+                if sent:
+                    log(f"Mobicus Knock follow-ups delivered={sent}")
+                if (os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
+                        and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
+                        and os.environ.get("MOBICUS_VAPID_SUBJECT")):
+                    for event in mobicus_features.process_due_knock_pushes(db):
+                        result = mobicus_messaging.send_push_notifications(
+                            db, "Mobicus 提醒", "你有一則提醒到期，打開 Mobicus 查看。",
+                            "/", "mobicus-knock-" + str(event["id"]))
+                        if not result.get("disabled"):
+                            mobicus_features.mark_knock_push_sent(db, event["id"])
+                    for item in process_due_clock_pushes():
+                        result = mobicus_messaging.send_push_notifications(
+                            db, "Mobicus 時間提醒", "你的鬧鐘或計時器已到期，打開 Mobicus 查看。",
+                            "/", "mobicus-clock-" + str(item["id"]))
+                        if not result.get("disabled"):
+                            mark_clock_push_sent(item["id"])
+            except Exception as exc:
+                log(f"Mobicus follow-up worker error: {exc}")
+            time.sleep(15)
+
+    threading.Thread(target=followup_worker, name="mobicus-followups", daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

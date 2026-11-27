@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-COPY = ["app.py", "mcp_client.py", "persona.md", "static", "dev"]
+COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "mobicus_messaging.py", "persona.md", "static", "dev"]
 
 passed, failed = [], []
 
@@ -408,6 +408,8 @@ def test_shell(env):
     check("回覆有模型同 tokens", bool(done.get("model")) and done.get("tokens", 0) > 0, done)
 
     msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
+    check("訊息同步：歷史 API 保留 client turn ID 供斷線恢復",
+          any(m.get("client_turn_id") == "shell1" for m in msgs), msgs)
     check("新對話只有自己嘅訊息", len(msgs) == 2, len(msgs))
 
     ev = sse(env.base + "/api/regenerate", {"conversation_id": cid})
@@ -432,6 +434,23 @@ def test_shell(env):
     if up.get("ok"):
         with urllib.request.urlopen(env.base + up["url"]) as fh:
             check("附件下載得返", fh.read() == b"hello")
+    st, audio = post(env.base + "/api/upload", {"name": "voice-test.webm", "mime": "audio/webm",
+                                                "data": b64encode(b"fake-audio").decode()})
+    check("語音訊息：音訊上傳會標記為 audio", st == 200 and audio.get("type") == "audio", audio)
+    if audio.get("ok"):
+        voice_events = sse(env.base + "/api/chat", {
+            "text": "（語音訊息）", "conversation_id": cid,
+            "attachments": [{"url": audio["url"], "name": audio["name"], "type": "audio",
+                             "mime": audio["mime"]}],
+            "client_turn_id": "voice-note-test"
+        })
+        voice_rows = get(env.base + f"/api/messages?conv={cid}")["messages"]
+        voice_user = next((m for m in reversed(voice_rows) if m["role"] == "user"
+                           and m["content"] == "（語音訊息）"), None)
+        voice_saved = json.loads(voice_user["attachments"]) if voice_user and voice_user.get("attachments") else []
+        check("語音訊息：音訊附件可隨訊息保存", bool(voice_saved) and voice_saved[0].get("type") == "audio",
+              voice_saved)
+        msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
 
     led = get(env.base + f"/api/ledger?conv={cid}")
     check("上下文賬本有指紋同 tokens", bool(led.get("fingerprint")) and led.get("tokens_in", 0) > 0, led)
@@ -677,6 +696,197 @@ def test_https(env):
         p.terminate()
 
 
+
+def test_mobicus_features(env):
+    status, created = post(env.base + "/api/mobicus/groups",
+                           {"title": "測試群組", "description": "Mobicus Group"})
+    group = created.get("group") or {}
+    gid = group.get("id")
+    check("Mobicus Group：建立群組", status == 201 and bool(gid), created)
+    if gid:
+        status, member = post(env.base + f"/api/mobicus/groups/{gid}/members",
+                              {"display_name": "測試助手"})
+        check("Mobicus Group：新增群組成員", status == 200 and
+              len((member.get("group") or {}).get("members", [])) == 1, member)
+        status, message = post(env.base + f"/api/mobicus/groups/{gid}/messages",
+                               {"content": "你好", "author_type": "user", "author_name": "使用者"})
+        check("Mobicus Group：群組訊息保存", status == 201 and
+              message.get("message", {}).get("content") == "你好", message)
+        detail = get(env.base + f"/api/mobicus/groups/{gid}")
+        check("Mobicus Group：群組資料讀取", len((detail.get("group") or {}).get("messages", [])) == 1, detail)
+        status, role = post(env.base + "/api/roles/save",
+                            {"name": "測試 AI 角色", "tag": "selftest",
+                             "persona": "你是一位簡潔、友善的測試助手。"})
+        check("Mobicus Group：建立測試角色", status == 200 and bool(role.get("id")), role)
+        if role.get("id"):
+            status, added = post(env.base + f"/api/mobicus/groups/{gid}/members",
+                                 {"role_id": role["id"]})
+            check("Mobicus Group：加入 AI 角色", status == 200 and
+                  len((added.get("group") or {}).get("members", [])) >= 2, added)
+            status, run = post(env.base + f"/api/mobicus/groups/{gid}/run", {})
+            check("Mobicus Group：AI 角色輪流回應",
+                  status == 200 and any(x.get("content") for x in run.get("replies", [])), run)
+
+    event = {"event_key": "selftest-knock-once", "event_type": "test",
+             "title": "測試提醒", "payload": {"source": "selftest"}}
+    st1, knock1 = post(env.base + "/api/mobicus/knock/events", event)
+    st2, knock2 = post(env.base + "/api/mobicus/knock/events", event)
+    check("Mobicus Knock：事件建立及去重",
+          st1 == 201 and st2 == 200 and knock1.get("id") == knock2.get("id"),
+          {"first": knock1, "duplicate": knock2})
+    knock_list = get(env.base + "/api/mobicus/knock/events?status=all")
+    check("Mobicus Knock：事件列表", any(x.get("title") == "測試提醒"
+          for x in knock_list.get("events", [])), knock_list)
+
+    status, meal = post(env.base + "/api/mobicus/meals",
+                        {"meal_date": "2026-11-27", "meal_type": "lunch",
+                         "foods": [{"name": "測試食物", "portion": "1份"}],
+                         "calories": 500, "protein_g": 30, "carbs_g": 55,
+                         "fat_g": 15, "confirmed": True})
+    check("Mobicus Nutrition：新增餐點紀錄", status == 200 and meal.get("ok"), meal)
+    meals = get(env.base + "/api/mobicus/meals?date=2026-11-27")
+    check("Mobicus Nutrition：餐點列表", len(meals.get("meals", [])) == 1, meals)
+    status, goals = post(env.base + "/api/mobicus/nutrition/goals",
+                         {"calories": 2000, "protein_g": 120, "carbs_g": 220, "fat_g": 65})
+    check("Mobicus Nutrition：每日目標保存", status == 200 and goals.get("ok"), goals)
+    summary = get(env.base + "/api/mobicus/nutrition/summary?from=2026-11-27&to=2026-11-27")
+    totals = summary.get("totals") or {}
+    check("Mobicus Nutrition：營養總計", totals.get("calories") == 500 and
+          totals.get("protein_g") == 30, summary)
+
+
+
+def test_gateway(env):
+    probe = r"""
+import os, sys, tempfile, time
+sys.path.insert(0, os.getcwd())
+import app
+dbfile = tempfile.mktemp(prefix="mobicus-gateway-", suffix=".db")
+app.DB_PATH = dbfile
+app.init_db()
+for p in ("deepseek", "openai", "anthropic", "gemini"):
+    app.set_setting(p + "_api_key", "test-key")
+app.set_setting("provider", "deepseek")
+app.set_setting("gateway_failover_enabled", "1")
+app.set_setting("gateway_fallbacks", '["openai","anthropic"]')
+calls = []
+def fake(messages, temperature=0.8, max_tokens=None, model=None, provider_config=None):
+    calls.append(provider_config["provider"])
+    if provider_config["provider"] == "deepseek":
+        raise app.LLMError("HTTP 503：服務商過載")
+    return "fallback-ok"
+app._llm_chat_once = fake
+assert app.llm_chat([{"role":"user","content":"test"}]) == "fallback-ok"
+assert calls == ["deepseek", "openai"], calls
+assert app.LLM_CONTEXT.provider == "openai" and app.LLM_CONTEXT.model == app.PROVIDER_DEFAULTS["openai"][1]
+calls.clear()
+def fatal(messages, temperature=0.8, max_tokens=None, model=None, provider_config=None):
+    calls.append(provider_config["provider"])
+    raise app.LLMError("HTTP 401：API Key 不對")
+app._llm_chat_once = fatal
+try:
+    app.llm_chat([{"role":"user","content":"test"}])
+except app.LLMError:
+    pass
+else:
+    raise AssertionError("401 should fail")
+assert calls == ["deepseek"], calls
+con = app.db()
+cur = con.execute("INSERT INTO clock_items(kind,label,due_at,status) VALUES('timer','test timer',?,'active')",
+                  (time.time() - 1,))
+clock_id = cur.lastrowid
+con.commit()
+con.close()
+due = app.process_due_clock_pushes()
+assert any(x["id"] == clock_id for x in due), due
+app.mark_clock_push_sent(clock_id)
+assert not any(x["id"] == clock_id for x in app.process_due_clock_pushes())
+con = app.db()
+clock_state = con.execute("SELECT status,push_sent_at FROM clock_items WHERE id=?", (clock_id,)).fetchone()
+con.close()
+assert clock_state["status"] == "fired" and clock_state["push_sent_at"] is not None, dict(clock_state)
+print("gateway fallback, auth boundary, and background clock push tests passed")
+os.unlink(dbfile)
+"""
+    probe_result = subprocess.run([sys.executable, "-c", probe], cwd=env.dir,
+                                   capture_output=True, text=True, timeout=30)
+    check("Gateway：503 會切換備援、401 不會錯誤切換",
+          probe_result.returncode == 0,
+          (probe_result.stdout + probe_result.stderr)[-800:])
+    status, current = post(env.base + "/api/gateway", {"enabled": True, "fallbacks": ["openai", "anthropic"]})
+    config = get(env.base + "/api/gateway")
+    valid = status == 200 and current.get("ok") and config.get("enabled") is True
+    check("Gateway：可啟用自動故障切換及設定備援順序", valid, current)
+    primary = get(env.base + "/api/config").get("provider")
+    status, invalid = post(env.base + "/api/gateway",
+                           {"enabled": True, "fallbacks": [primary, "openai", "openai"]})
+    check("Gateway：拒絕主要供應商及重複備援", status == 400, invalid)
+    status, disabled = post(env.base + "/api/gateway", {"enabled": False, "fallbacks": ["gemini"]})
+    check("Gateway：可停用自動故障切換", status == 200 and disabled.get("enabled") is False, disabled)
+    profile = get(env.base + "/api/provider-profile?provider=openai")
+    check("Gateway：只回傳備援供應商設定狀態、不洩漏 API Key",
+          profile.get("provider") == "openai" and "api_key" not in profile and
+          isinstance(profile.get("has_key"), bool), profile)
+
+
+def test_mobicus_messaging(env):
+    push_config = get(env.base + "/api/mobicus/push/config")
+    bad_status, bad_push = post(env.base + "/api/mobicus/push/subscribe", {
+        "subscription": {"endpoint": "https://evil.example/push", "keys": {"p256dh": "x", "auth": "y"}}})
+    good_status, good_push = post(env.base + "/api/mobicus/push/subscribe", {
+        "subscription": {"endpoint": "https://fcm.googleapis.com/fcm/send/selftest",
+                         "keys": {"p256dh": "test-public-key", "auth": "test-auth-key"}}})
+    _, removed_push = post(env.base + "/api/mobicus/push/unsubscribe",
+                           {"endpoint": "https://fcm.googleapis.com/fcm/send/selftest"})
+    check("Mobicus Push：拒絕不受信任的推播端點", bad_status == 400, bad_push)
+    check("Mobicus Push：保存及取消合法訂閱", good_status == 200 and good_push.get("ok")
+          and removed_push.get("removed"), {"subscribe": good_push, "unsubscribe": removed_push})
+    check("Mobicus Push：回報伺服器推播設定", "enabled" in push_config, push_config)
+
+    settings = get(env.base + "/api/mobicus/messages/settings")
+    check("Mobicus Messages：30 分鐘提醒預設啟用",
+          settings.get("followup_enabled") is True and settings.get("followup_delay_seconds") == 1800,
+          settings)
+
+    # Insert a fresh assistant message into the isolated test database, then mark it read.
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    cur = con.execute(
+        "INSERT INTO messages(conversation_id,role,content) VALUES(1,'assistant','讀取回條測試訊息')")
+    mid = cur.lastrowid
+    con.commit()
+    con.close()
+    status, receipt = post(env.base + "/api/mobicus/messages/read", {"message_ids": [mid]})
+    found = get(env.base + "/api/mobicus/messages/search?q=" + urllib.parse.quote("讀取回條測試訊息"))
+    lookup = get(env.base + "/api/mobicus/messages/lookup?id=" + str(mid))
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    row = con.execute(
+        "SELECT delivered_at,read_at FROM mobicus_message_receipts WHERE message_id=?", (mid,)).fetchone()
+    follow = con.execute(
+        "SELECT status,due_at FROM mobicus_followups WHERE source_message_id=?", (mid,)).fetchone()
+    con.close()
+    check("Mobicus Messages：讀取後保存已讀回條",
+          status == 200 and receipt.get("marked") == 1 and row and row[1] is not None,
+          {"response": receipt, "receipt": row})
+    check("Mobicus Messages：搜尋舊訊息及引用定位",
+          any(x.get("id") == mid for x in found.get("results", []))
+          and (lookup.get("message") or {}).get("id") == mid,
+          {"search": found, "lookup": lookup})
+    check("Mobicus Knock：讀取後排程 30 分鐘跟進",
+          follow and follow[0] == "pending" and follow[1] > time.time(),
+          follow)
+
+    status, off = post(env.base + "/api/mobicus/messages/settings", {"followup_enabled": False})
+    settings_off = get(env.base + "/api/mobicus/messages/settings")
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    cancelled = con.execute(
+        "SELECT status FROM mobicus_followups WHERE source_message_id=?", (mid,)).fetchone()
+    con.close()
+    check("Mobicus Messages：可關閉未回覆提醒",
+          status == 200 and off.get("ok") and settings_off.get("followup_enabled") is False
+          and cancelled and cancelled[0] == "cancelled", settings_off)
+    post(env.base + "/api/mobicus/messages/settings", {"followup_enabled": True})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true")
@@ -714,6 +924,12 @@ def main():
         test_moments(env)
         print("⑬ 語音合成")
         test_tts(env)
+        print("⑮ Mobicus Group / Knock / Nutrition")
+        test_mobicus_features(env)
+        print("⑯ Mobicus message receipts / follow-ups")
+        test_mobicus_messaging(env)
+        print("⑰ Gateway multi-provider failover")
+        test_gateway(env)
         print("⑭ 重啟")
         test_restart(env)
         print("⑮ 舊資料庫升級")
