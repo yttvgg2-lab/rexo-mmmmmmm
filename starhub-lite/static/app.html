@@ -957,6 +957,8 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <input type="text" id="pCompanion" placeholder="協作者">
       <label style="margin-top:8px">我的名字</label>
       <input type="text" id="pUser" placeholder="你">
+      <div class="srow" style="margin-top:14px"><div>30 分鐘未回覆提醒<small>讀取 AI 訊息後，半小時沒有回覆時輕聲問候一次</small></div>
+        <button class="switch" id="followupSwitch" type="button"><i></i></button></div>
       <button class="btn" id="saveLayout">儲存</button>
       <div class="result" id="layoutResult"></div>
     </div>
@@ -2896,6 +2898,20 @@ function renderHome(){
 async function loadPrefs(){
   try{ SH.prefs = await (await fetch('/api/prefs')).json(); }catch(e){ SH.prefs = {}; }
   const p = SH.prefs;
+  try{
+    const ms=await (await fetch('/api/mobicus/messages/settings',{cache:'no-store'})).json();
+    const sw=document.querySelector('#followupSwitch');
+    sw.classList.toggle('on',!!ms.followup_enabled);
+    sw.onclick=async()=>{
+      const enabled=!sw.classList.contains('on');
+      try{
+        const r=await fetch('/api/mobicus/messages/settings',{method:'POST',headers:{'Content-Type':'application/json'},
+          credentials:'same-origin',body:JSON.stringify({followup_enabled:enabled})});
+        const j=await r.json(); if(!r.ok||!j.ok)throw new Error(j.error||'儲存失敗');
+        sw.classList.toggle('on',enabled);
+      }catch(e){alert('提醒設定未能儲存：'+e.message);}
+    };
+  }catch(e){}
   document.querySelector('#pCompanion').value = p.companion_name || '';
   document.querySelector('#pUser').value = p.user_name || '';
   document.querySelector('#avatarSwitch').classList.toggle('on', (p.show_avatar || '1') === '1');
@@ -3144,6 +3160,8 @@ async function send(){
   const thought = document.querySelector('#thoughtInput').value.trim();
   if (SH.view !== 'chat') showView('chat');
   input.value = ''; input.style.height = 'auto';
+  const replyTo = SH.replyTo;
+  setReplyTarget(null);
   document.querySelector('#thoughtInput').value = '';
   document.querySelector('#thoughtWrap').hidden = true;
   setBusy(true);
@@ -3158,7 +3176,7 @@ async function send(){
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({text, thought: thought || null, conversation_id: SH.conv,
-        attachments: atts, reply_to_message_id: SH.replyTo,
+        attachments: atts, reply_to_message_id: replyTo,
         client_turn_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()))}),
     });
     if (!res.ok || !res.body) throw new Error('伺服器沒有回應');
