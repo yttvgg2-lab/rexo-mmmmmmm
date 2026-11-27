@@ -48,6 +48,7 @@ def init_db(con):
       due_at REAL,
       status TEXT NOT NULL DEFAULT 'pending',
       delivered_at REAL,
+      push_sent_at REAL,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
     );
     CREATE INDEX IF NOT EXISTS idx_mobicus_knock_due
@@ -79,7 +80,40 @@ def init_db(con):
     );
     INSERT OR IGNORE INTO mobicus_nutrition_goals(id) VALUES(1);
     """)
+    event_cols = {r["name"] for r in con.execute("PRAGMA table_info(mobicus_knock_events)")}
+    if "push_sent_at" not in event_cols:
+        con.execute("ALTER TABLE mobicus_knock_events ADD COLUMN push_sent_at REAL")
     con.commit()
+
+
+def process_due_knock_pushes(db):
+    """Return due, delivered Knock events that have not yet been pushed."""
+    con = db()
+    try:
+        now = time.time()
+        rows = con.execute(
+            "SELECT id,event_type,title,payload FROM mobicus_knock_events "
+            "WHERE status='delivered' AND due_at IS NOT NULL AND due_at<=? "
+            "AND push_sent_at IS NULL ORDER BY due_at,id LIMIT 30", (now,)).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            try: item["payload"] = json.loads(item.get("payload") or "{}")
+            except Exception: item["payload"] = {}
+            out.append(item)
+        return out
+    finally:
+        con.close()
+
+
+def mark_knock_push_sent(db, event_id):
+    con = db()
+    try:
+        con.execute("UPDATE mobicus_knock_events SET push_sent_at=? WHERE id=? AND push_sent_at IS NULL",
+                    (time.time(), int(event_id)))
+        con.commit()
+    finally:
+        con.close()
 
 
 def _date(value):
