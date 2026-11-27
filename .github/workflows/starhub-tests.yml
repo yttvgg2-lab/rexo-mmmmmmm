@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python files
-        run: python -m py_compile app.py mcp_client.py selftest.py dev/*.py
+        run: python -m py_compile app.py mcp_client.py mobicus_features.py mobicus_messaging.py selftest.py dev/*.py
       - name: Check inline JavaScript
         run: |
           python - <<'PY'
@@ -38,5 +38,7 @@ jobs:
                   subprocess.run(["node", "--check", f.name], check=True)
               print(f"Inline script {index}: syntax OK")
           PY
+      - name: Check service worker JavaScript
+        run: node --check static/sw.js
       - name: Run application self-tests
         run: python selftest.py
