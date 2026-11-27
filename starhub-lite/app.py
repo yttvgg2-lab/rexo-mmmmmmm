@@ -3453,8 +3453,7 @@ def main():
                         and os.environ.get("MOBICUS_VAPID_SUBJECT")):
                     for event in mobicus_features.process_due_knock_pushes(db):
                         result = mobicus_messaging.send_push_notifications(
-                            db, "Mobicus 提醒：" + event["title"],
-                            event.get("event_type") or "提醒時間到了",
+                            db, "Mobicus 提醒", "你有一則提醒到期，打開 Mobicus 查看。",
                             "/", "mobicus-knock-" + str(event["id"]))
                         if not result.get("disabled"):
                             mobicus_features.mark_knock_push_sent(db, event["id"])
