@@ -1764,6 +1764,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._auth_status()
         if p == "/api/health":
             return self._json({"ok": True})
+        # Login page and static assets must be public so the admin can sign in.
+        if p in ("/", "/index.html"):
+            return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
+        if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js"):
+            ctype = ("application/manifest+json" if p.endswith("webmanifest") else
+                     "application/javascript; charset=utf-8" if p.endswith(".js") else "image/png")
+            return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
+        if not self._require_admin():
+            return
         if p == "/api/tool-approvals":
             con = db()
             try:
@@ -1775,15 +1784,6 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception: row["arguments"] = {}
                 return self._json({"approvals":rows})
             finally: con.close()
-        # Login page and static assets must be public so the admin can sign in.
-        if p in ("/", "/index.html"):
-            return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
-        if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js"):
-            ctype = ("application/manifest+json" if p.endswith("webmanifest") else
-                     "application/javascript; charset=utf-8" if p.endswith(".js") else "image/png")
-            return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
-        if not self._require_admin():
-            return
         if p.startswith("/uploads/"):
             name = os.path.basename(p)
             full = os.path.join(UPLOAD_DIR, name)
