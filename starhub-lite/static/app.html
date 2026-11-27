@@ -1424,6 +1424,7 @@ async function send(){
   const thought = $('#thoughtInput').value.trim();
   const turnId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
   input.value = ''; input.style.height = 'auto';
+  setReplyTarget(null);
   $('#thoughtInput').value = ''; $('#thoughtWrap').hidden = true;
   addUser(text, thought || null, false, null);
   setBusy(true);
@@ -2829,7 +2830,40 @@ window.addEventListener('beforeunload', (e) => {
 }
 
 /* ================= Mobicus shell v2 ================= */
-var SH = { view: 'home', conv: 1, convs: [], atts: [], prefs: null, models: null };
+var SH = { view: 'home', conv: 1, convs: [], atts: [], prefs: null, models: null, replyTo: null, messagesById: {} };
+let mobicusReadObserver = null;
+function setReplyTarget(message){
+  SH.replyTo = message ? message.id : null;
+  const composer = document.querySelector('.composer2');
+  let bar = document.querySelector('#mobicusReplyBar');
+  if(!bar){
+    bar = document.createElement('div'); bar.id = 'mobicusReplyBar';
+    bar.style.cssText = 'display:none;position:absolute;left:12px;right:12px;bottom:68px;padding:8px 10px;border-radius:10px;background:var(--panel,#f2f2f2);font-size:12px;z-index:5;align-items:center;gap:8px';
+    const label = document.createElement('span'); label.id = 'mobicusReplyLabel'; label.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    const close = document.createElement('button'); close.type='button'; close.textContent='×'; close.style.cssText='border:0;background:transparent;font-size:20px';
+    close.onclick=()=>setReplyTarget(null); bar.append(label,close); composer.style.position='relative'; composer.appendChild(bar);
+  }
+  bar.style.display = message ? 'flex' : 'none';
+  document.querySelector('#mobicusReplyLabel').textContent = message ? '引用 #' + message.id + '：' + String(message.content||'').slice(0,100) : '';
+  if(message){ input.placeholder = '回覆引用訊息…'; input.focus(); }
+  else input.placeholder = '說點什麼…';
+}
+function markMessageRead(messageId){
+  fetch('/api/mobicus/messages/read',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+    body:JSON.stringify({message_ids:[messageId]})}).catch(()=>{});
+}
+function makeReadObserver(){
+  if(!('IntersectionObserver' in window)) return null;
+  return new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(entry.isIntersecting && entry.intersectionRatio >= 0.55){
+        const node=entry.target, id=Number(node.dataset.messageId);
+        if(id && !node.dataset.readMarked){node.dataset.readMarked='1';markMessageRead(id);}
+      }
+    }
+  },{root:feed,threshold:[0.55]});
+}
+
 
 function showView(v){
   SH.view = v;
@@ -2952,6 +2986,13 @@ function renderMsg(m){
     wrap.appendChild(av);
   }
   const body = el('div', 'body');
+  let metaData={}; try{metaData=JSON.parse(m.meta_json||'{}')||{};}catch(e){}
+  if(metaData.reply_to_message_id){
+    const quoted=SH.messagesById[metaData.reply_to_message_id];
+    const q=el('div','quote-ref','↪ 引用 #'+metaData.reply_to_message_id+(quoted?' · '+String(quoted.content||'').slice(0,90):''));
+    q.style.cssText='font-size:11px;opacity:.72;padding:4px 8px;border-left:2px solid currentColor;margin-bottom:5px';
+    body.appendChild(q);
+  }
 
   if (!isUser && m.thought){
     const sum = el('div', 'thinking-sum');
@@ -2984,11 +3025,13 @@ function renderMsg(m){
     body.appendChild(bar);
   }
 
-  const meta = el('div', 'meta', [m.model, m.tokens ? m.tokens + ' tokens' : '', hhmm(m.created_at)].filter(Boolean).join(' · '));
+  const receipt = m.read_at ? (isUser ? '已讀' : '你已讀') : (m.delivered_at ? '已送達' : '已送出');
+  const meta = el('div', 'meta', [m.model, m.tokens ? m.tokens + ' tokens' : '', hhmm(m.created_at), receipt].filter(Boolean).join(' · '));
   body.appendChild(meta);
 
   const acts = el('div', 'acts');
   const mk = (label, fn, danger) => { const b = el('button', 'act' + (danger ? ' danger' : ''), label); b.onclick = fn; return b; };
+  acts.appendChild(mk('引用', () => setReplyTarget(m)));
   if (!isUser){
     acts.appendChild(mk('重 roll', async () => {
       if (!confirm('重新生成呢一次回覆？舊嗰段會收埋。')) return;
@@ -3025,8 +3068,10 @@ function renderMsg(m){
     await loadHistory();
   }, true));
   body.appendChild(acts);
+  wrap.dataset.messageId = m.id;
   wrap.appendChild(body);
   feed.appendChild(wrap);
+  if(!isUser && mobicusReadObserver) mobicusReadObserver.observe(wrap);
 }
 
 let historyLoadSeq = 0;
@@ -3039,6 +3084,9 @@ async function loadHistory(){
     const {messages} = await r.json();
     if (requestSeq !== historyLoadSeq || requestedConv !== SH.conv) return;
     feed.innerHTML = '';
+    SH.messagesById = Object.fromEntries((messages||[]).map(m=>[m.id,m]));
+    if(mobicusReadObserver) mobicusReadObserver.disconnect();
+    mobicusReadObserver = makeReadObserver();
     const day = el('div', 'day'); day.id = 'day'; feed.appendChild(day);
     setDay();
     for (const m of messages) renderMsg(m);
@@ -3110,7 +3158,8 @@ async function send(){
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({text, thought: thought || null, conversation_id: SH.conv,
-        attachments: atts, client_turn_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()))}),
+        attachments: atts, reply_to_message_id: SH.replyTo,
+        client_turn_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()))}),
     });
     if (!res.ok || !res.body) throw new Error('伺服器沒有回應');
     const reader = res.body.getReader();
