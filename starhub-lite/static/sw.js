@@ -1,8 +1,9 @@
 /* Mobicus service worker: visible Web Push notifications and click-to-open. */
 self.addEventListener('push', event => {
   let payload = {};
-  try { payload = event.data ? event.data.json() : {}; } catch (e) {
-    payload = {body: event.data ? event.data.text() : ''};
+  const raw = event.data ? event.data.text() : '';
+  try { payload = raw ? JSON.parse(raw) : {}; } catch (e) {
+    payload = {body: raw};
   }
   const title = String(payload.title || 'Mobicus').slice(0, 100);
   const options = {
