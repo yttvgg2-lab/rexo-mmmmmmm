@@ -738,6 +738,19 @@ def test_mobicus_features(env):
 
 
 def test_mobicus_messaging(env):
+    push_config = get(env.base + "/api/mobicus/push/config")
+    bad_status, bad_push = post(env.base + "/api/mobicus/push/subscribe", {
+        "subscription": {"endpoint": "https://evil.example/push", "keys": {"p256dh": "x", "auth": "y"}}})
+    good_status, good_push = post(env.base + "/api/mobicus/push/subscribe", {
+        "subscription": {"endpoint": "https://fcm.googleapis.com/fcm/send/selftest",
+                         "keys": {"p256dh": "test-public-key", "auth": "test-auth-key"}}})
+    _, removed_push = post(env.base + "/api/mobicus/push/unsubscribe",
+                           {"endpoint": "https://fcm.googleapis.com/fcm/send/selftest"})
+    check("Mobicus Push：拒絕不受信任的推播端點", bad_status == 400, bad_push)
+    check("Mobicus Push：保存及取消合法訂閱", good_status == 200 and good_push.get("ok")
+          and removed_push.get("removed"), {"subscribe": good_push, "unsubscribe": removed_push})
+    check("Mobicus Push：回報伺服器推播設定", "enabled" in push_config, push_config)
+
     settings = get(env.base + "/api/mobicus/messages/settings")
     check("Mobicus Messages：30 分鐘提醒預設啟用",
           settings.get("followup_enabled") is True and settings.get("followup_delay_seconds") == 1800,
