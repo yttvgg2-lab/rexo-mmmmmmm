@@ -99,6 +99,7 @@
   .home-weather{font-size:12px; color:#8d8894; margin-top:4px}
   .voice-note-item{display:flex;flex-direction:column;gap:5px;max-width:min(78vw,360px);margin:5px 0}
   .voice-note-player{width:min(78vw,320px);height:38px}
+  .chat-image{display:block;max-width:min(78vw,360px);max-height:360px;width:auto;height:auto;object-fit:contain;border-radius:12px}
   .home-card{margin-top:22px; display:flex; align-items:center; gap:12px}
   .home-avatar{width:64px;height:64px;border-radius:22px; display:grid;place-items:center;
     background:linear-gradient(160deg,#3a3442,#6a5f7d); color:#fff; font-size:22px;
@@ -3293,7 +3294,13 @@ function renderMsg(m){
       if(a.type === 'audio'){
         const player=el('audio','voice-note-player'); player.controls=true; player.preload='metadata'; player.src=a.url;
         const item=el('div','voice-note-item'); item.append(player,el('span','attchip','🎧 '+a.name)); bar.appendChild(item);
-      }else bar.appendChild(el('span','attchip',(a.type === 'image'?'🖼 ':'📄 ')+a.name));
+      }else if(a.type === 'image'){
+        const image=el('img','chat-image'); image.src=a.url; image.alt=a.name||'圖片附件'; image.loading='lazy';
+        bar.appendChild(image);
+      }else{
+        const link=el('a','attchip','📄 '+a.name); link.href=a.url; link.download=a.name||'download';
+        link.target='_blank'; link.rel='noopener noreferrer'; bar.appendChild(link);
+      }
     });
     body.appendChild(bar);
   }
