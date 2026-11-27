@@ -2854,6 +2854,34 @@ function markMessageRead(messageId){
   fetch('/api/mobicus/messages/read',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
     body:JSON.stringify({message_ids:[messageId]})}).catch(()=>{});
 }
+async function openMessageReference(messageId){
+  try{
+    const r=await fetch('/api/mobicus/messages/lookup?id='+encodeURIComponent(messageId),{cache:'no-store',credentials:'same-origin'});
+    const j=await r.json(); if(!r.ok||!j.message)throw new Error(j.error||'找不到訊息');
+    if(j.message.conversation_id!==SH.conv){
+      await fetch('/api/conversations/active',{method:'POST',headers:{'Content-Type':'application/json'},
+        credentials:'same-origin',body:JSON.stringify({id:j.message.conversation_id})});
+      await loadConvs();
+    }
+    showView('chat'); await loadHistory();
+    requestAnimationFrame(()=>{
+      const node=feed.querySelector('[data-message-id="'+Number(messageId)+'"]');
+      if(node){node.scrollIntoView({behavior:'smooth',block:'center'});node.classList.add('show-acts');}
+    });
+  }catch(e){addNote('無法開啟引用訊息：'+e.message);}
+}
+function appendCitedText(target,value){
+  const source=String(value||''), pattern=/〔訊息 #([0-9]+)〕/g;
+  let last=0, match;
+  while((match=pattern.exec(source))){
+    if(match.index>last)target.appendChild(document.createTextNode(source.slice(last,match.index)));
+    const link=document.createElement('button');link.type='button';link.textContent=match[0];
+    link.style.cssText='border:0;background:transparent;color:var(--accent,#6b5b95);text-decoration:underline;padding:0;cursor:pointer;font:inherit';
+    link.onclick=e=>{e.stopPropagation();openMessageReference(Number(match[1]));};
+    target.appendChild(link);last=pattern.lastIndex;
+  }
+  if(last<source.length)target.appendChild(document.createTextNode(source.slice(last)));
+}
 function makeReadObserver(){
   if(!('IntersectionObserver' in window)) return null;
   return new IntersectionObserver(entries=>{
@@ -3025,7 +3053,8 @@ function renderMsg(m){
   for (const line of lines){
     let text = line;
     if (style === 'script') text = (isUser ? (p.user_name || '你') : (p.companion_name || '機')) + '：' + line;
-    const b = el('div', 'bubble' + (style === 'script' ? ' script' : ''), text);
+    const b = el('div', 'bubble' + (style === 'script' ? ' script' : ''));
+    appendCitedText(b,text);
     b.onclick = () => wrap.classList.toggle('show-acts');
     body.appendChild(b);
   }
