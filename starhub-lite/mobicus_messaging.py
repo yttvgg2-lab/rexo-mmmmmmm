@@ -51,6 +51,21 @@ def cancel_followups_for_conversation(con, conversation_id):
 
 
 def handle_get(handler, path, db):
+    if path == "/api/mobicus/messages/lookup":
+        q = parse_qs(urlparse(handler.path).query)
+        try:
+            mid = int((q.get("id") or ["0"])[0])
+        except (TypeError, ValueError):
+            return handler._json({"error": "訊息 ID 無效"}, 400)
+        con = db()
+        try:
+            row = con.execute(
+                "SELECT id,conversation_id,role,content,created_at FROM messages "
+                "WHERE id=? AND archived=0", (mid,)).fetchone()
+            return handler._json({"message": dict(row)} if row else {"error": "訊息不存在"}, 200 if row else 404)
+        finally:
+            con.close()
+
     if path == "/api/mobicus/messages/settings":
         con = db()
         try:
