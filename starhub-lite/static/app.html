@@ -2364,13 +2364,20 @@ $('#cfgBtn').addEventListener('click', () => loadGatewaySettings());
 document.querySelectorAll('[data-close="cfgSheet"]').forEach(b=>b.addEventListener('click',()=>{}));
 
 $('#saveCfg').onclick = async () => {
+  const btn=$('#saveCfg'), result=$('#cfgResult');
   const body = {provider: $('#cfgProvider').value, api_base: $('#cfgBase').value, model: $('#cfgModel').value,
     vision_model: $('#cfgVision').value, api_key: $('#cfgKey').value};
-  $('#cfgKey').value = '';
-  await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
-  const r = $('#cfgResult');
-  r.className = 'result ok'; r.textContent = '已儲存。按「連線測試」確認接口通不通。';
-  refreshConfig();
+  btn.disabled=true; result.className='result'; result.textContent='正在儲存…';
+  try{
+    const response=await fetch('/api/config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||'設定未能儲存');
+    $('#cfgKey').value='';
+    result.className='result ok'; result.textContent='已儲存。按「連線測試」確認接口通不通。';
+    await refreshConfig(); await loadGatewaySettings();
+  }catch(e){
+    result.className='result bad'; result.textContent='儲存失敗：'+e.message+'。API Key 仍保留在輸入框，可檢查網絡後重試。';
+  }finally{btn.disabled=false;}
 };
 
 $('#testCfg').onclick = async () => {
