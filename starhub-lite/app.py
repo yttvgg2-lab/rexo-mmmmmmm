@@ -523,10 +523,13 @@ LLM_CONTEXT = threading.local()
 def gateway_log(requested, attempted, model, outcome, error="", latency_ms=0):
     try:
         con = db()
-        con.execute(
+        cur = con.execute(
             "INSERT INTO gateway_events(requested_provider,attempted_provider,model,outcome,error,latency_ms) "
             "VALUES(?,?,?,?,?,?)",
             (requested, attempted, model, outcome, str(error or "")[:500], max(0, int(latency_ms))))
+        if cur.lastrowid % 100 == 0:
+            con.execute("DELETE FROM gateway_events WHERE id NOT IN "
+                        "(SELECT id FROM gateway_events ORDER BY id DESC LIMIT 500)")
         con.commit()
         con.close()
     except Exception:
