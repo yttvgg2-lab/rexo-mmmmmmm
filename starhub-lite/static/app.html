@@ -496,11 +496,43 @@ body.auth-required .phone{visibility:hidden}
 #adminLoginError{min-height:20px;margin-top:12px;color:#c62828;font-size:13px}
 #adminLogoutBtn{font-size:12px;padding:0 9px}
 @media(prefers-color-scheme:dark){#adminLoginGate{background:radial-gradient(ellipse at top,#15263d,#111114 65%);color:#f5f5f7}#adminLoginGate .login-card{background:rgba(38,38,42,.96);border-color:#444}#adminLoginGate p{color:#aaa}#adminLoginGate input{background:#242428;border-color:#555;color:#fff}}
-</style></head>
+</style><style id="imessage-full-redesign">
+:root{--im-blue:#0a84ff;--im-sidebar:#f5f5f7;--im-line:#d8d8dd;--im-text:#17171a}
+html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!important;background:#fff!important;color:var(--im-text)}
+.phone{width:100%!important;max-width:none!important;height:100dvh!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;display:flex;flex-direction:column;background:#fff!important;overflow:hidden}
+.phone>header{height:58px;min-height:58px;padding:0 20px 0 326px;background:rgba(250,250,252,.94);border-bottom:1px solid var(--im-line);backdrop-filter:blur(18px);gap:10px}
+.phone>header .title{font-size:16px;font-weight:650;color:#222}.phone>header .icon-btn{background:#fff;border:1px solid #e5e5e9;border-radius:10px;color:#4d4d52}
+.imessage-sidebar{position:absolute;z-index:4;left:0;top:0;bottom:0;width:306px;box-sizing:border-box;display:flex;flex-direction:column;padding:22px 12px 12px;background:var(--im-sidebar);border-right:1px solid var(--im-line)}
+.im-sidebar-top{display:flex;align-items:center;justify-content:space-between;padding:0 9px 17px}.im-sidebar-title{font-size:27px;font-weight:750;letter-spacing:-.7px}
+.im-new{width:32px;height:32px;border:0;border-radius:50%;background:#e5e5ea;color:#3d3d43;font-size:21px;cursor:pointer}
+.im-search{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:#e7e7ec;color:#777;margin:0 4px 18px}.im-search span{font-size:20px}.im-search input{border:0;outline:0;background:transparent;width:100%;font-size:13px;color:#222}
+.im-sidebar-section{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.08em;padding:0 10px 8px}.im-conversation-list{overflow:auto;flex:1;min-height:0}
+.im-conv{display:flex;align-items:center;gap:11px;width:100%;padding:10px 9px;border:0;border-radius:11px;text-align:left;background:transparent;cursor:pointer;color:#222}
+.im-conv:hover{background:#e9e9ee}.im-conv.active{background:#dcecff}.im-avatar{flex:0 0 39px;width:39px;height:39px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#b7c9df,#8199b8);color:white;font-weight:650;font-size:15px}
+.im-conv-copy{min-width:0;flex:1;border-bottom:1px solid #e2e2e7;padding:0 0 9px}.im-conv-name{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.im-conv-preview{font-size:11px;color:#85858c;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.im-conv-time{font-size:10px;color:#999;align-self:flex-start;padding-top:3px}
+.im-empty{padding:18px 10px;color:#999;font-size:12px}.im-sidebar-bottom{display:grid;gap:5px;border-top:1px solid #dddde3;padding:12px 4px 0}.im-sidebar-bottom button{border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:8px;color:#555;font-size:12px;cursor:pointer}.im-sidebar-bottom button:hover{background:#e8e8ed}
+#home{display:none!important}#feed{display:block!important;flex:1;min-height:0;overflow:auto;margin:0 0 0 306px;padding:22px max(24px,calc((100% - 900px)/2)) 30px;box-sizing:border-box;background:#fff!important}
+#feed .day{color:#929299;font-size:11px;text-align:center;margin:0 0 22px}#feed .row{max-width:900px;margin-left:auto;margin-right:auto}#feed .row.me{justify-content:flex-end}
+#feed .bubble{max-width:min(72%,680px)!important;padding:10px 15px!important;border-radius:19px!important;font-size:15px!important;line-height:1.42;box-shadow:none!important}
+#feed .row.me .bubble,#feed .msg.me .bubble{background:var(--im-blue)!important;color:white!important;border-radius:19px 19px 5px 19px!important}
+#feed .row:not(.me) .bubble{background:#e9e9eb!important;color:#17171a!important;border-radius:19px 19px 19px 5px!important}
+.phone>footer{margin-left:306px;padding:12px max(24px,calc((100% - 900px)/2)) 18px;background:#fff;border-top:1px solid #ededf0;box-sizing:border-box}
+.phone>footer .composer2{max-width:900px;margin:0 auto;display:flex;align-items:flex-end;gap:9px}.phone>footer #input{border:1px solid #d6d6dc!important;border-radius:22px!important;background:#fff!important;min-height:42px;padding:10px 15px!important;font-size:15px}
+.phone>footer .roundbtn{border:1px solid #e2e2e6;background:#f7f7f9;color:#777}.phone>footer .send{background:var(--im-blue)!important;border-radius:50%!important}
+.phone.home-mode{background:#fff!important}#netbar{margin-left:306px}
+@media(max-width:700px){.imessage-sidebar{display:none}.phone>header{padding:0 12px}#feed{margin:0;padding:16px 13px 22px}.phone>footer{margin:0;padding:9px 10px calc(9px + env(safe-area-inset-bottom))}#netbar{margin:0}#feed .bubble{max-width:84%!important}.phone>header .title{font-size:15px}}
+@media(min-width:701px) and (max-width:900px){.imessage-sidebar{width:260px}.phone>header{padding-left:280px}#feed{margin-left:260px}.phone>footer{margin-left:260px}#netbar{margin-left:260px}}
+</style>
+</head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>StarHub Lite</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
 <div class="phone">
   <div id="boot"><div class="boot-mark">小</div><div class="boot-text">小手機</div></div>
   <div id="netbar" hidden>連唔到電腦上嘅 app · 檢查 app.py 仲開住、同一個 Wi-Fi</div>
+<aside class="imessage-sidebar" id="imessageSidebar" aria-label="對話列表">
+<div class="im-sidebar-top"><div class="im-sidebar-title">訊息</div><button class="im-new" id="imNewChat" title="新增對話">✎</button></div>
+<label class="im-search"><span>⌕</span><input id="imSearch" type="search" placeholder="搜尋"></label>
+<div class="im-sidebar-section">對話</div><div class="im-conversation-list" id="imConversationList"><div class="im-empty">載入對話中…</div></div>
+<div class="im-sidebar-bottom"><button id="imAllChats">全部對話</button><button id="imMore">更多功能</button><button id="imEditor">✦ 外觀編輯</button></div></aside>
 
   <header>
     <button class="icon-btn" id="menuBtn" title="選單">☰</button>
@@ -2214,6 +2246,18 @@ async function loadPrefs(){
   renderHome();
 }
 
+function renderImessageConversations(){
+ const box=document.querySelector('#imConversationList');if(!box)return;
+ const q=(document.querySelector('#imSearch')?.value||'').trim().toLowerCase();box.innerHTML='';
+ const items=(SH.convs||[]).filter(c=>!q||String(c.title||'').toLowerCase().includes(q)||String(c.last||'').toLowerCase().includes(q));
+ if(!items.length){box.innerHTML='<div class="im-empty">沒有找到對話</div>';return;}
+ for(const c of items){const b=document.createElement('button');b.className='im-conv'+(c.id===SH.conv?' active':'');
+ const av=el('div','im-avatar',(c.title||'訊').slice(0,1));const copy=el('div','im-conv-copy');
+ copy.appendChild(el('div','im-conv-name',c.title||'對話'));copy.appendChild(el('div','im-conv-preview',c.last||'尚未有訊息'));
+ b.append(av,copy,el('div','im-conv-time',c.id===SH.conv?'現在':''));b.onclick=async()=>{
+ if(c.id!==SH.conv){await fetch('/api/conversations/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id})});await loadConvs();await loadHistory();}
+ showView('chat');input.focus();};box.appendChild(b);}
+}
 async function loadConvs(){
   try{
     const j = await (await fetch('/api/conversations')).json();
@@ -2221,6 +2265,7 @@ async function loadConvs(){
     SH.conv = j.active || 1;
     const cur = SH.convs.find(c => c.id === SH.conv);
     SH.convTitle = cur ? cur.title : '對話';
+    renderImessageConversations();
     SH.dayCount = (SH.prefs && SH.prefs.day_no) || 1;
     const box = document.querySelector('#convList');
     if (box){
@@ -2570,7 +2615,12 @@ function initStarHub(){
     showView('chat'); input.focus();
   };
   document.querySelector('.phone').classList.add('home-mode');
-  loadPrefs().then(loadConvs).then(loadHistory).then(renderHome).finally(() => {
+  document.querySelector('#imNewChat')?.addEventListener('click',()=>document.querySelector('#newConv')?.click());
+  document.querySelector('#imAllChats')?.addEventListener('click',()=>{loadConvs();openSheet('convSheet');});
+  document.querySelector('#imMore')?.addEventListener('click',()=>openSheet('menuSheet'));
+  document.querySelector('#imEditor')?.addEventListener('click',()=>document.querySelector('#visualEditorBtn')?.click());
+  document.querySelector('#imSearch')?.addEventListener('input',renderImessageConversations);
+  loadPrefs().then(loadConvs).then(loadHistory).then(()=>{renderHome();showView('chat');}).finally(() => {
     setTimeout(() => {
       const b = document.querySelector('#boot');
       if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 450); }
