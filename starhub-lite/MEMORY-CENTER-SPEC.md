@@ -233,3 +233,48 @@ Memory Center：
 18. 主動任務支援暫停、重試、時區及安靜時段。
 19. Allowlist 未授權工具必須拒絕；destructive 工具逐次要求管理員確認。
 20. 請求賬本能追溯模型線路、上下文來源、工具及投遞狀態。
+
+## 17. 已實作項目（Memory Center 第一階段）
+
+以下項目已進入 `main`，並由 GitHub Actions 自動測試：
+
+- Memory Library：條目列表、摘要／正文搜尋、來源訊息、標籤、類型、可信度及狀態。
+- 條目生命週期：active、archived、deleted；刪除是軟刪除，原始訊息不會刪除。
+- Hybrid Search UI：展示 BM25／標籤／舊式召回路徑、排序分數及來源訊息；未配置向量模型時明確標示未啟用。
+- Investigations：建立調查、更新狀態、記錄 clue／question、加入有來源的 evidence，支援 supports／scattered／contradicts／undetermined。
+- 候選搜尋：在調查內使用混合搜尋，候選需由管理員明確加入證據，不會自動合併事件。
+- Long-term Documents：建立、搜尋、封存、修改及版本歷史；標題或正文變更會追加新版本。
+- Information Cards：建立主題卡，連結 memory／document／message 原始來源，不複製來源正文。
+- Diary：每日回顧及角色日記以追加版本保存；可記錄來源訊息範圍。
+- 前端入口：Home Dashboard 與選單均可開啟 Memory Center，包含 Entries、Hybrid Search、Documents、Cards、Diary、Investigations。
+
+### 已提供 API
+
+- `GET /api/memory/entries?q=&status=`
+- `GET /api/memory/entries/{id}`
+- `PATCH /api/memory/entries/{id}`
+- `GET /api/memory/investigations`
+- `POST /api/memory/investigations`
+- `GET /api/memory/investigations/{id}`
+- `PATCH /api/memory/investigations/{id}`
+- `POST /api/memory/investigations/{id}/clues`
+- `POST /api/memory/investigations/{id}/evidence`
+- `GET /api/memory/documents?q=`
+- `POST /api/memory/documents`
+- `GET /api/memory/documents/{id}`
+- `PATCH /api/memory/documents/{id}`
+- `GET /api/memory/cards`
+- `POST /api/memory/cards`
+- `GET /api/memory/cards/{id}`
+- `PATCH /api/memory/cards/{id}`
+- `POST /api/memory/cards/{id}/links`
+- `GET /api/memory/diary`
+- `POST /api/memory/diary`
+
+### 尚未完成／不可宣稱已啟用
+
+- Embedding provider、向量索引及向量召回尚未接入。
+- 角色 scope 的權限過濾尚未整合到所有檢索來源；目前仍是私人單一管理員模式。
+- 訊息 memory include／exclude、批次篩選及上下文窗口策略尚未完成。
+- 候選搜尋目前可加入調查證據，獨立候選審核表及完整候選狀態生命週期仍待後續階段。
+- 文件／資訊卡目前以管理介面和來源關聯為主，尚未納入聊天 prompt 的檢索組裝。
