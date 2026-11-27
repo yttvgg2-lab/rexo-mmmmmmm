@@ -1242,7 +1242,7 @@ async function send(){
           if (evt.reply) addReply(evt.reply, evt.thought);
           else addSys('（這次沒有回覆內容）');
           refreshConfig();
-          if (acc.includes('clock_') || acc.includes('stopwatch_') || thought) loadClock();
+          loadClock();
           if (thought || touchedThought) loadHistory();
         }
         if (evt.type === 'error'){
