@@ -4102,8 +4102,10 @@ async function loadConvs(){
       for (const c of SH.convs){
         const row = el('div', 'srow');
         const left = el('div');
-        left.appendChild(el('div', null, c.title));
-        left.appendChild(el('small', null, (c.n||0) + ' 條 · ' + (c.last ? String(c.last).slice(0, 18) : '未有訊息')));
+        const presentation = conversationPresentation(c);
+        left.appendChild(el('div', null, presentation.title));
+        const kind = c.branch_of ? '分支對話 · ' : c.role_id ? '角色主對話 · ' : '';
+        left.appendChild(el('small', null, kind + (c.n||0) + ' 條 · ' + (c.last ? String(c.last).slice(0, 18) : '未有訊息')));
         row.appendChild(left);
         const right = el('div');
         right.style.display = 'flex'; right.style.gap = '6px';
