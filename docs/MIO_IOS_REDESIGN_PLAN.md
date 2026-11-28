@@ -54,3 +54,14 @@ MioWatery is distributed under PolyForm Noncommercial 1.0.0. This project uses i
 - Updated the HTTP Permissions-Policy to permit same-origin geolocation; location is still requested only after an explicit user action.
 - Added a native bridge implementation contract. A signed Xcode iOS app target is not yet present; native AlarmKit, CoreBluetooth, local media and background capabilities are not active yet.
 - PWA remains the immediate iPhone installation route. Web Push is supported for Home Screen web apps on iOS/iPadOS 16.4+ when the user opts in.
+
+
+## Chat model routing preference: Gemini primary / DeepSeek backup
+
+- The default chat provider is now Google Gemini, with `gemini-2.5-flash` as the default model.
+- DeepSeek is the first Gateway fallback, followed by OpenAI and Anthropic.
+- The existing DeepSeek profile and API key are preserved; they are not deleted or overwritten.
+- Existing databases whose selected primary provider is still the legacy default `deepseek` are migrated to Gemini on startup. Other explicitly selected providers are preserved.
+- If Gemini has no API key but Gateway failover is enabled, the router skips Gemini and can use a configured DeepSeek fallback instead of failing immediately.
+- If Gemini returns a non-retryable error (for example an invalid API key or unsupported model), the current retry policy does not switch providers; retryable service/network failures do.
+- Gemini and DeepSeek API credentials remain server-side.
