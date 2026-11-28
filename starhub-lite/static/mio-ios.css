@@ -1253,9 +1253,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     height:calc(32px + env(safe-area-inset-bottom));
     background:rgba(244,245,249,.96);
     backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-    z-index:40;pointer-events:none
+    z-index:15;pointer-events:none
   }
-  .phone.home-mode #home .home-dock{z-index:41}
+  .phone.home-mode #home .home-dock{z-index:16}
   .phone.home-mode[data-wall="night"]:after{background:rgba(27,31,47,.96)}
 }
 
