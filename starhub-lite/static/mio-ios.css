@@ -1235,9 +1235,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 
 @media(max-width:700px){
-  .phone.home-mode #home:not([hidden]){
-    padding-bottom:calc(112px + env(safe-area-inset-bottom))!important
-  }
   #home .home-dock{background:rgba(255,255,255,.94)}
   .phone.home-mode[data-wall="night"] #home .home-dock{background:rgba(27,31,47,.94)}
 }
