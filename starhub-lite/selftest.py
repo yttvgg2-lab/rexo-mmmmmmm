@@ -849,6 +849,11 @@ def test_mobicus_features(env):
                                {"content": "你好", "author_type": "user", "author_name": "使用者"})
         check("Mobicus Group：群組訊息保存", status == 201 and
               message.get("message", {}).get("content") == "你好", message)
+        spoof_status, spoof = post(env.base + f"/api/mobicus/groups/{gid}/messages",
+                                   {"content": "偽裝角色訊息", "author_type": "assistant",
+                                    "author_name": "管理員", "role_id": 999999})
+        check("Mobicus Group：拒絕用戶端偽裝 AI／系統身份",
+              spoof_status == 403 and "message" not in spoof, spoof)
         detail = get(env.base + f"/api/mobicus/groups/{gid}")
         check("Mobicus Group：群組資料讀取", len((detail.get("group") or {}).get("messages", [])) == 1, detail)
         status, role = post(env.base + "/api/roles/save",
