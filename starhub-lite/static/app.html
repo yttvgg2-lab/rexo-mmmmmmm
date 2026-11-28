@@ -982,8 +982,8 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <textarea id="roleCore" rows="4" placeholder="角色不可改變的核心設定、世界觀與行為邊界…"></textarea>
       <label>角色長期記憶</label>
       <textarea id="roleLongMemory" rows="4" placeholder="角色重要經歷、關係與長期事件…"></textarea>
-      <label>上下文輪數（2–60）</label>
-      <input type="number" id="roleContext" min="2" max="60" step="1" value="12">
+      <label>上下文輪數（2–30）</label>
+      <input type="number" id="roleContext" min="2" max="30" step="1" value="6">
       <button class="btn" id="saveRole">儲存</button>
       <button class="btn danger" id="deleteRole" style="display:none">刪除角色</button>
       <div class="result" id="roleResult"></div>
@@ -4269,7 +4269,7 @@ function openRoleEdit(r){
   document.querySelector('#roleOpening').value = r ? (r.opening || '') : '';
   document.querySelector('#roleCore').value = r ? (r.core_setting || '') : '';
   document.querySelector('#roleLongMemory').value = r ? (r.long_term_memory || '') : '';
-  document.querySelector('#roleContext').value = r ? (r.context_limit || 12) : 12;
+  document.querySelector('#roleContext').value = r ? (r.context_limit || 6) : 6;
   document.querySelector('#roleResult').className = 'result';
   document.querySelector('#roleResult').textContent = '';
   const del = document.querySelector('#deleteRole');
