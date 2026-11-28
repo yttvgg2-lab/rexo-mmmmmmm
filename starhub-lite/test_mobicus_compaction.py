@@ -64,7 +64,7 @@ class CompactionTests(unittest.TestCase):
         row=con.execute("SELECT content FROM memory_diary_entries WHERE entry_date='2026-11-28'").fetchone()
         self.assertIn("重要計畫",row["content"])
         again=mobicus_compaction.process_compaction_tick(self.db,self.fake_llm,now)
-        self.assertEqual(again["status"],"idle")
+        self.assertEqual(again["status"],"waiting_for_more_messages")
         con=self.db()
         self.assertEqual(con.execute(
             "SELECT COUNT(*) n FROM memory_diary_entries WHERE entry_date='2026-11-28' AND kind='daily_review'"
@@ -74,6 +74,10 @@ class CompactionTests(unittest.TestCase):
     def test_failed_summary_retries_without_advancing_message_watermark(self):
         self.insert_messages("2026-11-28",20)
         now=datetime(2026,11,28,20,0,tzinfo=ZoneInfo("Asia/Singapore"))
+        # After 04:00 local time, the first tick finalizes yesterday; the next
+        # tick begins today's rolling experience chunks.
+        first=mobicus_compaction.process_compaction_tick(self.db,self.fake_llm,now)
+        self.assertEqual(first["status"],"day_completed")
         def failing_llm(messages,**kwargs):
             raise RuntimeError("temporary model outage")
         with self.assertRaisesRegex(RuntimeError,"temporary model outage"):
