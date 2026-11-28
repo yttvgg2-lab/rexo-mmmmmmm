@@ -71,8 +71,12 @@ def main() -> int:
             results = []
             errors = []
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
+                browser = playwright.chromium.launch(
+                    headless=True,
+                    args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+                )
                 page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.context.grant_permissions(["microphone"], origin=base)
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 page.goto(base + "/", wait_until="domcontentloaded", timeout=20000)
                 page.locator("#adminPassword").fill(TEST_PASSWORD)
@@ -146,6 +150,16 @@ def main() -> int:
                         arg=sheet_id, timeout=3000
                     )
                 results.append({"feature_sheets": "16 dashboard sheets: PASS"})
+
+                page.locator('#appGrid [data-go="voice"]').click()
+                page.locator("#callScreen").wait_for(state="visible", timeout=8000)
+                page.locator("#callClose").click()
+                page.wait_for_function("document.querySelector('#callScreen').hidden", timeout=3000)
+                page.locator('#appGrid [data-go="focus"]').click()
+                page.locator("#focusScreen").wait_for(state="visible", timeout=8000)
+                page.locator("#focusClose").click()
+                page.wait_for_function("document.querySelector('#focusScreen').hidden", timeout=3000)
+                results.append({"voice_and_focus_screens": "PASS"})
 
                 page.locator(".home-quick-chat").click()
                 page.locator("#feed").wait_for(state="visible", timeout=8000)
