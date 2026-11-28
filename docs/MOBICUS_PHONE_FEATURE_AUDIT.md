@@ -23,8 +23,8 @@ This audit is based on the current `mio-ios-redesign` source branch. It distingu
 | Worldbook | `lore_entries`, keyword/recursive/constant prompt injection | Versioned presets and explicit style-rule management |
 | Time and focus | Clock items (alarm/timer/stopwatch), focus sessions and observations | Calendar/anniversary integration and reliable background alarm delivery |
 | Notifications | Web Push subscription endpoints and follow-up reminders | End-to-end browser/device validation and configurable event categories |
-| Device/tool access | MCP server management, one-time approval overlay, HTTPS/mic/voice diagnostics | Permission inventory, capability-specific UX, optional native bridge for APIs unavailable to browsers |
-| Settings/theme | Provider profiles, Gateway failover, MCP config, existing layout editor | Full phone theme studio, widgets, theme import/export |
+| Device/tool access | MCP server management, one-time approval overlay, HTTPS/mic/voice diagnostics; initial iPhone capability card and fail-closed web/native bridge adapter added | AI-to-device approval queue, signed iOS shell, AlarmKit/CoreBluetooth/media bridge, native permission revocation UI |
+| Settings/theme | Provider profiles, Gateway failover, MCP config, existing layout editor; MiniMax Speech 2.8 HD/Turbo settings added with server-side key storage | Full phone theme studio, widgets, theme import/export |
 | Backup | Server-side SQLite database and uploads | Versioned user-triggered export/import, preflight validation, restore safeguards |
 
 ## Delivery sequence
@@ -70,3 +70,11 @@ This audit is based on the current `mio-ios-redesign` source branch. It distingu
 ## First implementation milestone after this audit
 
 Implement contact/character profiles and per-role settings additively, after reviewing the current schema initializer and frontend role editor. Then implement the message-operation model. Do not begin destructive schema changes or deploy until migration tests pass against a copy of the existing SQLite backup.
+
+
+## Additional implementation notes
+
+- MiniMax TTS now uses the China endpoint `https://api.minimaxi.com/v1/t2a_v2`; the admin enters the API Key and Voice ID in Settings. The browser only receives generated MP3 audio, never the key.
+- The iPhone web/native bridge adapter is a foundation only. The current web client can explicitly request browser geolocation and best-effort vibration; it does not yet allow AI-initiated native device operations.
+- Native alarm scheduling can use Apple's AlarmKit on supported OS versions, after app-level authorization. Web Push remains useful for notifications but is not equivalent to an AlarmKit alarm.
+- PiggyPhone.JJ-STAR's visible README is primarily a project notice/disclaimer and does not document implementation features. Its license file is MIT, but its README separately states no redistribution/resale/unauthorized reposting. Do not transplant packaged binaries or assets without the author's intended source/distribution permissions.
