@@ -29,6 +29,7 @@
 - Applied a consistent visual treatment to Podcast playback/episode cards, Companion Studio, Daily English & Planner, Serein settings, Archive, Training Slip and Device Hub.
 - Updated the standalone user guide to use the same visual language.
 - Refined the immersive voice-call and Focus screens.
+- Applied the iOS visual system to Group Chat, Knock reminders, Nutrition, Moments, conversation search/index, attachment picker and diagnostics.
 - Updated the browser theme-color and PWA splash colors to the new iOS blue/soft-neutral palette.
 - Refined role selection, Memory Center tabs, MCP cards, settings forms and menu rows.
 - Kept existing inline application scripts unchanged except for the dashboard greeting.
