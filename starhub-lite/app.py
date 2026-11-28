@@ -1883,6 +1883,36 @@ def _serein_config_from_db(con):
             "gateway_key": rows.get("serein_memory_gateway_key", "")}
 
 
+def _serein_test_connection():
+    con = db()
+    try:
+        config = _serein_config_from_db(con)
+    finally:
+        con.close()
+    if not config["base_url"] or not config["gateway_key"]:
+        return {"ok": False, "error": "请先保存 Serein 根网址和 Gateway Key。"}
+    request = urllib.request.Request(
+        config["base_url"] + "/v1/capabilities",
+        headers={"Authorization": "Bearer " + config["gateway_key"]},
+        method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=6) as response:
+            data = json.loads(response.read().decode("utf-8", "replace"))
+        if not isinstance(data, dict):
+            return {"ok": False, "error": "Serein 返回了无效的能力信息。"}
+        return {"ok": True, "connected": True,
+                "semantic_configured": bool(data.get("semantic_configured")),
+                "read_only": bool(data.get("read_only"))}
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            message = "Gateway Key 验证失败（HTTP " + str(exc.code) + "）。"
+        else:
+            message = "Serein 返回 HTTP " + str(exc.code) + "。"
+        return {"ok": False, "error": message}
+    except Exception as exc:
+        return {"ok": False, "error": "连接失败：" + type(exc).__name__}
+
+
 def _serein_post(config, path, payload, timeout=4):
     request = urllib.request.Request(
         config["base_url"] + path, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -1912,11 +1942,17 @@ def _serein_recall(con, user_text, conv):
                    "max_notes": 2, "max_context_chars": 4200,
                    "delivered_ids": list(dict.fromkeys(delivered))[:100]}
         result = _serein_post(config, "/api/hook/recall", payload, timeout=5)
-        context = result.get("additional_context") if isinstance(result, dict) else ""
-        ids = result.get("recalled_ids", []) if isinstance(result, dict) else []
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise ValueError("Serein Hook returned an invalid response")
+        context = result.get("additional_context", "")
+        ids = result.get("recalled_ids", [])
         if not isinstance(context, str):
             context = ""
         if not isinstance(ids, list):
+            ids = []
+        # Hook IDs are only considered delivered when their context was actually
+        # added to this turn's model input, matching Serein's host contract.
+        if not context.strip():
             ids = []
         return context[:12000], [x for x in ids[:20] if isinstance(x, str)], config
     except Exception as exc:
@@ -1952,7 +1988,12 @@ def _serein_ingest(config, conv, uid, mid, user_text, assistant_text, created_at
                      "X-Serein-Session-Id": session},
             method="POST")
         with urllib.request.urlopen(request, timeout=5) as response:
-            response.read(1024)
+            result = json.loads(response.read().decode("utf-8", "replace"))
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise ValueError("Serein raw archive returned an invalid response")
+        rejected = result.get("rejected", 0)
+        if isinstance(rejected, int) and rejected:
+            log(f"Serein transcript sync rejected {rejected} message(s)")
     except Exception as exc:
         log("Serein transcript sync skipped: " + type(exc).__name__)
 
@@ -2070,6 +2111,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
         if not self._require_admin():
             return
+        if p == "/api/mobicus/serein-memory/test":
+            return self._json(_serein_test_connection())
         if mobicus_features.handle_get(self, p, db) is not False:
             return
         if mobicus_messaging.handle_get(self, p, db) is not False:
