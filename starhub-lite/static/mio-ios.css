@@ -1223,6 +1223,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 
 @media(min-width:900px){
+  #home #appGrid.appgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:34px!important;row-gap:24px!important}
   #home .app-group-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px}
   #home .app-group .appicon{width:100%;min-width:0}
   #home .app-group .appicon i{width:58px;height:58px;border-radius:18px}
