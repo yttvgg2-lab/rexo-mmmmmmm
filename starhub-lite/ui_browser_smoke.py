@@ -184,11 +184,15 @@ def main() -> int:
                     "() => getComputedStyle(document.querySelector('#rolesSheet')).visibility === 'hidden'",
                     timeout=3000
                 )
+                page.locator("#home").evaluate("(e) => { e.scrollTop = e.scrollHeight; }")
+                page.wait_for_timeout(120)
                 mobile = page.evaluate("""() => ({
                     viewport: window.innerWidth,
                     viewportHeight: window.innerHeight,
                     documentWidth: document.documentElement.scrollWidth,
+                    homeScrollTop: document.querySelector('#home').scrollTop,
                     homeDock: !!document.querySelector('.home-dock'),
+                    dockPosition: getComputedStyle(document.querySelector('.home-dock')).position,
                     appGroups: document.querySelectorAll('#appGrid .app-group').length,
                     dockBottom: document.querySelector('.home-dock').getBoundingClientRect().bottom,
                     dockBackground: getComputedStyle(document.querySelector('.home-dock')).backgroundColor,
@@ -199,6 +203,8 @@ def main() -> int:
                     f"Mobile horizontal overflow: {mobile}"
                 )
                 assert mobile["homeDock"] and mobile["appGroups"] == 4
+                assert mobile["homeScrollTop"] > 0, f"Mobile dashboard should be scrollable: {mobile}"
+                assert mobile["dockPosition"] == "fixed", f"Mobile dock should stay fixed while scrolling: {mobile}"
                 assert mobile["viewportHeight"] - 60 <= mobile["dockBottom"] <= mobile["viewportHeight"] + 1, (
                     f"Mobile dock should remain at the viewport bottom: {mobile}"
                 )
@@ -206,6 +212,7 @@ def main() -> int:
                 assert mobile["safeAreaHeight"] >= 32 and "0.96" in mobile["safeAreaBackground"], (
                     f"Mobile safe area should hide content below the dock: {mobile}"
                 )
+                page.locator("#home").evaluate("(e) => { e.scrollTop = 0; }")
                 page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=False)
                 results.append({"viewport": "mobile-390px", "sheet_layer_order": layer_order, **mobile})
                 browser.close()
