@@ -543,3 +543,9 @@ input:focus,select:focus,textarea:focus{
 .mio-tts-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .mio-tts-actions .btn{flex:1;min-width:120px}
 @media(max-width:420px){.mio-tts-actions .btn{min-width:100%}}
+
+/* Per-capability authorization controls */
+.mio-permission-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.mio-permission-list label{display:flex;flex-direction:column;gap:6px;padding:11px;border:1px solid var(--mio-line);border-radius:14px;background:rgba(255,255,255,.7);font-size:13px;font-weight:600}
+.mio-permission-list select{width:100%;min-height:40px;margin:0!important;padding:7px 9px!important;border-radius:10px!important;background:#f7f7fa!important;font-size:13px!important}
+@media(max-width:420px){.mio-permission-list{grid-template-columns:1fr}}
