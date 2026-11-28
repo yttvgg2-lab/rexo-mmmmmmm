@@ -108,6 +108,19 @@ def init_db(con):
     );
     CREATE INDEX IF NOT EXISTS idx_mobicus_pending_thoughts
       ON mobicus_pending_thoughts(status,due_at,updated_at);
+    CREATE TABLE IF NOT EXISTS mobicus_pending_thought_proposals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      role_id INTEGER,
+      conversation_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      thought_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+      decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_pending_thought_proposals
+      ON mobicus_pending_thought_proposals(status,conversation_id,id);
     CREATE TABLE IF NOT EXISTS mobicus_daily_experiences (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       experience_date TEXT NOT NULL,
@@ -553,6 +566,13 @@ def handle_get(handler, path, db):
                 thought_args.append(role_id)
             thought_sql += " ORDER BY COALESCE(due_at,9e99),updated_at DESC,id DESC LIMIT 100"
             pending = [dict(x) for x in con.execute(thought_sql, thought_args).fetchall()]
+            proposal_sql = "SELECT * FROM mobicus_pending_thought_proposals WHERE status='pending'"
+            proposal_args = []
+            if role_id is not None:
+                proposal_sql += " AND (role_id=? OR role_id IS NULL)"
+                proposal_args.append(role_id)
+            proposal_sql += " ORDER BY id DESC LIMIT 50"
+            thought_proposals = [dict(x) for x in con.execute(proposal_sql, proposal_args).fetchall()]
             exp_sql = "SELECT * FROM mobicus_daily_experiences WHERE experience_date=?"
             exp_args = [day]
             if role_id is not None:
@@ -568,6 +588,7 @@ def handle_get(handler, path, db):
             return handler._json({"date": day, "persona_masks": masks,
                                   "selected_mask_id": selected_mask_id,
                                   "relationships": relationships, "pending_thoughts": pending,
+                                  "pending_thought_proposals": thought_proposals,
                                   "daily_experiences": experiences, "life_log": life})
         finally:
             con.close()
@@ -1092,6 +1113,49 @@ def handle_post(handler, path, db):
         action = str(body.get("action") or "create")
         con = db()
         try:
+            if action == "propose":
+                items = body.get("items")
+                try: conversation_id = int(body.get("conversation_id"))
+                except (TypeError, ValueError): return handler._json({"error": "對話 ID 無效"}, 400)
+                conversation = con.execute("SELECT id,role_id FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+                if not conversation: return handler._json({"error": "對話不存在"}, 404)
+                if not isinstance(items, list) or not items or len(items) > 5:
+                    return handler._json({"error": "待續話題草案必須是 1 至 5 項"}, 400)
+                created = []
+                for item in items:
+                    if not isinstance(item, dict): return handler._json({"error": "待續話題草案格式無效"}, 400)
+                    title = str(item.get("title") or "").strip()[:200]
+                    detail = str(item.get("detail") or "").strip()[:4000]
+                    if not title: return handler._json({"error": "待續話題標題不可留空"}, 400)
+                    cur = con.execute(
+                        "INSERT INTO mobicus_pending_thought_proposals(role_id,conversation_id,title,detail) VALUES(?,?,?,?)",
+                        (conversation["role_id"],conversation_id,title,detail))
+                    created.append(cur.lastrowid)
+                con.commit()
+                return handler._json({"ok": True, "proposal_ids": created}, 201)
+            if action in ("approve_proposal","reject_proposal"):
+                if body.get("confirmed") is not True:
+                    return handler._json({"error": "處理 AI 待續話題草案前必須取得確認"}, 403)
+                try: proposal_id = int(body.get("id"))
+                except (TypeError, ValueError): return handler._json({"error": "草案 ID 無效"}, 400)
+                proposal = con.execute(
+                    "SELECT * FROM mobicus_pending_thought_proposals WHERE id=? AND status='pending'",
+                    (proposal_id,)).fetchone()
+                if not proposal: return handler._json({"error": "草案不存在或已處理"}, 404)
+                if action == "reject_proposal":
+                    con.execute("UPDATE mobicus_pending_thought_proposals SET status='rejected',decided_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                                (proposal_id,))
+                    con.commit()
+                    return handler._json({"ok": True, "status": "rejected"})
+                cur = con.execute(
+                    "INSERT INTO mobicus_pending_thoughts(role_id,conversation_id,title,detail) VALUES(?,?,?,?)",
+                    (proposal["role_id"],proposal["conversation_id"],proposal["title"],proposal["detail"]))
+                thought_id = cur.lastrowid
+                con.execute(
+                    "UPDATE mobicus_pending_thought_proposals SET status='approved',thought_id=?,decided_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                    (thought_id,proposal_id))
+                con.commit()
+                return handler._json({"ok": True, "status": "approved", "thought_id": thought_id}, 201)
             if action == "create":
                 title = str(body.get("title") or "").strip()[:200]
                 detail = str(body.get("detail") or "").strip()[:4000]
