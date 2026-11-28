@@ -3875,8 +3875,15 @@ def main():
                         and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
                         and os.environ.get("MOBICUS_VAPID_SUBJECT")):
                     for event in mobicus_features.process_due_knock_pushes(db):
+                        event_title = str(event.get("title") or "你有一則提醒到期")[:120]
+                        event_type = str(event.get("event_type") or "reminder")
+                        event_body = ("現在是晚間回顧時間，打開 Mobicus 整理今天的進度。"
+                                      if event_type == "evening_review" else
+                                      "任務提醒時間到了，打開 Mobicus 查看今日計劃。"
+                                      if event_type == "daily_task" else
+                                      "提醒時間到了，打開 Mobicus 查看。")
                         result = mobicus_messaging.send_push_notifications(
-                            db, "Mobicus 提醒", "你有一則提醒到期，打開 Mobicus 查看。",
+                            db, "Mobicus · " + event_title, event_body,
                             "/", "mobicus-knock-" + str(event["id"]))
                         if not result.get("disabled"):
                             mobicus_features.mark_knock_push_sent(db, event["id"])
