@@ -486,24 +486,102 @@ def test_shell(env):
 def test_roles(env):
     roles = get(env.base + "/api/roles")
     check("角色清單有預設", bool(roles.get("roles")), roles)
-    st, r = post(env.base + "/api/roles/save", {
-        "name": "測試角色", "tag": "嘴硬", "persona": "你叫測試角色，講話極短。",
-        "opening": "返嚟啦。"})
-    check("新增角色", r.get("ok") is True, r)
-    rid = r.get("id")
+
+    st, first = post(env.base + "/api/roles/save", {
+        "name": "測試角色甲", "tag": "嘴硬", "persona": "你叫測試角色甲，講話極短。",
+        "opening": "甲：返嚟啦。"})
+    rid = first.get("id")
+    cid_from_save = first.get("conversation_id")
+    check("新增角色時自動建立專屬聊天視窗",
+          st == 200 and first.get("ok") is True and bool(cid_from_save), first)
+
+    st, second = post(env.base + "/api/roles/save", {
+        "name": "測試角色乙", "tag": "冷靜", "persona": "你叫測試角色乙。",
+        "opening": "乙：你好。"})
+    other_rid = second.get("id")
+    other_cid = second.get("conversation_id")
+    check("第二個角色有獨立聊天視窗",
+          st == 200 and second.get("ok") is True and other_cid != cid_from_save, second)
+
     st, conv = post(env.base + "/api/conversations", {"title": "角色對話", "role_id": rid})
     cid = conv.get("id")
+    check("重開角色會返回原本聊天視窗而不重複建立",
+          st == 200 and cid == cid_from_save and conv.get("existing") is True, conv)
     msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
-    check("開場白自動入對話", any(m["role"] == "assistant" and m["content"] == "返嚟啦。" for m in msgs), msgs[:2])
-    ev = sse(env.base + "/api/chat", {"text": "你叫咩名", "conversation_id": cid,
-                                     "client_turn_id": "role1"})
-    check("角色對話有回覆", any(e["type"] == "done" for e in ev), ev[-2:])
-    led = get(env.base + f"/api/ledger?conv={cid}")
-    check("人格注入咗角色設定", "測試角色" in (led.get("system") or ""), (led.get("system") or "")[:120])
-    st, r = post(env.base + "/api/conversations/active", {"id": 1})
-    st, r = post(env.base + "/api/roles/delete", {"id": rid})
-    check("刪除角色", r.get("ok") is True, r)
+    check("開場白自動入對話",
+          any(m["role"] == "assistant" and m["content"] == "甲：返嚟啦。" for m in msgs), msgs[:2])
 
+    st, generic = post(env.base + "/api/conversations", {"title": "普通對話"})
+    generic_id = generic.get("id")
+    st, assigned = post(env.base + "/api/roles/assign", {
+        "role_id": rid, "conversation_id": generic_id})
+    conv_list = get(env.base + "/api/conversations")
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    generic_role = con.execute("SELECT role_id FROM conversations WHERE id=?", (generic_id,)).fetchone()
+    con.close()
+    check("點選角色會切換到角色自己的視窗，而不是重新指派普通對話",
+          st == 200 and assigned.get("conversation_id") == cid
+          and conv_list.get("active") == cid and generic_role == (None,),
+          {"assigned": assigned, "active": conv_list.get("active"), "generic_role": generic_role})
+
+    # Seed two same-keyword memories to prove character-specific retrieval.
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    for role_id, summary in ((rid, "ROLE_ONE_PRIVATE_MEMORY"),
+                             (other_rid, "ROLE_TWO_PRIVATE_MEMORY")):
+        cur = con.execute(
+            "INSERT INTO memory_entries(role_id,summary,detail) VALUES(?,?,?)",
+            (role_id, summary, "private test detail"))
+        con.execute(
+            "INSERT INTO memory_tags(entry_id,axis,tag) VALUES(?,?,?)",
+            (cur.lastrowid, "keyword", "character_scope_probe"))
+    con.commit()
+    con.close()
+
+    ev = sse(env.base + "/api/chat", {"text": "character_scope_probe", "conversation_id": cid,
+                                     "client_turn_id": "role-scope-a"})
+    check("角色甲聊天有回覆", any(e["type"] == "done" for e in ev), ev[-2:])
+    led = get(env.base + f"/api/ledger?conv={cid}")
+    memories_a = led.get("memories") or []
+    check("角色甲只召回自己的長期記憶",
+          any("ROLE_ONE_PRIVATE_MEMORY" in x for x in memories_a)
+          and not any("ROLE_TWO_PRIVATE_MEMORY" in x for x in memories_a), memories_a)
+
+    ev = sse(env.base + "/api/chat", {"text": "character_scope_probe", "conversation_id": other_cid,
+                                     "client_turn_id": "role-scope-b"})
+    check("角色乙聊天有回覆", any(e["type"] == "done" for e in ev), ev[-2:])
+    led_b = get(env.base + f"/api/ledger?conv={other_cid}")
+    memories_b = led_b.get("memories") or []
+    check("角色乙只召回自己的長期記憶",
+          any("ROLE_TWO_PRIVATE_MEMORY" in x for x in memories_b)
+          and not any("ROLE_ONE_PRIVATE_MEMORY" in x for x in memories_b), memories_b)
+
+    msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
+    source_user = next(m for m in msgs if m["role"] == "user" and m["content"] == "character_scope_probe")
+    st, branch = post(env.base + "/api/message/branch", {"id": source_user["id"]})
+    branch_id = branch.get("id")
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    branch_row = con.execute(
+        "SELECT role_id,branch_of FROM conversations WHERE id=?", (branch_id,)).fetchone()
+    con.close()
+    check("角色分支保留角色 ID 並指向原本主對話",
+          st == 200 and branch_row == (rid, cid), {"branch": branch, "row": branch_row})
+
+    st, cannot_delete = post(env.base + "/api/conversations/delete", {"id": cid})
+    check("角色主要聊天視窗不能被誤刪", st == 400 and not cannot_delete.get("ok"), cannot_delete)
+    st, invalid_active = post(env.base + "/api/conversations/active", {"id": 99999999})
+    check("拒絕不存在的 active conversation ID", st == 404, invalid_active)
+
+    st, r = post(env.base + "/api/roles/delete", {"id": rid})
+    check("角色停用後保留角色資料及舊聊天", r.get("ok") is True, r)
+    ev = sse(env.base + "/api/chat", {"text": "停用後仍使用原本人格", "conversation_id": cid,
+                                     "client_turn_id": "role-inactive"})
+    led_inactive = get(env.base + f"/api/ledger?conv={cid}")
+    check("角色停用不會令舊對話 fallback 到其他角色",
+          any(e["type"] == "done" for e in ev)
+          and "測試角色甲" in (led_inactive.get("system") or ""), led_inactive.get("system", "")[:180])
+
+    post(env.base + "/api/roles/delete", {"id": other_rid})
+    post(env.base + "/api/conversations/active", {"id": 1})
 
 def test_lore(env):
     st, r = post(env.base + "/api/lore/save", {
