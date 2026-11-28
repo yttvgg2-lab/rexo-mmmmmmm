@@ -3285,7 +3285,7 @@ function setReplyTarget(message){
     close.onclick=()=>setReplyTarget(null); bar.append(label,close); composer.style.position='relative'; composer.appendChild(bar);
   }
   bar.style.display = message ? 'flex' : 'none';
-  document.querySelector('#mobicusReplyLabel').textContent = message ? '引用 #' + message.id + '：' + String(message.content||'').slice(0,100) : '';
+  document.querySelector('#mobicusReplyLabel').textContent = message ? '↪ ' + String(message.content||'').trim().slice(0,100) : '';
   if(message){ input.placeholder = '回覆引用訊息…'; input.focus(); }
   else input.placeholder = '說點什麼…';
 }
@@ -3543,9 +3543,11 @@ function renderMsg(m){
   let metaData={}; try{metaData=JSON.parse(m.meta_json||'{}')||{};}catch(e){}
   if(metaData.reply_to_message_id){
     const quoted=SH.messagesById[metaData.reply_to_message_id];
-    const q=el('div','quote-ref','↪ 引用 #'+metaData.reply_to_message_id+(quoted?' · '+String(quoted.content||'').slice(0,90):''));
-    q.style.cssText='font-size:11px;opacity:.72;padding:4px 8px;border-left:2px solid currentColor;margin-bottom:5px';
-    body.appendChild(q);
+    if(quoted && String(quoted.content||'').trim()){
+      const q=el('div','quote-ref','↪ '+String(quoted.content||'').trim().slice(0,180));
+      q.style.cssText='font-size:11px;opacity:.72;padding:4px 8px;border-left:2px solid currentColor;margin-bottom:5px;white-space:pre-wrap;overflow-wrap:anywhere';
+      body.appendChild(q);
+    }
   }
 
   if (!isUser && m.thought){
