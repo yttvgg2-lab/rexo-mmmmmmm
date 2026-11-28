@@ -86,7 +86,16 @@ def process_compaction_tick(db, llm_chat, now=None):
         local_now = now.astimezone(zone)
         today = local_now.date()
         finalize_yesterday = local_now.hour >= 4
-        target_day = today - timedelta(days=1) if finalize_yesterday else today
+        yesterday = today - timedelta(days=1)
+        yesterday_state = con.execute(
+            "SELECT status FROM mobicus_compaction_days WHERE local_date=?",
+            (yesterday.isoformat(),)).fetchone() if finalize_yesterday else None
+        if finalize_yesterday and not (yesterday_state and yesterday_state["status"] == "completed"):
+            target_day = yesterday
+            finalize_day = True
+        else:
+            target_day = today
+            finalize_day = False
         day_text = target_day.isoformat()
         day_state = con.execute(
             "SELECT status FROM mobicus_compaction_days WHERE local_date=?", (day_text,)).fetchone()
@@ -115,7 +124,7 @@ def process_compaction_tick(db, llm_chat, now=None):
                 "SELECT id,role,content FROM messages WHERE conversation_id=? AND archived=0 "
                 "AND created_at>=? AND created_at<? AND id>? ORDER BY id LIMIT ?",
                 (job["conversation_id"],start_utc,end_utc,job["last_message_id"],CHUNK_SIZE)).fetchall()
-            if rows and (finalize_yesterday or len(rows) >= CHUNK_SIZE):
+            if rows and (finalize_day or len(rows) >= CHUNK_SIZE):
                 model_row = con.execute(
                     "SELECT v FROM settings WHERE k='mobicus_compaction_model'").fetchone()
                 model = (model_row["v"] if model_row else "") or None
@@ -136,7 +145,7 @@ def process_compaction_tick(db, llm_chat, now=None):
                 con.commit()
                 return {"status":"segment_created","date":day_text,"conversation_id":job["conversation_id"],
                         "segment_no":segment_no,"timezone":timezone_name}
-            if finalize_yesterday and not rows:
+            if finalize_day and not rows:
                 con.execute(
                     "UPDATE mobicus_compaction_jobs SET status='completed',updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') "
                     "WHERE local_date=? AND conversation_id=?", (day_text,job["conversation_id"]))
@@ -144,7 +153,7 @@ def process_compaction_tick(db, llm_chat, now=None):
                 return {"status":"conversation_completed","date":day_text,"conversation_id":job["conversation_id"],
                         "timezone":timezone_name}
 
-        if not finalize_yesterday:
+        if not finalize_day:
             return {"status":"waiting_for_more_messages","date":day_text,"timezone":timezone_name}
 
         open_jobs = con.execute(
