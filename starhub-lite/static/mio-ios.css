@@ -424,3 +424,106 @@ input:focus,select:focus,textarea:focus{
 @media(prefers-reduced-motion:reduce){
   #feed .bubble{animation:none!important}
 }
+
+/* Phase 4 — Settings & Control Center: presentation-only refinements.
+   Existing form IDs, save/test handlers, provider configuration and MCP approval
+   flow remain authoritative; these rules do not grant or persist permissions. */
+#cfgSheet{height:92%;max-height:92%;background:rgba(250,250,252,.98)}
+#cfgSheet .sheet-head,#mcpSheet .sheet-head,#diagSheet .sheet-head{
+  min-height:54px;background:rgba(250,250,252,.88);
+  backdrop-filter:saturate(180%) blur(18px);
+  -webkit-backdrop-filter:saturate(180%) blur(18px);
+}
+#cfgSheet .sheet-head h2,#mcpSheet .sheet-head h2,#diagSheet .sheet-head h2{
+  font-size:17px;font-weight:700;letter-spacing:-.025em;
+}
+#cfgSheet .sheet-body,#mcpSheet .sheet-body,#diagSheet .sheet-body{
+  padding:16px 18px calc(24px + env(safe-area-inset-bottom));
+}
+#cfgSheet label,#mcpSheet label,#diagSheet label{
+  color:#63636b;font-size:12px;font-weight:600;letter-spacing:.01em;
+  margin:16px 2px 7px;
+}
+#cfgSheet input[type=text],#cfgSheet input[type=password],#cfgSheet input[type=url],
+#cfgSheet select,#mcpSheet input[type=text],#mcpSheet input[type=url],#mcpSheet select{
+  min-height:46px;border:1px solid rgba(60,60,67,.16);border-radius:13px;
+  background:#f7f7fa;color:#1c1c1e;padding:11px 13px;
+  transition:border-color .16s ease,box-shadow .16s ease,background .16s ease;
+}
+#cfgSheet input:focus,#cfgSheet select:focus,#mcpSheet input:focus,#mcpSheet select:focus{
+  background:#fff;border-color:var(--mio-blue);
+  box-shadow:0 0 0 3px rgba(10,132,255,.13);outline:none;
+}
+#cfgSheet .mem{
+  margin-top:20px!important;padding:16px!important;border:1px solid var(--mio-line)!important;
+  border-radius:18px;background:#f7f7fa!important;
+}
+#cfgSheet .mem>strong{font-size:14px;letter-spacing:-.01em}
+#cfgSheet .mem .hint{text-align:left;line-height:1.65}
+#cfgSheet input[type=checkbox]{
+  accent-color:var(--mio-blue);width:18px!important;height:18px;
+}
+#cfgSheet .btn,#mcpSheet .btn,#diagSheet .btn{
+  min-height:46px;border-radius:14px;font-weight:650;letter-spacing:-.01em;
+  box-shadow:none;transition:transform .15s ease,filter .15s ease;
+}
+#cfgSheet .btn:active,#mcpSheet .btn:active,#diagSheet .btn:active{transform:scale(.985)}
+#cfgSheet .btn:not(.ghost),#mcpSheet .btn:not(.ghost),#diagSheet .btn:not(.ghost){
+  background:var(--mio-blue);color:#fff;
+}
+#cfgSheet .btn.ghost,#mcpSheet .btn.ghost,#diagSheet .btn.ghost{
+  color:var(--mio-blue);background:#fff;border:1px solid rgba(10,132,255,.22);
+}
+#cfgSheet .result,#mcpSheet .result,#diagSheet .result{
+  border-radius:13px;padding:12px 14px;line-height:1.6;
+}
+#cfgSheet #gatewayEvents{
+  padding:10px 12px;border-radius:12px;background:#fff;
+  border:1px solid var(--mio-line);text-align:left;line-height:1.6;
+}
+#toolApprovalOverlay{
+  background:rgba(15,18,28,.42);backdrop-filter:blur(16px) saturate(145%);
+  -webkit-backdrop-filter:blur(16px) saturate(145%);padding:20px;
+}
+#toolApprovalCard{
+  width:min(440px,100%);max-height:min(84vh,720px);overflow:auto;
+  border:1px solid rgba(255,255,255,.72);border-radius:26px;
+  background:rgba(250,250,252,.97);padding:22px;
+  box-shadow:0 28px 90px rgba(0,0,0,.25);
+}
+#toolApprovalCard h2{font-size:21px;letter-spacing:-.035em;margin:10px 0}
+#toolApprovalCard .ta-sub{color:#73737b;line-height:1.6}
+#toolApprovalCard .ta-risk{background:#fff2d8;color:#875500;border-radius:999px;font-weight:650}
+#toolApprovalCard pre{
+  background:#f0f0f5;border:1px solid rgba(60,60,67,.09);
+  border-radius:14px;padding:13px;color:#25252a;font-size:12px;
+}
+#toolApprovalCard .ta-actions button{
+  min-height:46px;border-radius:14px;font-size:14px;
+}
+#toolApprovalDeny{background:#e9e9ee;color:#24242a}
+#toolApprovalAllow{background:var(--mio-blue);color:#fff}
+#rolesSheet .rolecard,#rolesSheet .rolegrid .rolecard{
+  border:1px solid var(--mio-line);border-radius:18px;background:#fff;
+  box-shadow:0 3px 12px rgba(20,25,40,.035);
+}
+#rolesSheet .rolecard.on{
+  border-color:rgba(10,132,255,.55);
+  box-shadow:0 0 0 3px rgba(10,132,255,.10);
+}
+#roleEditSheet input,#roleEditSheet textarea,#roleEditSheet select{
+  border-radius:13px;border-color:var(--mio-line);background:#f7f7fa;
+}
+#roleEditSheet input:focus,#roleEditSheet textarea:focus,#roleEditSheet select:focus{
+  border-color:var(--mio-blue);box-shadow:0 0 0 3px rgba(10,132,255,.12);
+}
+#menuSheet .srow{
+  min-height:60px;border-bottom:1px solid var(--mio-line);
+}
+#menuSheet .srow>div{font-weight:600;letter-spacing:-.01em}
+#menuSheet .srow small{display:block;color:var(--mio-muted);font-size:11px;font-weight:400;margin-top:4px}
+#menuSheet .srow .go{color:#c7c7cc;font-size:22px}
+@media(prefers-reduced-motion:reduce){
+  #cfgSheet .btn,#mcpSheet .btn,#diagSheet .btn,
+  #cfgSheet input,#cfgSheet select,#mcpSheet input,#mcpSheet select{transition:none}
+}
