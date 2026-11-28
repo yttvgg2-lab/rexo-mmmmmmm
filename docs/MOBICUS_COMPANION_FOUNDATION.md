@@ -8,6 +8,7 @@ This document records the first implementation slice for the character, relation
 - Added a Companion app shortcut to the iOS-style home screen.
 - Added a Companion Studio sheet with the selected character, persona-mask list/create form, relationship timeline/create form, pending-thought list/create form, daily-experience list, and activity-log list.
 - The screen uses the existing authenticated Mobicus APIs and server-side SQLite database.
+- Persona masks can be selected independently for the current conversation; the selected mask is injected into that conversation's system prompt as the user's identity context, distinct from the AI character profile.
 
 ### Additive SQLite tables
 - `mobicus_persona_masks`: named user identity/persona profiles and style rules.
@@ -31,7 +32,7 @@ The activity log is written internally by the backend; it has no public write en
 
 ## Important limitations — not yet complete
 
-- Persona masks are stored and displayed, but are **not yet selected per conversation or injected into model prompts**.
+- Persona masks can be selected per conversation and are injected into that conversation's prompt. There is not yet a richer mask switcher in the chat header or an automatic persona suggestion system.
 - Relationship events are stored and displayed, but anniversary scheduling and proactive character messages are not yet implemented.
 - Pending thoughts can currently be added and managed by the user. The AI does **not yet** automatically create/update them from chat; that needs a typed proposal and approval-safe integration.
 - Daily experience records can be stored, but automatic conversation chunking, inexpensive-model summarization, and the 4 AM daily aggregation scheduler are not yet implemented.
