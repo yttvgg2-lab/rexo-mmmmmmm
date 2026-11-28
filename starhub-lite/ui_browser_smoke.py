@@ -143,12 +143,14 @@ def main() -> int:
                     documentWidth: document.documentElement.scrollWidth,
                     homeDock: !!document.querySelector('.home-dock'),
                     appGroups: document.querySelectorAll('#appGrid .app-group').length,
-                    dockBottom: document.querySelector('.home-dock').getBoundingClientRect().bottom
+                    dockBottom: document.querySelector('.home-dock').getBoundingClientRect().bottom,
+                    dockBackground: getComputedStyle(document.querySelector('.home-dock')).backgroundColor
                 })""")
                 assert mobile["documentWidth"] <= mobile["viewport"] + 1, (
                     f"Mobile horizontal overflow: {mobile}"
                 )
                 assert mobile["homeDock"] and mobile["appGroups"] == 4
+                assert "0.94" in mobile["dockBackground"], f"Mobile dock should obscure scrolling content: {mobile['dockBackground']}"
                 page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=False)
                 results.append({"viewport": "mobile-390px", **mobile})
                 browser.close()
