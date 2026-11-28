@@ -1841,7 +1841,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-        self.send_header("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+        self.send_header("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self), accelerometer=(self), gyroscope=(self)")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         super().end_headers()
 
@@ -2048,6 +2048,14 @@ class Handler(BaseHTTPRequestHandler):
             c = cfg()
             return self._json({"provider": c["provider"], "api_base": c["api_base"], "model": c["model"],
                                "vision_model": c["vision_model"], "has_key": bool(c["api_key"])})
+        if p == "/api/minimax-tts":
+            return self._json({
+                "configured": bool(get_setting("minimax_tts_api_key", "")),
+                "voice_id": get_setting("minimax_tts_voice_id", ""),
+                "model": get_setting("minimax_tts_model", "speech-2.8-hd"),
+                "speed": float(get_setting("minimax_tts_speed", "1") or 1),
+                "api_base": "https://api.minimaxi.com"
+            })
         if p == "/api/provider-profile":
             q = parse_qs(urlparse(self.path).query)
             provider = (q.get("provider") or [""])[0].lower()
@@ -2795,6 +2803,81 @@ class Handler(BaseHTTPRequestHandler):
             if key: set_setting(provider+"_api_key",key)  # key remains server-side in SQLite
             if "vision_model" in body: set_setting("vision_model",(body.get("vision_model") or "").strip())
             return self._json({"ok":True})
+        if p == "/api/minimax-tts":
+            body = self._body()
+            key = str(body.get("api_key") or "").strip()
+            voice_id = str(body.get("voice_id") or "").strip()
+            model = str(body.get("model") or "speech-2.8-hd").strip()
+            try:
+                speed = float(body.get("speed", 1))
+            except (TypeError, ValueError):
+                return self._json({"ok": False, "error": "語速必須是 0.5 至 2.0"}, 400)
+            if model not in ("speech-2.8-hd", "speech-2.8-turbo"):
+                return self._json({"ok": False, "error": "只支援 Speech 2.8 HD 或 Turbo"}, 400)
+            if not voice_id or len(voice_id) > 128 or not re.fullmatch(r"[A-Za-z0-9_.-]+", voice_id):
+                return self._json({"ok": False, "error": "請輸入有效的 MiniMax voice_id"}, 400)
+            if not 0.5 <= speed <= 2.0:
+                return self._json({"ok": False, "error": "語速必須介乎 0.5 至 2.0"}, 400)
+            if key:
+                set_setting("minimax_tts_api_key", key)
+            if not get_setting("minimax_tts_api_key", ""):
+                return self._json({"ok": False, "error": "請先填入 MiniMax API Key"}, 400)
+            set_setting("minimax_tts_voice_id", voice_id)
+            set_setting("minimax_tts_model", model)
+            set_setting("minimax_tts_speed", str(speed))
+            return self._json({"ok": True, "configured": True})
+        if p == "/api/minimax-tts/speak":
+            body = self._body()
+            text = ANY_MARKER.sub("", str(body.get("text") or "")).strip()[:3000]
+            if not text:
+                return self._json({"ok": False, "error": "沒有可合成的文字"}, 400)
+            key = get_setting("minimax_tts_api_key", "")
+            voice_id = get_setting("minimax_tts_voice_id", "")
+            if not key or not voice_id:
+                return self._json({"ok": False, "error": "MiniMax 語音尚未設定"}, 409)
+            payload = {
+                "model": get_setting("minimax_tts_model", "speech-2.8-hd"),
+                "text": text, "stream": False,
+                "voice_setting": {"voice_id": voice_id,
+                                  "speed": float(get_setting("minimax_tts_speed", "1") or 1),
+                                  "vol": 1, "pitch": 0},
+                "audio_setting": {"sample_rate": 32000, "bitrate": 128000,
+                                  "format": "mp3", "channel": 1},
+                "output_format": "hex"
+            }
+            try:
+                import urllib.request
+                request = urllib.request.Request(
+                    "https://api.minimaxi.com/v1/t2a_v2",
+                    data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                    headers={"Authorization": "Bearer " + key,
+                             "Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(request, timeout=90) as response:
+                    result = json.loads(response.read().decode("utf-8"))
+                base_resp = result.get("base_resp") or {}
+                if int(base_resp.get("status_code", 0) or 0) != 0:
+                    return self._json({"ok": False, "error": str(base_resp.get("status_msg") or "MiniMax 合成失敗")[:400]}, 502)
+                audio_hex = ((result.get("data") or {}).get("audio") or "")
+                if not audio_hex or len(audio_hex) > 40000000:
+                    return self._json({"ok": False, "error": "MiniMax 沒有回傳有效音訊"}, 502)
+                audio = bytes.fromhex(audio_hex)
+            except Exception as e:
+                detail = str(e)
+                if hasattr(e, "read"):
+                    try:
+                        err_body = json.loads(e.read().decode("utf-8"))
+                        detail = str((err_body.get("base_resp") or {}).get("status_msg") or
+                                     (err_body.get("error") or {}).get("message") or detail)
+                    except Exception:
+                        pass
+                return self._json({"ok": False, "error": ("MiniMax 語音服務錯誤：" + detail)[:500]}, 502)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", str(len(audio)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(audio)
+            return
         if p == "/api/test":
             t0 = time.time()
             try:
