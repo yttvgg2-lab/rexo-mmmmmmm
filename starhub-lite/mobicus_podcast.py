@@ -211,6 +211,17 @@ def handle_post(handler, path, db):
                         "updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE local_date=? AND status='in_progress'",
                         (position,duration or None,day))
             else:
+                # Completion must come from the audio player's ended position, not an
+                # arbitrary early request. The browser can still be tampered with, but
+                # this prevents accidental/API misuse from locking a partially played episode.
+                try:
+                    position = float(body.get("position_seconds"))
+                    duration = float(body.get("duration_seconds") or episode["duration_seconds"] or 0)
+                except (TypeError, ValueError):
+                    return handler._json({"error": "Playback completion position is required"}, 400)
+                if (not (0 < duration <= 86400) or not (0 <= position <= 86400)
+                        or position < max(0, duration - 3)):
+                    return handler._json({"error": "Episode must reach its end before it can be completed"}, 409)
                 con.execute(
                     "INSERT INTO mobicus_podcast_daily(local_date,episode_id,status,position_seconds,duration_seconds,completed_at) "
                     "VALUES(?,?,'completed',?,?,strftime('%Y-%m-%dT%H:%M:%SZ','now')) "
