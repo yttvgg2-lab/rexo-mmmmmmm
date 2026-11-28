@@ -7,6 +7,8 @@ import ipaddress
 import math
 import re
 import sqlite3
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 
 
@@ -55,6 +57,18 @@ def _valid_date(value):
     from datetime import date
     date.fromisoformat(value)
     return value
+
+
+
+def _local_today(con):
+    """Return the server-authoritative Podcast date in the configured Mobicus timezone."""
+    row = con.execute("SELECT v FROM settings WHERE k='mobicus_timezone'").fetchone()
+    timezone_name = (row["v"] if row else "") or "Asia/Singapore"
+    try:
+        zone = ZoneInfo(timezone_name)
+    except Exception:
+        zone = ZoneInfo("Asia/Singapore")
+    return datetime.now(zone).date().isoformat()
 
 
 def _valid_https_url(value):
@@ -168,10 +182,13 @@ def handle_post(handler, path, db):
 
         if action in ("start", "progress", "complete"):
             try:
-                day = _valid_date(body.get("local_date"))
+                requested_day = _valid_date(body.get("local_date"))
                 episode_id = int(body.get("episode_id"))
-            except (ValueError, TypeError) as exc:
+            except (ValueError, TypeError):
                 return handler._json({"error": "A valid local_date and episode_id are required"}, 400)
+            day = _local_today(con)
+            if requested_day != day:
+                return handler._json({"error": "Podcast date does not match the configured local day", "local_date": day}, 409)
             episode = con.execute(
                 "SELECT id,duration_seconds FROM mobicus_podcast_episodes WHERE id=? AND active=1",
                 (episode_id,)).fetchone()
@@ -200,17 +217,16 @@ def handle_post(handler, path, db):
                     duration = float(body.get("duration_seconds") or episode["duration_seconds"] or 0)
                 except (TypeError, ValueError):
                     return handler._json({"error": "Invalid playback progress"}, 400)
-                if position < 0 or position > 86400 or duration < 0 or duration > 86400:
+                if (not math.isfinite(position) or not math.isfinite(duration)
+                        or position < 0 or position > 86400 or duration < 0 or duration > 86400):
                     return handler._json({"error": "Playback progress out of range"}, 400)
-                if not existing:
-                    con.execute(
-                        "INSERT INTO mobicus_podcast_daily(local_date,episode_id,position_seconds,duration_seconds) "
-                        "VALUES(?,?,?,?)", (day,episode_id,position,duration or None))
-                else:
-                    con.execute(
-                        "UPDATE mobicus_podcast_daily SET position_seconds=?,duration_seconds=?,"
-                        "updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE local_date=? AND status='in_progress'",
-                        (position,duration or None,day))
+                if not existing or existing["episode_id"] != episode_id or existing["status"] != "in_progress":
+                    con.rollback()
+                    return handler._json({"error": "Start today's selected episode before saving progress"}, 409)
+                con.execute(
+                    "UPDATE mobicus_podcast_daily SET position_seconds=?,duration_seconds=?,"
+                    "updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE local_date=? AND episode_id=? AND status='in_progress'",
+                    (position,duration or None,day,episode_id))
             else:
                 # Completion must come from the audio player's ended position, not an
                 # arbitrary early request. The browser can still be tampered with, but
