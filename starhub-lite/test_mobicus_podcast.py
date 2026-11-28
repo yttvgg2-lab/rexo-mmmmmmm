@@ -40,9 +40,13 @@ class PodcastTests(unittest.TestCase):
     def test_start_and_resume_progress(self):
         self.assertEqual(self.post({"action":"start","local_date":"2026-11-28","episode_id":1})[0],200)
         self.assertEqual(self.post({"action":"progress","local_date":"2026-11-28","episode_id":1,"position_seconds":245,"duration_seconds":900})[1]["daily"]["position_seconds"],245)
-    def test_only_one_episode_can_be_selected_per_day(self):
+    def test_unfinished_episode_can_be_changed_before_completion(self):
         self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
-        self.assertEqual(self.post({"action":"start","local_date":"2026-11-28","episode_id":2})[0],409)
+        self.post({"action":"progress","local_date":"2026-11-28","episode_id":1,"position_seconds":120})
+        result=self.post({"action":"start","local_date":"2026-11-28","episode_id":2})
+        self.assertEqual(result[0],200)
+        self.assertEqual(result[1]["daily"]["episode_id"],2)
+        self.assertEqual(result[1]["daily"]["position_seconds"],0)
     def test_completion_locks_out_second_episode(self):
         self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
         self.assertEqual(self.post({"action":"complete","local_date":"2026-11-28","episode_id":1,"position_seconds":900,"duration_seconds":900})[0],200)
