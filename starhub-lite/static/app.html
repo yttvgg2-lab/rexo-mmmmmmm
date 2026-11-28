@@ -4248,7 +4248,8 @@ async function startMobicusPodcast(id,data){
     await podcastRequest('start',{local_date:podcastLocalDate(),episode_id:id});
     preparePodcastPlayer(ep,daily?.position_seconds||0);
     await podcastAudio.play();
-    await loadMobicusPodcast();
+    $('#podcastDailyStatus').className='result';$('#podcastDailyStatus').textContent='今日已選定：'+ep.title+'。可暫停後繼續播放。';
+    document.querySelectorAll('[data-podcast-play]').forEach(b=>{if(Number(b.dataset.podcastPlay)!==id)b.disabled=true;});
   }catch(e){$('#podcastDailyStatus').className='result bad';$('#podcastDailyStatus').textContent=e.message;}
 }
 $('#podcastAddChannel').addEventListener('click',async()=>{
