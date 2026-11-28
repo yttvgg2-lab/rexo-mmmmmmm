@@ -479,10 +479,24 @@ def handle_post(handler, path, db):
                         if key in changes and changes[key] not in (None,""):
                             try: changes[key] = float(changes[key])
                             except (TypeError,ValueError): return handler._json({"error":"時間格式無效"},400)
+                    if "due_at" in changes and "reminder_at" not in changes:
+                        changes["reminder_at"] = (changes["due_at"] - 1800) if changes["due_at"] is not None else None
                     sql = ",".join(k+"=?" for k in changes)
                     con.execute("UPDATE mobicus_daily_tasks SET "+sql+
                                 ",updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
                                 tuple(changes.values())+(task_id,))
+                    if changes.get("status") == "done" or "due_at" in changes or "reminder_at" in changes:
+                        con.execute("UPDATE mobicus_knock_events SET status='dismissed' "
+                                    "WHERE event_key LIKE ? AND status='pending'", (f"daily-task-{task_id}-%",))
+                    if changes.get("status") != "done" and ("due_at" in changes or "reminder_at" in changes):
+                        reminder = changes.get("reminder_at", row["reminder_at"])
+                        if reminder is not None and reminder > time.time():
+                            con.execute(
+                                "INSERT OR IGNORE INTO mobicus_knock_events(event_key,event_type,title,payload,due_at) "
+                                "VALUES(?,?,?,?,?)",
+                                (f"daily-task-{task_id}-{int(reminder)}","daily_task",
+                                 "任務提醒："+changes.get("title",row["title"]),
+                                 json.dumps({"task_id":task_id,"task_date":day},ensure_ascii=False),reminder))
                 con.commit()
                 return handler._json({"ok": True})
             if action == "session":
