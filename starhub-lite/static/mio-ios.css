@@ -533,3 +533,13 @@ input:focus,select:focus,textarea:focus{
 #rolesSheet .rav img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 #roleEditSheet input[type=url],#roleEditSheet input[type=number]{width:100%;min-height:44px;border:1px solid var(--mio-line);border-radius:13px;background:#f7f7fa;padding:11px 13px;font:inherit;font-size:14px;color:var(--mio-ink)}
 #roleEditSheet input:focus,#roleEditSheet textarea:focus{border-color:var(--mio-blue);box-shadow:0 0 0 3px rgba(10,132,255,.12);outline:none}
+
+/* MiniMax speech and iPhone capability cards — compact iOS settings surfaces. */
+.mio-service-card{border:1px solid var(--mio-line);border-radius:18px;padding:15px;background:rgba(255,255,255,.72)}
+.mio-service-card>strong{display:block;font-size:15px;letter-spacing:-.2px}
+.mio-service-card .hint{line-height:1.55;margin:7px 0 12px}
+.mio-service-card input:not([type=range]),.mio-service-card select{width:100%;min-height:44px;border:1px solid var(--mio-line);border-radius:13px;background:#f7f7fa;padding:10px 12px;font:inherit;font-size:14px;color:var(--mio-ink);margin:5px 0 10px}
+.mio-service-card input[type=range]{width:100%;accent-color:var(--mio-blue);margin:10px 0}
+.mio-tts-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.mio-tts-actions .btn{flex:1;min-width:120px}
+@media(max-width:420px){.mio-tts-actions .btn{min-width:100%}}
