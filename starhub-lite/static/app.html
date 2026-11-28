@@ -3433,11 +3433,38 @@ async function send(){
   document.querySelector('#thoughtInput').value = '';
   document.querySelector('#thoughtWrap').hidden = true;
   setBusy(true);
+
+  // Render the user's message immediately as a right-aligned blue bubble.
+  // The previous flow created only the assistant placeholder, so the
+  // submitted text was sent to the server but was missing from the live feed.
+  const atts = SH.atts.slice();
+  const userRow = el('div', 'msg me');
+  const prefs = SH.prefs || {};
+  if ((prefs.show_avatar || '1') === '1') {
+    userRow.appendChild(el('div', 'av', (prefs.user_name || '你').slice(0, 1)));
+  }
+  const userBody = el('div', 'body');
+  const userBubble = el('div', 'bubble');
+  userBubble.textContent = text || '（附件）';
+  userBody.appendChild(userBubble);
+  if (atts.length) {
+    const attachmentBar = el('div', 'attbar');
+    atts.forEach(a => attachmentBar.appendChild(
+      el('span', 'attchip', (a.type === 'audio' ? '🎧 ' : a.type === 'image' ? '🖼 ' : '📄 ') + a.name)
+    ));
+    userBody.appendChild(attachmentBar);
+  }
+  userBody.appendChild(el('div', 'meta', '傳送中'));
+  userRow.appendChild(userBody);
+  feed.appendChild(userRow);
+
+  // Keep the assistant's streaming response in its own left-aligned row.
   const tmp = el('div', 'msg');
   const body = el('div', 'body');
   const bubble = el('div', 'bubble', '…');
-  body.appendChild(bubble); tmp.appendChild(body); feed.appendChild(tmp); feed.scrollTop = feed.scrollHeight;
-  const atts = SH.atts.slice();
+  body.appendChild(bubble); tmp.appendChild(body); feed.appendChild(tmp);
+  feed.scrollTop = feed.scrollHeight;
+
   SH.atts = []; updateAttBar();
   const turnId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
   let acc = '', recoveryEligible=false;
