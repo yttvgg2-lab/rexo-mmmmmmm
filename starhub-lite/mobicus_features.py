@@ -1097,7 +1097,7 @@ def handle_post(handler, path, db):
             if action in ("complete","cancel"):
                 status = "completed" if action == "complete" else "cancelled"
                 con.execute("UPDATE mobicus_pending_thoughts SET status=?,completed_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
-                            (status,datetime_now_iso() if status == "completed" else None,thought_id))
+                            (status,time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()) if status == "completed" else None,thought_id))
                 con.commit()
                 return handler._json({"ok": True, "status": status})
             return handler._json({"error": "待續想法操作無效"}, 400)
