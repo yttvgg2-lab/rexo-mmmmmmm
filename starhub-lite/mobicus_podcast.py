@@ -103,14 +103,11 @@ def _body(handler):
 def handle_get(handler, path, db):
     if path != "/api/mobicus/podcast":
         return False
-    from urllib.parse import parse_qs, urlparse as parse_url
-    query = parse_qs(parse_url(handler.path).query)
-    try:
-        day = _valid_date((query.get("date") or [""])[0])
-    except ValueError as exc:
-        return handler._json({"error": str(exc)}, 400)
     con = db()
     try:
+        # The server's configured timezone is authoritative. A browser may be
+        # travelling or configured to a different timezone.
+        day = _local_today(con)
         channels = [dict(r) for r in con.execute(
             "SELECT * FROM mobicus_podcast_channels WHERE active=1 ORDER BY id DESC").fetchall()]
         episodes = [dict(r) for r in con.execute(
