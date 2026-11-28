@@ -72,12 +72,48 @@
     async refreshPermissions() { permissionCache = null; return loadPermissions(true); },
     async request(capability, args) {
       const mode = await authorize(capability, args || {});
-      const nativeOnly = ['microphone','notifications','audio','bluetooth','alarm','app_usage','screen_state'];
+      const nativeOnly = ['alarm','app_usage','screen_state'];
       if (nativeOnly.includes(capability)) {
         if (nativeHandler()) return nativeRequest(capability, Object.assign({}, args || {}, {authorization_mode:mode}));
         return Promise.reject(new Error('此能力需要 Mobicus 原生 App 或對應系統整合：' + capability));
       }
       if (nativeHandler()) return nativeRequest(capability, Object.assign({}, args || {}, {authorization_mode:mode}));
+      if (capability === 'microphone') {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('此瀏覽器不支援麥克風存取');
+        return navigator.mediaDevices.getUserMedia({audio:true,video:false});
+      }
+      if (capability === 'notifications') {
+        if (!('Notification' in window)) throw new Error('此瀏覽器不支援通知');
+        let permission = Notification.permission;
+        if (permission === 'default') permission = await Notification.requestPermission();
+        if (permission !== 'granted') throw new Error('通知權限未獲批准；請到 iPhone 設定允許 Mobicus 通知');
+        const title = String(args && args.title || 'Mobicus').slice(0,80);
+        const body = String(args && args.body || '你有一則新提醒。').slice(0,180);
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+          const reg = await navigator.serviceWorker.ready;
+          await reg.showNotification(title,{body,icon:'/icon-192.png',tag:'mobicus-ai'});
+        } else new Notification(title,{body});
+        return {shown:true};
+      }
+      if (capability === 'audio') {
+        const raw = String(args && args.url || '');
+        if (!raw) throw new Error('音訊播放需要提供 Mobicus 同源音訊路徑');
+        const target = new URL(raw, window.location.origin);
+        if (target.origin !== window.location.origin) throw new Error('只允許播放 Mobicus 同源音訊');
+        const player = new Audio(target.href);
+        player.preload = 'none';
+        await player.play();
+        return {playing:true};
+      }
+      if (capability === 'bluetooth') {
+        if (!navigator.bluetooth || !navigator.bluetooth.requestDevice) throw new Error('此瀏覽器不支援 Web Bluetooth；iOS Safari 可改用原生橋接或支援 BLE 的 Bluefy');
+        const service = String(args && args.service_uuid || '');
+        if (!service) throw new Error('請先提供裝置文件中的 Service UUID；不會猜測 Toy 協議');
+        const device = await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[service]});
+        const server = await device.gatt.connect();
+        const serviceObject = await server.getPrimaryService(service);
+        return {device_name:device.name||'BLE device',connected:device.gatt.connected,service_uuid:serviceObject.uuid};
+      }
       if (capability === 'location') return new Promise((resolve, reject) => {
         if (!navigator.geolocation) return reject(new Error('此瀏覽器不支援定位'));
         navigator.geolocation.getCurrentPosition(
