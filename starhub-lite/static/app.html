@@ -970,10 +970,20 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <input type="text" id="roleName" placeholder="例：阿嵐" autocomplete="off">
       <label>一句標籤</label>
       <input type="text" id="roleTag" placeholder="例：嘴硬心軟" autocomplete="off">
+      <label>自訂頭像 HTTPS 網址或已上傳圖片路徑</label>
+      <input type="url" id="roleAvatar" placeholder="https://… 或 /uploads/…" autocomplete="off" spellcheck="false">
+      <label>角色簡介</label>
+      <textarea id="roleBio" rows="2" placeholder="角色身份、外觀與關係簡介…"></textarea>
       <label>人格（會取代 persona.md）</label>
       <textarea id="rolePersona" rows="7" placeholder="你是誰、說話習慣、邊界…"></textarea>
       <label>開場白（開新對話時自動講）</label>
       <textarea id="roleOpening" rows="2" placeholder="例：返嚟啦。"></textarea>
+      <label>角色核心設定</label>
+      <textarea id="roleCore" rows="4" placeholder="角色不可改變的核心設定、世界觀與行為邊界…"></textarea>
+      <label>角色長期記憶</label>
+      <textarea id="roleLongMemory" rows="4" placeholder="角色重要經歷、關係與長期事件…"></textarea>
+      <label>上下文輪數（2–60）</label>
+      <input type="number" id="roleContext" min="2" max="60" step="1" value="12">
       <button class="btn" id="saveRole">儲存</button>
       <button class="btn danger" id="deleteRole" style="display:none">刪除角色</button>
       <div class="result" id="roleResult"></div>
@@ -4219,6 +4229,12 @@ async function loadRoles(){
       const card = el('div', 'rolecard' + (r.id === j.current ? ' on' : ''));
       const av = el('div', 'rav', (r.name || '?').slice(0, 1));
       av.style.background = r.color || '#6b5b95';
+      if (r.avatar_url) {
+        av.textContent = '';
+        const img = document.createElement('img');
+        img.src = r.avatar_url; img.alt = ''; img.loading = 'lazy';
+        av.appendChild(img);
+      }
       card.appendChild(av);
       card.appendChild(el('div', 'rn', r.name));
       card.appendChild(el('div', 'rt', r.tag || ''));
@@ -4247,8 +4263,13 @@ function openRoleEdit(r){
   document.querySelector('#roleEditTitle').textContent = r ? '改角色' : '新角色';
   document.querySelector('#roleName').value = r ? r.name : '';
   document.querySelector('#roleTag').value = r ? (r.tag || '') : '';
+  document.querySelector('#roleAvatar').value = r ? (r.avatar_url || '') : '';
+  document.querySelector('#roleBio').value = r ? (r.bio || '') : '';
   document.querySelector('#rolePersona').value = r ? (r.persona || '') : '';
   document.querySelector('#roleOpening').value = r ? (r.opening || '') : '';
+  document.querySelector('#roleCore').value = r ? (r.core_setting || '') : '';
+  document.querySelector('#roleLongMemory').value = r ? (r.long_term_memory || '') : '';
+  document.querySelector('#roleContext').value = r ? (r.context_limit || 12) : 12;
   document.querySelector('#roleResult').className = 'result';
   document.querySelector('#roleResult').textContent = '';
   const del = document.querySelector('#deleteRole');
@@ -4263,8 +4284,13 @@ document.querySelector('#saveRole').onclick = async () => {
   const body = {id: document.querySelector('#roleEditSheet').dataset.id || null,
     name: document.querySelector('#roleName').value.trim(),
     tag: document.querySelector('#roleTag').value.trim(),
+    avatar_url: document.querySelector('#roleAvatar').value.trim(),
+    bio: document.querySelector('#roleBio').value,
     persona: document.querySelector('#rolePersona').value,
-    opening: document.querySelector('#roleOpening').value};
+    opening: document.querySelector('#roleOpening').value,
+    core_setting: document.querySelector('#roleCore').value,
+    long_term_memory: document.querySelector('#roleLongMemory').value,
+    context_limit: Number(document.querySelector('#roleContext').value || 12)};
   const r = await (await fetch('/api/roles/save', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify(body)})).json();
   const out = document.querySelector('#roleResult');
