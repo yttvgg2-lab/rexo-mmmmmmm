@@ -865,6 +865,10 @@ def test_mobicus_features(env):
                                  {"role_id": role["id"]})
             check("Mobicus Group：加入 AI 角色", status == 200 and
                   len((added.get("group") or {}).get("members", [])) >= 2, added)
+            duplicate_status, duplicate = post(env.base + f"/api/mobicus/groups/{gid}/members",
+                                               {"role_id": role["id"], "display_name": "同角色另一名稱"})
+            check("Mobicus Group：同一角色不可重複加入",
+                  duplicate_status == 409, duplicate)
             status, run = post(env.base + f"/api/mobicus/groups/{gid}/run", {})
             check("Mobicus Group：AI 角色輪流回應",
                   status == 200 and any(x.get("content") for x in run.get("replies", [])), run)
