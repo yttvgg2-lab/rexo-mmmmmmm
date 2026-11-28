@@ -219,6 +219,14 @@ def test_frontend():
     except OSError:
         guide_ok = False
     check("Frontend: user guide theme present", guide_ok)
+    try:
+        with open(os.path.join(ROOT, "static", "manifest.webmanifest"), encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        pwa_theme_ok = manifest.get("theme_color") == "#0a84ff" and manifest.get("background_color") == "#f4f5f9"
+    except (OSError, ValueError):
+        pwa_theme_ok = False
+    check("Frontend: PWA theme colors match Mio design",
+          pwa_theme_ok and '<meta name="theme-color" content="#0a84ff">' in source)
 
 
 def test_mio_css_asset(env):
