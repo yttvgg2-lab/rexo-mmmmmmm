@@ -30,7 +30,7 @@ class CompanionFeatureTests(unittest.TestCase):
         con = self.connect()
         con.executescript("""
             CREATE TABLE roles(id INTEGER PRIMARY KEY, name TEXT, active INTEGER DEFAULT 1);
-            CREATE TABLE conversations(id INTEGER PRIMARY KEY, title TEXT);
+            CREATE TABLE conversations(id INTEGER PRIMARY KEY, title TEXT, role_id INTEGER);
             CREATE TABLE messages(id INTEGER PRIMARY KEY, conversation_id INTEGER, content TEXT);
             CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '');
             INSERT INTO roles(id,name,active) VALUES(1,'Mio',1);
