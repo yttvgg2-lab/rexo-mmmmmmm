@@ -1,0 +1,63 @@
+"""Tests for Podcast daily completion, resume and URL validation."""
+import os
+import sqlite3
+import tempfile
+import unittest
+import mobicus_podcast
+
+
+class Handler:
+    def __init__(self, body=None, path="/api/mobicus/podcast"):
+        self.body = body or {}
+        self.path = path
+        self.response = None
+    def _body(self): return self.body
+    def _json(self, value, status=200):
+        self.response = (status, value)
+        return self.response
+
+
+class PodcastTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.NamedTemporaryFile(delete=False)
+        self.tmp.close()
+        self.path = self.tmp.name
+        c = self.db()
+        mobicus_podcast.init_db(c)
+        c.execute("INSERT INTO mobicus_podcast_channels(title) VALUES('English')")
+        c.execute("INSERT INTO mobicus_podcast_episodes(channel_id,title,audio_url) VALUES(1,'IELTS','https://cdn.example.org/episode.mp3')")
+        c.execute("INSERT INTO mobicus_podcast_episodes(channel_id,title,audio_url) VALUES(1,'Second','https://cdn.example.org/second.mp3')")
+        c.commit(); c.close()
+    def tearDown(self):
+        os.unlink(self.path)
+    def db(self):
+        c=sqlite3.connect(self.path); c.row_factory=sqlite3.Row; return c
+    def post(self, body):
+        h=Handler(body)
+        mobicus_podcast.handle_post(h,"/api/mobicus/podcast",self.db)
+        return h.response
+
+    def test_start_and_resume_progress(self):
+        self.assertEqual(self.post({"action":"start","local_date":"2026-11-28","episode_id":1})[0],200)
+        self.assertEqual(self.post({"action":"progress","local_date":"2026-11-28","episode_id":1,"position_seconds":245,"duration_seconds":900})[1]["daily"]["position_seconds"],245)
+    def test_only_one_episode_can_be_selected_per_day(self):
+        self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
+        self.assertEqual(self.post({"action":"start","local_date":"2026-11-28","episode_id":2})[0],409)
+    def test_completion_locks_out_second_episode(self):
+        self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
+        self.assertEqual(self.post({"action":"complete","local_date":"2026-11-28","episode_id":1,"position_seconds":900,"duration_seconds":900})[0],200)
+        self.assertEqual(self.post({"action":"start","local_date":"2026-11-28","episode_id":2})[0],409)
+    def test_cannot_complete_different_episode_after_start(self):
+        self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
+        self.assertEqual(self.post({"action":"complete","local_date":"2026-11-28","episode_id":2})[0],409)
+    def test_url_validation_blocks_local_and_non_https(self):
+        for url in ("http://example.org/a.mp3","https://localhost/a.mp3","https://127.0.0.1/a.mp3","https://example.org:8443/a.mp3"):
+            self.assertFalse(mobicus_podcast._valid_https_url(url))
+        self.assertTrue(mobicus_podcast._valid_https_url("https://cdn.example.org/a.mp3"))
+    def test_episode_requires_safe_audio_url(self):
+        h=Handler({"action":"add_episode","title":"Bad","audio_url":"http://127.0.0.1/x"})
+        self.assertEqual(mobicus_podcast.handle_post(h,"/api/mobicus/podcast",self.db)[0],400)
+
+
+if __name__ == "__main__":
+    unittest.main()
