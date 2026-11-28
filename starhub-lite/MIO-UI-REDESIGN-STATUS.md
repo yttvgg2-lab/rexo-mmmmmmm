@@ -54,9 +54,9 @@ These are static checks only. They do not replace browser testing or the project
 2. Verify feature controls, dialogs, navigation, keyboard handling, accessibility, and responsive behavior without changing existing API contracts.
 3. Run the project's full self-test on a safe test copy and compare results with the deployed baseline.
 4. Perform actual browser testing on desktop and a phone; verify iOS standalone/PWA behavior where available.
-5. Prepare a versioned production ZIP from the final tested commit, not from a moving branch name.
+5. Prepare a versioned production ZIP from the final tested commit, not from a moving branch name. The code-only ZIP builder is now in `build_deployment_zip.py`, and the CI workflow can upload the ZIP after all tests pass.
 6. Include deployment and rollback instructions that back up the current application files before replacement.
-7. Exclude live data and secrets from the ZIP: `memory.db`, uploads, environment files, API keys, session secrets, virtual environments, runtime logs and server backups.
+7. Exclude live data and secrets from the ZIP using the builder's exclusion rules: `memory.db`, uploads, environment files, API keys, session secrets, virtual environments, runtime logs and server backups.
 8. Deploy only after the release candidate passes the checks and the user explicitly confirms the production rollout.
 
 ## MioWatery attribution and license
