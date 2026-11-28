@@ -3621,7 +3621,7 @@ async function send(){
 
   SH.atts = []; updateAttBar();
   const turnId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
-  let acc = '', recoveryEligible=false;
+  let acc = '', recoveryEligible=false, terminalEvent=false;
   try{
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
