@@ -5152,9 +5152,12 @@ async function loadRoles(){
       ed.onclick = (e) => { e.stopPropagation(); openRoleEdit(r); };
       card.appendChild(ed);
       card.onclick = async () => {
-        await fetch('/api/roles/assign', {method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({role_id: r.id, conversation_id: SH.conv})});
-        await loadPrefs(); await loadHistory(); await loadConvs();
+        const response = await fetch('/api/roles/assign', {method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({role_id: r.id})});
+        const assigned = await response.json();
+        if (!response.ok || !assigned.ok) throw new Error(assigned.error || '無法開啟角色對話');
+        SH.conv = assigned.conversation_id;
+        await loadPrefs(); await loadConvs(); await loadHistory();
         closeSheet('rolesSheet'); scrim.classList.remove('show');
       };
       box.appendChild(card);
