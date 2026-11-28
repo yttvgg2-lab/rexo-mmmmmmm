@@ -1296,7 +1296,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 #home .home-dock{
   position:fixed;
   left:50%;
-  bottom:max(8px,env(safe-area-inset-bottom));
+  bottom:calc(40px + env(safe-area-inset-bottom));
   transform:translateX(-50%);
   width:min(calc(100% - 32px),760px);
   margin:0;
