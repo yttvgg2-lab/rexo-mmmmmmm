@@ -49,7 +49,7 @@ def init_db(con):
 
 def _valid_date(value):
     value = str(value or "")
-    if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", value):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         raise ValueError("local_date must use YYYY-MM-DD")
     from datetime import date
     date.fromisoformat(value)
