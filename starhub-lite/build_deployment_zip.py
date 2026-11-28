@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Build a code-only Mobicus production ZIP.
+
+The archive intentionally excludes live data, credentials, local environments,
+uploads, backups and runtime files. It is a deployment source package, not a
+database backup.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+APP_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = APP_ROOT.parent
+BASELINE = "ffd12cea76b61fbfa13b0bf07053f81bb78d4929"
+
+EXCLUDED_DIRS = {
+    ".git", ".venv", "venv", "__pycache__", "node_modules",
+    "uploads", "backups", ".backups", "logs", "dist", ".pytest_cache",
+}
+EXCLUDED_NAMES = {
+    ".env", "memory.db", "app.log", "debug.log", ".DS_Store",
+}
+EXCLUDED_SUFFIXES = {
+    ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3", ".log",
+    ".pem", ".key", ".crt", ".p12", ".pfx", ".zip",
+}
+
+
+def excluded(path: Path) -> bool:
+    rel = path.relative_to(APP_ROOT)
+    if any(part in EXCLUDED_DIRS for part in rel.parts[:-1]):
+        return True
+    if path.name in EXCLUDED_NAMES:
+        return True
+    if path.name.startswith(".env") and path.name != ".env.example":
+        return True
+    if path.suffix.lower() in EXCLUDED_SUFFIXES:
+        return True
+    if ".db-" in path.name or path.name.endswith(("-wal", "-shm")):
+        return True
+    return False
+
+
+def git_commit() -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True
+        ).strip()
+    except Exception:
+        return "source-archive"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--commit", default=os.environ.get("GITHUB_SHA") or git_commit())
+    parser.add_argument("--branch", default=os.environ.get("GITHUB_REF_NAME", "local"))
+    parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "dist")
+    args = parser.parse_args()
+
+    commit = args.commit.strip()
+    if not commit or any(ch not in "0123456789abcdefABCDEF-" for ch in commit):
+        parser.error("--commit must be a Git SHA or source-archive")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    short = commit[:12] if commit != "source-archive" else "source"
+    archive = args.output_dir / f"Mob icus-Production-{short}.zip"
+    archive = args.output_dir / f"Mob icus-Production-{short}.zip"
+    archive = args.output_dir / f"Mob icus-Production-{short}.zip".replace(" ", "")
+    manifest = (
+        "Mobicus production deployment source package\n"
+        f"Commit: {commit}\n"
+        f"Branch: {args.branch}\n"
+        f"Production baseline: {BASELINE}\n"
+        f"Built UTC: {datetime.now(timezone.utc).isoformat()}\n"
+        "Package type: code-only; no live database, uploads, or secrets\n"
+    )
+
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as zf:
+        for path in sorted(APP_ROOT.rglob("*")):
+            if not path.is_file() or excluded(path):
+                continue
+            arcname = Path("starhub-lite") / path.relative_to(APP_ROOT)
+            zf.write(path, arcname.as_posix())
+        zf.writestr("DEPLOYMENT-MANIFEST.txt", manifest)
+
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    checksum = archive.with_suffix(archive.suffix + ".sha256")
+    checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+    print(f"PACKAGE={archive}")
+    print(f"SHA256={digest}")
+    print(f"FILES={sum(1 for p in APP_ROOT.rglob('*') if p.is_file() and not excluded(p))}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
