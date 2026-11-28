@@ -1596,6 +1596,7 @@ async function send(){
   const ph = typing();
   let box = null, bubble = null, acc = '';
   let touchedThought = false;
+  let terminalEvent = false;
 
   try{
     const res = await fetch('/api/chat', {
@@ -1646,6 +1647,7 @@ async function send(){
           if (box){ box.parentElement.remove(); box = null; bubble = null; acc = ''; }
         }
         if (evt.type === 'done'){
+          terminalEvent = true;
           if (box) box.parentElement.remove();
           box = null;
           if (evt.reply) addReply(evt.reply, evt.thought);
@@ -1655,14 +1657,21 @@ async function send(){
           if (thought || touchedThought) loadHistory();
         }
         if (evt.type === 'error'){
+          terminalEvent = true;
           ph.remove(); box = null;
           addSys('失敗原因：' + evt.error + '\n下一步：檢查右上角接口地址／Key／模型名，再按「連線測試」。');
         }
       }
     }
+    if (!terminalEvent && !activeToolApproval){
+      recoveryEligible = true;
+      ph.remove();
+      if (box && box.parentElement) box.parentElement.remove();
+      addSys('連線已中斷：伺服器結束回應，但沒有送出完成或錯誤訊號。你的訊息已保留；可按重新整理後重試，系統會避免重複提交。');
+    }
   }catch(e){
     ph.remove();
-    addSys('連線失敗：' + e.message + '\n下一步：確認電腦上 app 仲開住、手機同電腦同一個 Wi-Fi。');
+    addSys('連線失敗：' + e.message + '\n你的訊息已保留；請檢查網絡或重新載入後重試。');
   }finally{
     ph.remove(); setBusy(false); input.focus();
   }
