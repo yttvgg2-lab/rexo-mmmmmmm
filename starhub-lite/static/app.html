@@ -1447,7 +1447,8 @@ async function refreshConfig(){
   try{
     const c = await (await fetch('/api/config')).json();
     $('#modelLine').textContent = c.has_key ? (c.provider + ' · ' + c.model) : '未填 API Key';
-    $('#dot').classList.toggle('on', !!c.has_key);
+    const dot = $('#dot');
+    if (dot) dot.classList.toggle('on', !!c.has_key);
     $('#cfgProvider').value = c.provider || 'deepseek';
     $('#cfgBase').value = c.api_base || '';
     $('#cfgModel').value = c.model || '';
@@ -2389,7 +2390,8 @@ $('#testCfg').onclick = async () => {
     if (j.ok){
       r.className = 'result ok';
       r.textContent = `通了 · ${j.latency_ms}ms · ${j.model}\n回覆樣本：${j.sample || '（空）'}`;
-      $('#dot').classList.add('on');
+      const dot = $('#dot');
+      if (dot) dot.classList.add('on');
     }else{
       r.className = 'result bad';
       r.textContent = `失敗：${j.error}\n下一步：Key 錯就重填；地址錯看是否少了 /v1；模型名錯換一個。`;
