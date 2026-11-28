@@ -4127,39 +4127,6 @@ def main():
                             schedule_con, int(schedule["conversation_id"]), instruction,
                             memories, tools_text="", thought_marker="", attachments=[])
                         msgs[0]["content"] += (
-                            "\\n\\n[scheduled_proactive_message] 你現在是角色主動發起一則短訊息。"
-                            "請保持角色個性，只根據現有對話和記憶，不要虛構使用者近況、"
-                            "不要聲稱你在背景持續思考或做過事情。不要呼叫工具，不要輸出隱藏推理、"
-                            "thought 標記或 mobicus_thoughts 區塊。若沒有自然合適的內容，只回覆空字串。")
-                    finally:
-                        schedule_con.close()
-                    reply = llm_chat(msgs, temperature=0.8, max_tokens=220)
-                    clean, _ = split_thought(reply)
-                    return clean
-
-                def record_scheduled_character_event(con, schedule, message_id, local_date):
-                    mobicus_features.record_life_event(
-                        con, "character_proactive_message", "角色主動發送訊息",
-                        schedule.get("title") or "排程互動", "scheduler",
-                        {"schedule_id": schedule["id"], "message_id": message_id,
-                         "local_date": local_date, "role_id": schedule["role_id"]})
-
-                scheduled = mobicus_schedules.process_due_schedules(
-                    db, generate_scheduled_character_message,
-                    record_event=record_scheduled_character_event,
-                    push_sender=mobicus_messaging.send_push_notifications)
-                if scheduled.get("status") == "delivered":
-                    log(f"Mobicus scheduled character interaction: {scheduled}")
-                def generate_scheduled_character_message(schedule):
-                    schedule_con = db()
-                    try:
-                        instruction = (schedule.get("instruction") or
-                                       "自然地向使用者打個招呼，或接續最近對話中值得跟進的內容。")
-                        memories = recall(schedule_con, instruction)
-                        msgs, _, _, _ = compose_prompt(
-                            schedule_con, int(schedule["conversation_id"]), instruction,
-                            memories, tools_text="", thought_marker="", attachments=[])
-                        msgs[0]["content"] += (
                             "\n\n[scheduled_proactive_message] 你現在是角色主動發起一則短訊息。"
                             "請保持角色個性，只根據現有對話和記憶，不要虛構使用者近況、"
                             "不要聲稱你在背景持續思考或做過事情。不要呼叫工具，不要輸出隱藏推理、"
