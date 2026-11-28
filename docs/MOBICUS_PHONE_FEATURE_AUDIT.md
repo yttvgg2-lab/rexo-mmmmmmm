@@ -104,3 +104,14 @@ Implement contact/character profiles and per-role settings additively, after rev
 - API keys are represented only as configured/not configured; secret values are not exposed.
 - Gateway test response identifies the actual provider/model used after failover.
 - Missing primary Gemini credentials no longer prevent the Gateway from attempting configured backups when failover is enabled.
+
+
+## Chat reliability and AI configuration actions — latest source review
+
+- The active Mobicus chat sender now marks the user bubble as delivered only after the server emits a terminal `done` event; failed turns are marked incomplete.
+- The final assistant bubble is reconciled with the server's canonical `reply` and displays the actual `model` value returned by the Gateway, so a fallback such as `deepseek · deepseek-chat` is explicit rather than inferred from the selected primary.
+- If the HTTP stream closes without either `done` or `error`, the client reloads persisted conversation history and warns the administrator rather than leaving the composer in an ambiguous sending state.
+- The server chat route persists the user turn before model generation and emits `error` or `done` terminal events. The Gateway's unified chat adapter currently obtains a complete provider response before emitting the UI delta; this is completion-after-generation, not token-by-token provider streaming.
+- A built-in `minimax_edit_voice` tool is present: it validates Voice ID/model/speed, requires the configured MiniMax API Key to exist, updates only Voice ID/model/speed, and is routed through the existing one-call approval flow. It cannot read or alter the API Key.
+- Website source editing remains a separate privileged workflow. AI may inspect/edit code only through explicitly connected repository/file tools; writes and deployments must require a per-operation approval and must not be inferred from an ordinary chat message.
+- Verification status for this chat patch: source-level checks confirm the delivery state, actual model label, error terminal handling and EOF history synchronization are present. Browser, real provider and production regression tests remain pending.
