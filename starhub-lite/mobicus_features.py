@@ -4,6 +4,7 @@ This module is intentionally additive: it uses separate tables and never rewrite
 existing Mobicus conversations, memory, roles, clock items, or provider settings.
 """
 import json
+import math
 import re
 import time
 from datetime import date
@@ -510,6 +511,9 @@ def handle_post(handler, path, db):
                         reminder_at = float(item["reminder_at"]) if item.get("reminder_at") not in (None, "") else None
                     except (TypeError, ValueError):
                         return handler._json({"error": "任務草案時間格式無效"}, 400)
+                    if any(value is not None and (not math.isfinite(value) or value < 0 or value > 4102444800)
+                           for value in (due_at, reminder_at)):
+                        return handler._json({"error": "任務草案時間超出有效範圍"}, 400)
                     if reminder_at is None and due_at is not None:
                         reminder_at = due_at - 1800
                     cur = con.execute(
@@ -622,7 +626,7 @@ def handle_post(handler, path, db):
                                 tuple(changes.values())+(task_id,))
                     if changes.get("status") == "done" or "due_at" in changes or "reminder_at" in changes:
                         con.execute("UPDATE mobicus_knock_events SET status='dismissed' "
-                                    "WHERE event_key LIKE ? AND status='pending'", (f"daily-task-{task_id}-%",))
+                                    "WHERE event_key LIKE ? AND status IN ('pending','delivered') AND push_sent_at IS NULL", (f"daily-task-{task_id}-%",))
                     if changes.get("status") != "done" and ("due_at" in changes or "reminder_at" in changes):
                         reminder = changes.get("reminder_at", row["reminder_at"])
                         if reminder is not None and reminder > time.time():
