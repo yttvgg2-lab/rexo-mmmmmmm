@@ -78,3 +78,13 @@ Implement contact/character profiles and per-role settings additively, after rev
 - The iPhone web/native bridge adapter is a foundation only. The current web client can explicitly request browser geolocation and best-effort vibration; it does not yet allow AI-initiated native device operations.
 - Native alarm scheduling can use Apple's AlarmKit on supported OS versions, after app-level authorization. Web Push remains useful for notifications but is not equivalent to an AlarmKit alarm.
 - PiggyPhone.JJ-STAR's visible README is primarily a project notice/disclaimer and does not document implementation features. Its license file is MIT, but its README separately states no redistribution/resale/unauthorized reposting. Do not transplant packaged binaries or assets without the author's intended source/distribution permissions.
+
+
+## AI phone permission controls — implemented on the redesign branch
+
+- Added administrator-only `GET/POST /api/device-permissions` routes protected by the existing admin session and Origin checks.
+- Added independent `ask`, `always`, and `never` preferences for location, haptics, microphone, notifications, audio, Bluetooth, alarms, app usage and screen state.
+- All settings default to `ask`; reset returns every capability to `ask`.
+- The web device adapter checks policy before its location/haptics fallback. `ask` prompts for each call; `never` rejects; `always` skips the Mobicus prompt for that capability.
+- This is not yet AI-to-device execution. The model tool declarations, native iOS enforcement and Android MacroDroid bridge remain unimplemented.
+- Existing MCP approval remains separate; device permission choices do not grant arbitrary MCP access.
