@@ -67,6 +67,40 @@ class CompanionFeatureTests(unittest.TestCase):
         }
         self.assertTrue(expected.issubset(names))
 
+    def test_legacy_chat_data_survives_additive_init_db_migration(self):
+        legacy = tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False)
+        legacy.close()
+        try:
+            con = sqlite3.connect(legacy.name)
+            con.row_factory = sqlite3.Row
+            con.executescript("""
+                CREATE TABLE roles(id INTEGER PRIMARY KEY, name TEXT, active INTEGER DEFAULT 1);
+                CREATE TABLE conversations(id INTEGER PRIMARY KEY, title TEXT, role_id INTEGER);
+                CREATE TABLE messages(id INTEGER PRIMARY KEY, conversation_id INTEGER, content TEXT);
+                CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '');
+                INSERT INTO roles(id,name,active) VALUES(7,'Legacy character',1);
+                INSERT INTO conversations(id,title,role_id) VALUES(21,'Legacy chat',7);
+                INSERT INTO messages(id,conversation_id,content) VALUES(31,21,'Keep this message');
+            """)
+            mobicus_features.init_db(con)
+            mobicus_features.init_db(con)
+            columns = {row["name"] for row in con.execute("PRAGMA table_info(conversations)")}
+            self.assertIn("persona_mask_id", columns)
+            self.assertEqual(con.execute(
+                "SELECT name FROM roles WHERE id=7").fetchone()["name"], "Legacy character")
+            self.assertEqual(con.execute(
+                "SELECT title FROM conversations WHERE id=21").fetchone()["title"], "Legacy chat")
+            self.assertIsNone(con.execute(
+                "SELECT persona_mask_id FROM conversations WHERE id=21").fetchone()["persona_mask_id"])
+            self.assertEqual(con.execute(
+                "SELECT content FROM messages WHERE id=31").fetchone()["content"], "Keep this message")
+            con.close()
+        finally:
+            try:
+                os.unlink(legacy.name)
+            except OSError:
+                pass
+
     def test_persona_mask_create_and_read(self):
         handler = FakeHandler({"name":"Study mode","bio":"A focused persona",
                                "personality":"Calm","style_rules":"Ask one question at a time",
