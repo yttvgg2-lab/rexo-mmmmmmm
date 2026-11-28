@@ -4206,7 +4206,8 @@ function preparePodcastPlayer(ep,position=0){
   if(podcastAudio&&podcastAudio!==audio){podcastAudio.pause();podcastAudio.removeAttribute('src');}
   podcastAudio=audio;podcastCurrent=ep;podcastLastSaved=0;
   audio.loop=false;audio.autoplay=false;audio.src=ep.audio_url;
-  audio.currentTime=Math.max(0,Number(position)||0);
+  const resumeAt=Math.max(0,Number(position)||0);
+  if(resumeAt>0)audio.addEventListener('loadedmetadata',()=>{try{audio.currentTime=Math.min(resumeAt,audio.duration||resumeAt);}catch(e){}},{once:true});
   $('#podcastNowTitle').textContent=ep.title;
   $('#podcastPlayerArea').hidden=false;
   $('#podcastPlayerHint').textContent='播放完畢會停止，不會自動播放下一集。iPhone 鎖定畫面控制視乎 Safari / iOS 支援情況。';
