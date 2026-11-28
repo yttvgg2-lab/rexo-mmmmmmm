@@ -44,3 +44,16 @@ jobs:
         run: node --check static/sw.js
       - name: Run application self-tests
         run: python selftest.py
+      - name: Build code-only production ZIP
+        if: github.ref == 'refs/heads/feature/mobicus-mio-ui-production-base'
+        run: python build_deployment_zip.py --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --output-dir ../dist
+      - name: Upload code-only production ZIP
+        if: github.ref == 'refs/heads/feature/mobicus-mio-ui-production-base'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mobicus-Production-${{ github.sha }}
+          path: |
+            dist/Mobicus-Production-*.zip
+            dist/Mobicus-Production-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
