@@ -1879,7 +1879,7 @@ def _delete_admin_session(handler):
 def _serein_config_from_db(con):
     rows = {r["k"]: r["v"] for r in con.execute(
         "SELECT k,v FROM settings WHERE k IN ('serein_memory_enabled','serein_memory_base_url','serein_memory_gateway_key')")}
-    stored_key = rows.get("serein_memory_gateway_key", "")
+    stored_key = rows.get("serein_memory_gateway_key") or ""
     gateway_key = ""
     key_error = False
     if stored_key:
