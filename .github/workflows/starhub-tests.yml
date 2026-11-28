@@ -48,6 +48,14 @@ jobs:
         run: python -m pip install playwright && python -m playwright install --with-deps chromium
       - name: Run desktop and mobile browser smoke tests
         run: python ui_browser_smoke.py
+      - name: Upload desktop and mobile UI previews
+        if: github.ref == 'refs/heads/feature/mobicus-mio-ui-production-base'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mobicus-UI-Preview-${{ github.sha }}
+          path: dist/ui-preview/*.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Build code-only production ZIP
         if: github.ref == 'refs/heads/feature/mobicus-mio-ui-production-base'
         run: python build_deployment_zip.py --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --output-dir ../dist
