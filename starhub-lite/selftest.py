@@ -780,7 +780,7 @@ import app
 dbfile = tempfile.mktemp(prefix="mobicus-gateway-", suffix=".db")
 app.DB_PATH = dbfile
 app.init_db()
-for p in ("deepseek", "openai", "anthropic", "gemini"):
+for p in ("deepseek", "openai"):
     app.set_setting(p + "_api_key", "test-key")
 app.set_setting("provider", "deepseek")
 app.set_setting("gateway_failover_enabled", "1")
@@ -829,7 +829,7 @@ os.unlink(dbfile)
     check("Gateway：503 會切換備援、401 不會錯誤切換",
           probe_result.returncode == 0,
           (probe_result.stdout + probe_result.stderr)[-800:])
-    status, current = post(env.base + "/api/gateway", {"enabled": True, "fallbacks": ["openai", "anthropic"]})
+    status, current = post(env.base + "/api/gateway", {"enabled": True, "fallbacks": ["deepseek", "anthropic"]})
     config = get(env.base + "/api/gateway")
     valid = status == 200 and current.get("ok") and config.get("enabled") is True
     check("Gateway：可啟用自動故障切換及設定備援順序", valid, current)
