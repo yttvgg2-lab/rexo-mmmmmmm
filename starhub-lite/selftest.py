@@ -669,13 +669,10 @@ def test_migration():
         required_tables = {"mobicus_persona_masks", "mobicus_relationship_events",
                            "mobicus_daily_experiences", "mobicus_life_log",
                            "mobicus_podcast_channels", "mobicus_podcast_episodes",
-                           "mobicus_podcast_daily", "mobius_character_schedules",
+                           "mobicus_podcast_daily", "mobicus_character_schedules",
                            "mobicus_character_schedule_runs", "mobicus_compaction_jobs",
                            "mobicus_compaction_days", "mobicus_message_receipts",
                            "mobicus_followups", "mobicus_push_subscriptions"}
-        # Keep the expected schedule table name explicit and match the actual schema.
-        required_tables.discard("mobius_character_schedules")
-        required_tables.add("mobius_character_schedules")
         check("Mob icus Release 1 新表已建立", required_tables <= tables,
               sorted(required_tables - tables))
         check("既有 Mobicus timezone 設定保留",
