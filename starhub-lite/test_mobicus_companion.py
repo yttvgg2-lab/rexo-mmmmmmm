@@ -73,12 +73,16 @@ class CompanionFeatureTests(unittest.TestCase):
                                "is_default":True})
         result = mobicus_features.handle_post(handler, "/api/mobicus/persona-masks", self.db)
         self.assertEqual(result[0], 201)
-        read = FakeHandler(path="/api/mobicus/companion?date=2026-11-28")
+        selected = FakeHandler({"action":"select","conversation_id":1,"id":result[1]["id"]})
+        self.assertEqual(mobicus_features.handle_post(
+            selected, "/api/mobicus/persona-masks", self.db)[0], 200)
+        read = FakeHandler(path="/api/mobicus/companion?date=2026-11-28&conversation_id=1")
         mobicus_features.handle_get(read, "/api/mobicus/companion", self.db)
         masks = read.response[1]["persona_masks"]
         self.assertEqual(len(masks), 1)
         self.assertEqual(masks[0]["name"], "Study mode")
         self.assertEqual(masks[0]["is_default"], 1)
+        self.assertEqual(read.response[1]["selected_mask_id"], result[1]["id"])
 
     def test_relationship_event_requires_existing_role(self):
         handler = FakeHandler({"role_id":1,"event_type":"first_meeting",
