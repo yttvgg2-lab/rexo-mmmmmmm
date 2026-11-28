@@ -126,3 +126,15 @@ Implement contact/character profiles and per-role settings additively, after rev
 - A dedicated meal-camera shortcut is present in the chat composer. It invokes the rear-camera capture input, uploads the photo through the existing attachment flow, asks the configured multimodal chat model to estimate foods and portions, and requires user confirmation before saving.
 - Nutrition estimates from photos are approximate. The model should disclose uncertainty where weight, oil, sauce, ingredients or portion size cannot be determined visually.
 - Verification performed: source-level wiring checks confirmed feature DB initialization, authenticated API dispatch, daily aggregation response, calendar controls, macro comparisons, camera capture and confirmation-before-save flow. Real browser, vision-provider, database migration and iPhone camera tests remain pending.
+
+
+## Daily English → Daily Planning & Personal Assistant — first integration pass
+
+- Added additive SQLite tables for date-scoped daily tasks and daily session progress; existing conversations, roles, memories, meals and clock items are untouched.
+- Added administrator-protected /api/mobicus/daily GET/POST routes through the existing Mobicus feature dispatcher. Task creation validates title, priority and timestamps. Task updates/deletion require an explicit confirmed: true flag.
+- Added a Daily English & Planner home entry and sheet. Marking the English session complete opens a natural-language planning conversation in the existing chat. The prompt instructs the assistant to ask one question at a time, prioritize and break down work, propose rather than silently mutate tasks, and request confirmation.
+- Added a task list with priority, optional deadline, completion/reopen, edit and delete actions. The UI asks for confirmation before every task mutation.
+- Adaptive reminders: a task with a deadline gets a reminder 30 minutes before it (only if still in the future). Starting daily planning schedules an evening-review push at 20:30 local time, or 15 minutes later if that time has already passed. Both use existing Mobicus Knock events and Web Push.
+- Fixed Knock's server worker to transition due pending events to delivered before attempting push delivery, so scheduled events can be delivered while the page is closed (subject to VAPID configuration, push subscription and platform support).
+- Evening review opens the existing AI chat with a review prompt; it asks the assistant to summarize completed/incomplete work and propose tomorrow's priorities without silently changing tasks.
+- Limitations / verification: this branch did not yet contain a full Podcast player or Daily English lesson engine. This change adds the planning hand-off and task/reminder foundation, not the missing podcast/listening/speaking curriculum. The chat hand-off currently asks the model to discuss and propose tasks; task persistence is a separate user-confirmed action in the planner UI. No production deployment, browser test, push delivery test or live-model test has been performed.
