@@ -896,7 +896,13 @@ def main():
     print(f"\n臨時環境：{env.dir}\n")
     try:
         if not env.boot():
-            print("❌ app 起唔到，睇 app.log")
+            print("❌ app 起唔到，以下係 app.log：")
+            log_path = os.path.join(env.dir, "app.log")
+            try:
+                with open(log_path, encoding="utf-8", errors="replace") as log_file:
+                    print(log_file.read()[-12000:])
+            except OSError as exc:
+                print("無法讀取 app.log：", exc)
             return 1
         print("① 聊天 / 記憶")
         test_chat_and_memory(env)
