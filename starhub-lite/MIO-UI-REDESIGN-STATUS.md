@@ -23,6 +23,7 @@
 - Added a quick-return-to-chat action and a four-item home dock.
 - Added a time-aware dashboard greeting.
 - Refined iMessage-style chat bubbles, conversation sidebar and message composer.
+- Made the sidebar role-aware: one primary chat window per character, with the active branch shown when needed; other branches remain available in the full conversation index. This uses the existing role/conversation API and does not change the database.
 - Applied a consistent visual treatment to Podcast playback/episode cards, Companion Studio, Daily English & Planner, Serein settings, Archive, Training Slip and Device Hub.
 - Refined role selection, Memory Center tabs, MCP cards, settings forms and menu rows.
 - Kept existing inline application scripts unchanged except for the dashboard greeting.
@@ -33,6 +34,7 @@
 - Both inline JavaScript blocks compile with JavaScript syntax checking.
 - All nine style blocks have balanced CSS braces.
 - All 19 dashboard destinations are still handled by the existing navigation handler, including newly retained production-only features.
+- The sidebar role directory is read from the existing `GET /api/roles` endpoint; role chat selection continues to use the existing conversation IDs.
 - The production-only external device script reference remains present.
 - No duplicate HTML IDs detected.
 - Every dashboard `data-go` destination is handled by the existing navigation handler.
