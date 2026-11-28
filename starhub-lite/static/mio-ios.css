@@ -1211,3 +1211,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   #plusSheet .pg{min-height:78px;padding:10px}
 }
 
+
+/* Keep closed absolute-positioned sheets truly hidden on tall desktop viewports. */
+.phone .sheet:not(.show){
+  visibility:hidden;pointer-events:none;
+  transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility 0s linear .26s
+}
+.phone .sheet.show{
+  visibility:visible;pointer-events:auto;transition-delay:0s
+}
+
