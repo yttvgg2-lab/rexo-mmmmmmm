@@ -93,7 +93,7 @@ def main() -> int:
         ) from exc
 
     source_paths: list[Path] = []
-    for raw_path in tracked.split(b"\\0"):
+    for raw_path in tracked.split(b"\0"):
         if not raw_path:
             continue
         path = REPO_ROOT / Path(os.fsdecode(raw_path))
