@@ -14,6 +14,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import ipaddress
 import secrets
 from http.cookies import SimpleCookie
 import io
@@ -1878,9 +1879,62 @@ def _delete_admin_session(handler):
 def _serein_config_from_db(con):
     rows = {r["k"]: r["v"] for r in con.execute(
         "SELECT k,v FROM settings WHERE k IN ('serein_memory_enabled','serein_memory_base_url','serein_memory_gateway_key')")}
+    stored_key = rows.get("serein_memory_gateway_key", "")
+    gateway_key = ""
+    key_error = False
+    if stored_key:
+        if stored_key.startswith(mobicus_features._SEREIN_KEY_PREFIX):
+            try:
+                gateway_key = mobicus_features.decrypt_serein_gateway_key(stored_key)
+            except Exception:
+                key_error = True
+        else:
+            # One-time migration of legacy plaintext settings to authenticated encryption.
+            try:
+                encrypted = mobicus_features.encrypt_serein_gateway_key(stored_key)
+                con.execute("UPDATE settings SET v=? WHERE k='serein_memory_gateway_key'", (encrypted,))
+                con.commit()
+                gateway_key = stored_key
+            except Exception:
+                key_error = True
     return {"enabled": rows.get("serein_memory_enabled") == "1",
             "base_url": rows.get("serein_memory_base_url", "").rstrip("/"),
-            "gateway_key": rows.get("serein_memory_gateway_key", "")}
+            "gateway_key": gateway_key, "key_error": key_error}
+
+
+def _serein_base_url_allowed(base_url):
+    try:
+        parsed = urlparse(base_url)
+        if (parsed.scheme != "https" or parsed.hostname != "mobicus-serein-hk.tailf12a45.ts.net"
+                or parsed.port not in (None, 443) or parsed.username or parsed.password
+                or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
+            return False
+        addresses = socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)
+        if not addresses:
+            return False
+        tailscale_v4 = ipaddress.ip_network("100.64.0.0/10")
+        tailscale_v6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
+        for item in addresses:
+            address = ipaddress.ip_address(item[4][0].split("%", 1)[0])
+            if not (address in tailscale_v4 if address.version == 4 else address in tailscale_v6):
+                return False
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+class _SereinNoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _serein_open(request, base_url, path, timeout):
+    if path not in ("/v1/capabilities", "/api/hook/recall", "/api/ingest-raw"):
+        raise ValueError("Serein endpoint is not allowlisted")
+    if not _serein_base_url_allowed(base_url):
+        raise ValueError("Serein endpoint is not an approved Tailscale address")
+    opener = urllib.request.build_opener(_SereinNoRedirect())
+    return opener.open(request, timeout=timeout)
 
 
 def _serein_test_connection():
@@ -1889,6 +1943,8 @@ def _serein_test_connection():
         config = _serein_config_from_db(con)
     finally:
         con.close()
+    if config.get("key_error"):
+        return {"ok": False, "error": "Gateway Key 無法解密；請重新儲存 Serein Gateway Key。"}
     if not config["base_url"] or not config["gateway_key"]:
         return {"ok": False, "error": "请先保存 Serein 根网址和 Gateway Key。"}
     request = urllib.request.Request(
@@ -1896,7 +1952,7 @@ def _serein_test_connection():
         headers={"Authorization": "Bearer " + config["gateway_key"]},
         method="GET")
     try:
-        with urllib.request.urlopen(request, timeout=6) as response:
+        with _serein_open(request, config["base_url"], "/v1/capabilities", timeout=6) as response:
             data = json.loads(response.read().decode("utf-8", "replace"))
         if not isinstance(data, dict):
             return {"ok": False, "error": "Serein 返回了无效的能力信息。"}
@@ -1918,7 +1974,7 @@ def _serein_post(config, path, payload, timeout=4):
         config["base_url"] + path, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + config["gateway_key"]},
         method="POST")
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _serein_open(request, config["base_url"], path, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8", "replace"))
 
 
@@ -1987,7 +2043,7 @@ def _serein_ingest(config, conv, uid, mid, user_text, assistant_text, created_at
                      "Authorization": "Bearer " + config["gateway_key"],
                      "X-Serein-Session-Id": session},
             method="POST")
-        with urllib.request.urlopen(request, timeout=5) as response:
+        with _serein_open(request, config["base_url"], "/api/ingest-raw", timeout=5) as response:
             result = json.loads(response.read().decode("utf-8", "replace"))
         if not isinstance(result, dict) or result.get("ok") is not True:
             raise ValueError("Serein raw archive returned an invalid response")
