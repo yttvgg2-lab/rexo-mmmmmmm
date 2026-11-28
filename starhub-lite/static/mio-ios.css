@@ -1148,3 +1148,66 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(prefers-reduced-motion:reduce){
   .call .orb.live{animation:none}
 }
+
+
+/* Remaining everyday app surfaces: groups, reminders, nutrition, moments and tools */
+#mobicusGroupsSheet #mgList>div,
+#mobicusGroupsSheet #mgMessages>div{
+  margin:8px 0;padding:13px;border:1px solid var(--mio-line);
+  border-radius:16px;background:rgba(255,255,255,.82);
+}
+#mobicusGroupsSheet #mgMessages{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+#mobicusGroupsSheet #mgCurrentTitle{font-size:17px;font-weight:750;letter-spacing:-.02em}
+#mobicusGroupsSheet #mgRun{width:100%}
+#mobicusKnockSheet #mkList .clock-item{
+  margin:8px 0;padding:13px;border:1px solid var(--mio-line);
+  border-radius:16px;background:#fff;
+}
+#mobicusKnockSheet #mkList .clock-item small{color:var(--mio-muted)}
+#mobicusMealsSheet #mealSummary,
+#mobicusMealsSheet #mealResult{border-radius:15px;padding:12px 14px}
+#mobicusMealsSheet #mealList>div{
+  margin:8px 0;padding:13px;border:1px solid var(--mio-line);
+  border-radius:16px;background:#fff;
+}
+#mobicusMealsSheet .nutrition-calendar{border-radius:20px}
+#mobicusMealsSheet .nutrition-day{transition:background .15s ease,border-color .15s ease}
+#mobicusMealsSheet .nutrition-day:active{transform:scale(.96)}
+#momentsSheet #momentList>div{
+  margin:10px 0;padding:15px;border:1px solid var(--mio-line);
+  border-radius:19px;background:rgba(255,255,255,.88);
+  box-shadow:0 5px 16px rgba(35,45,70,.04)
+}
+#convSheet #convList .srow,
+#convSheet #searchResults .srow{
+  margin:5px 0;padding:12px;border:1px solid var(--mio-line);
+  border-radius:15px;background:#fff
+}
+#convSheet #convList .srow small{color:var(--mio-muted);line-height:1.45}
+#plusSheet .plusgrid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
+}
+#plusSheet .pg{
+  min-height:84px;padding:13px;border:1px solid var(--mio-line);
+  border-radius:17px;background:#f9faff;color:#394355;
+  box-shadow:0 3px 10px rgba(35,45,70,.035)
+}
+#plusSheet .pg:active{transform:scale(.98);background:#edf5ff}
+#plusSheet .pg b{font-size:22px}
+#plusSheet .pg small{color:var(--mio-muted);font-size:10px}
+#diagSheet #diagList .diagrow{
+  margin:7px 0;padding:12px;border:1px solid var(--mio-line);
+  border-radius:15px;background:#fff
+}
+#visualEditorSheet .uie-preview{
+  border:1px solid var(--mio-line);border-radius:18px;background:#f4f7fc
+}
+#visualEditorSheet input[type=color]{
+  width:100%;height:46px;border:1px solid var(--mio-line);
+  border-radius:13px;background:#fff;padding:5px
+}
+@media(max-width:420px){
+  #plusSheet .plusgrid{gap:8px}
+  #plusSheet .pg{min-height:78px;padding:10px}
+}
+
