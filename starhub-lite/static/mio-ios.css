@@ -549,3 +549,13 @@ input:focus,select:focus,textarea:focus{
 .mio-permission-list label{display:flex;flex-direction:column;gap:6px;padding:11px;border:1px solid var(--mio-line);border-radius:14px;background:rgba(255,255,255,.7);font-size:13px;font-weight:600}
 .mio-permission-list select{width:100%;min-height:40px;margin:0!important;padding:7px 9px!important;border-radius:10px!important;background:#f7f7fa!important;font-size:13px!important}
 @media(max-width:420px){.mio-permission-list{grid-template-columns:1fr}}
+
+
+/* Model Center provider readiness */
+.mio-provider-status{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.mio-provider-status .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line,rgba(120,120,128,.16));border-radius:14px;background:var(--surface-secondary,rgba(120,120,128,.06))}
+.mio-provider-status .srow>div{min-width:0}
+.mio-provider-status .srow small{display:block;color:var(--muted,#8e8e93);font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.mio-provider-status>small{color:var(--muted,#8e8e93);line-height:1.5;padding:2px 4px}
+.status-pill{flex:none;border-radius:999px;padding:5px 9px;background:rgba(142,142,147,.12);color:var(--muted,#8e8e93);font-size:11px;font-weight:650}
+.status-pill.ok{background:rgba(48,209,88,.13);color:#248a45}
