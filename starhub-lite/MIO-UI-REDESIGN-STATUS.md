@@ -24,6 +24,8 @@
 - Added a time-aware dashboard greeting.
 - Refined iMessage-style chat bubbles, conversation sidebar and message composer.
 - Made the sidebar role-aware: one primary chat window per character, with the active branch shown when needed; other branches remain available in the full conversation index. This uses the existing role/conversation API and does not change the database.
+- Consolidated the redesign into the existing `static/mio-ios.css` stylesheet and bumped its cache version.
+- Corrected the static-file MIME mapping so `.css` assets are served as `text/css`.
 - Applied a consistent visual treatment to Podcast playback/episode cards, Companion Studio, Daily English & Planner, Serein settings, Archive, Training Slip and Device Hub.
 - Updated the standalone user guide to use the same visual language.
 - Refined the immersive voice-call and Focus screens.
@@ -39,7 +41,7 @@
 - The sidebar role directory is read from the existing `GET /api/roles` endpoint; role chat selection continues to use the existing conversation IDs.
 - The production-only external device script reference remains present.
 - JavaScript comparison against the production baseline confirms only the intended dashboard greeting and role-aware conversation-list changes were made.
-- Added frontend smoke checks to `selftest.py` for the Mio style layer, grouped dashboard, all navigation handlers, retained feature shortcuts, role-aware chat mapping, duplicate IDs and guide theme. The inserted Python test function passed a syntax check.
+- Added frontend smoke checks to `selftest.py` for the consolidated Mio stylesheet, grouped dashboard, all navigation handlers, retained feature shortcuts, role-aware chat mapping, duplicate IDs, guide theme and CSS response MIME type. The inserted Python test functions passed syntax checks.
 - No duplicate HTML IDs detected.
 - Every dashboard `data-go` destination is handled by the existing navigation handler.
 - The production baseline comparison reports only `starhub-lite/static/app.html` modified (no backend, database, Gateway or MCP files changed).
