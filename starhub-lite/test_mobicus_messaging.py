@@ -90,6 +90,18 @@ class MessagingTests(unittest.TestCase):
         self.assertEqual(handler.response[1]["results"][0]["id"], 10)
         self.assertEqual(handler.response[1]["results"][0]["title"], "Study chat")
 
+    def test_push_endpoint_requires_provider_https_port_and_no_userinfo(self):
+        self.assertTrue(mobicus_messaging._valid_push_endpoint(
+            "https://fcm.googleapis.com/fcm/send/example"))
+        self.assertFalse(mobicus_messaging._valid_push_endpoint(
+            "https://fcm.googleapis.com:8443/fcm/send/example"))
+        self.assertFalse(mobicus_messaging._valid_push_endpoint(
+            "https://user@fcm.googleapis.com/fcm/send/example"))
+        self.assertFalse(mobicus_messaging._valid_push_endpoint(
+            "https://fcm.googleapis.com:bad/fcm/send/example"))
+        self.assertFalse(mobicus_messaging._valid_push_endpoint(
+            "http://fcm.googleapis.com/fcm/send/example"))
+
     def test_push_subscription_rejects_lookalike_host(self):
         handler = FakeHandler({
             "subscription": {
