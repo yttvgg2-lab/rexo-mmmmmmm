@@ -185,11 +185,11 @@ def test_frontend():
     except OSError as exc:
         check("Frontend: app.html readable", False, exc)
         return
-    scripts = "\\n".join(re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", source, re.I))
+    scripts = "\n".join(re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", source, re.I))
     destinations = set(re.findall(r'data-go="([^"]+)"', source))
     missing = sorted(x for x in destinations
-                     if not re.search(r"if\\s*\\(go\\s*===\\s*['\\\"]" + re.escape(x) + r"['\\\"]\\s*\\)", scripts))
-    ids = re.findall(r'\\bid="([^"]+)"', source)
+                     if not re.search(r"if\s*\(go\s*===\s*['\"]" + re.escape(x) + r"['\"]\s*\)", scripts))
+    ids = re.findall(r'\bid="([^"]+)"', source)
     duplicates = sorted({x for x in ids if ids.count(x) > 1})
     required = ("daily", "companion", "podcast", "memory", "lore", "roles",
                 "groups", "moments", "voice", "focus", "clock", "knock",
