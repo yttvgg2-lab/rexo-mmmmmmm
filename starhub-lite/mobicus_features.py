@@ -3,12 +3,66 @@
 This module is intentionally additive: it uses separate tables and never rewrites
 existing Mobicus conversations, memory, roles, clock items, or provider settings.
 """
+import base64
+import hashlib
+import hmac
 import json
 import math
+import os
 import re
+import secrets
 import time
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from datetime import date
 from urllib.parse import parse_qs, urlparse
+
+
+
+_SEREIN_KEY_PREFIX = "enc:v1:"
+_SEREIN_KEY_AAD = b"Mobicus Serein Gateway Key v1"
+
+
+def _serein_encryption_key():
+    secret = os.environ.get("SESSION_SECRET", "")
+    if len(secret) < 32:
+        return None
+    return hmac.new(secret.encode("utf-8"),
+                    b"mobicus:serein-gateway-key:v1",
+                    hashlib.sha256).digest()
+
+
+def encrypt_serein_gateway_key(value):
+    key = _serein_encryption_key()
+    if not key:
+        raise ValueError("SESSION_SECRET must contain at least 32 characters")
+    nonce = secrets.token_bytes(12)
+    encrypted = AESGCM(key).encrypt(nonce, value.encode("utf-8"), _SEREIN_KEY_AAD)
+    return _SEREIN_KEY_PREFIX + base64.urlsafe_b64encode(nonce + encrypted).decode("ascii")
+
+
+def decrypt_serein_gateway_key(value):
+    if not isinstance(value, str) or not value.startswith(_SEREIN_KEY_PREFIX):
+        raise ValueError("Serein Gateway Key is not encrypted")
+    key = _serein_encryption_key()
+    if not key:
+        raise ValueError("SESSION_SECRET is unavailable")
+    raw = base64.urlsafe_b64decode(value[len(_SEREIN_KEY_PREFIX):].encode("ascii"))
+    if len(raw) < 29:
+        raise ValueError("Encrypted Serein Gateway Key is invalid")
+    return AESGCM(key).decrypt(raw[:12], raw[12:], _SEREIN_KEY_AAD).decode("utf-8")
+
+
+def _valid_serein_base_url(value):
+    try:
+        parsed = urlparse(value)
+        if (parsed.scheme != "https" or parsed.hostname != "mobicus-serein-hk.tailf12a45.ts.net"
+                or parsed.port not in (None, 443) or parsed.username or parsed.password
+                or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
+            return False
+        return True
+    except (TypeError, ValueError):
+        return False
 
 
 def init_db(con):
@@ -463,6 +517,15 @@ def handle_post(handler, path, db):
         key = str(body.get("gateway_key") or "").strip()
         if key and (len(key) < 16 or len(key) > 512 or any(ch.isspace() for ch in key)):
             return handler._json({"error": "Serein Gateway Key 格式無效"}, 400)
+        if base_url and not _valid_serein_base_url(base_url):
+            return handler._json({"error": "Serein 地址必須是指定的 Mobicus Tailscale HTTPS 網址"}, 400)
+        if key:
+            try:
+                encrypted_key = encrypt_serein_gateway_key(key)
+            except ValueError:
+                return handler._json({"error": "伺服器 SESSION_SECRET 未正確設定，無法安全儲存 Gateway Key"}, 503)
+        else:
+            encrypted_key = ""
         con = db()
         try:
             if base_url:
