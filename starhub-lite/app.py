@@ -2069,8 +2069,23 @@ class Handler(BaseHTTPRequestHandler):
                 ],
             }
             presets = model_presets.get(c["provider"], [])
+            fallback_order = gateway_fallback_order(c["provider"])
+            provider_status = []
+            for provider_name in PROVIDER_DEFAULTS:
+                profile = provider_cfg(provider_name, c["provider"])
+                provider_status.append({
+                    "provider": provider_name,
+                    "model": profile["model"],
+                    "configured": bool(profile["api_key"]),
+                    "primary": provider_name == c["provider"],
+                    "fallback": provider_name in fallback_order,
+                    "enabled": get_setting("gateway_failover_enabled", "1") == "1",
+                })
             return self._json({"current": c["model"], "vision_model": c["vision_model"],
-                               "presets": presets})
+                               "provider": c["provider"], "presets": presets,
+                               "provider_status": provider_status,
+                               "failover_enabled": get_setting("gateway_failover_enabled", "1") == "1",
+                               "fallback_order": fallback_order})
         if p == "/api/ledger":
             q = parse_qs(urlparse(self.path).query)
             cid = int((q.get("conv") or [active_conv()])[0])
