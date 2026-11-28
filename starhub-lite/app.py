@@ -1102,13 +1102,16 @@ def _llm_chat_once(messages, temperature=0.8, max_tokens=None, model=None, provi
 def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
     primary = cfg()
     primary_provider = primary["provider"]
-    if not primary["api_key"]:
-        raise LLMError(f"尚未設定 {primary_provider} API Key：請到設定填入")
     enabled = get_setting("gateway_failover_enabled", "1") == "1"
     candidates = [primary_provider]
     if enabled:
         candidates.extend(gateway_fallback_order(primary_provider))
     failures = []
+    if not primary["api_key"]:
+        gateway_log(primary_provider, primary_provider, primary["model"], "skipped", "未設定 API Key")
+        failures.append(f"{primary_provider}: 尚未設定 API Key")
+        if not enabled:
+            raise LLMError(f"尚未設定 {primary_provider} API Key：請到設定填入")
     for index, provider in enumerate(candidates):
         current = primary if provider == primary_provider else provider_cfg(provider, primary_provider)
         if not current["api_key"]:
@@ -2941,8 +2944,12 @@ class Handler(BaseHTTPRequestHandler):
             t0 = time.time()
             try:
                 reply = llm_chat([{"role": "user", "content": "只回覆兩個字：連線"}], max_tokens=16)
+                used_provider = getattr(LLM_CONTEXT, "provider", cfg()["provider"])
+                used_model = getattr(LLM_CONTEXT, "model", cfg()["model"])
                 return self._json({"ok": True, "latency_ms": int((time.time() - t0) * 1000),
-                                   "model": cfg()["model"], "sample": reply.strip()[:60]})
+                                   "requested_provider": cfg()["provider"],
+                                   "provider": used_provider, "model": used_model,
+                                   "sample": reply.strip()[:60]})
             except LLMError as e:
                 return self._json({"ok": False, "error": str(e)}, 200)
         if p == "/api/tag":
