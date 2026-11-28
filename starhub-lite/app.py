@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import mcp_client
 import mobicus_features
 import mobicus_messaging
+import mobicus_podcast
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
@@ -351,6 +352,7 @@ def init_db():
     con.commit()
     mobicus_features.init_db(con)
     mobicus_messaging.init_db(con)
+    mobicus_podcast.init_db(con)
     # Optional FTS5 trigram index. Older SQLite builds must still start normally.
     fts_before = con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
@@ -2195,6 +2197,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if mobicus_messaging.handle_get(self, p, db) is not False:
             return
+        if mobicus_podcast.handle_get(self, p, db) is not False:
+            return
         if p == "/api/device-permissions":
             defaults = {"location":"ask","haptics":"ask","microphone":"ask","notifications":"ask",
                         "audio":"ask","bluetooth":"ask","alarm":"ask","app_usage":"ask","screen_state":"ask"}
@@ -2854,6 +2858,8 @@ class Handler(BaseHTTPRequestHandler):
         if mobicus_features.handle_post(self, p, db) is not False:
             return
         if mobicus_messaging.handle_post(self, p, db) is not False:
+            return
+        if mobicus_podcast.handle_post(self, p, db) is not False:
             return
         if p == "/api/device-permissions":
             body = self._body()
