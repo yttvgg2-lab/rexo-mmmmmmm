@@ -132,6 +132,18 @@ class CompanionFeatureTests(unittest.TestCase):
             self.assertEqual(mobicus_features.decrypt_serein_gateway_key(stored),
                              "test-gateway-key-value-long-enough")
 
+    def test_life_log_records_actual_backend_events(self):
+        con = self.connect()
+        event_id = mobicus_features.record_life_event(
+            con, "chat_wakeup", "Chat started", "A real request arrived.",
+            "chat", {"conversation_id": 1, "user_message_id": 10}, occurred_at=1795860000)
+        con.commit()
+        row = con.execute("SELECT * FROM mobicus_life_log WHERE id=?", (event_id,)).fetchone()
+        con.close()
+        self.assertEqual(row["event_type"], "chat_wakeup")
+        self.assertEqual(row["source"], "chat")
+        self.assertIn('"conversation_id": 1', row["metadata_json"])
+
 
 if __name__ == "__main__":
     unittest.main()
