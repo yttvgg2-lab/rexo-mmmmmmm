@@ -88,6 +88,27 @@ def main() -> int:
             zf.write(path, arcname.as_posix())
         zf.writestr("DEPLOYMENT-MANIFEST.txt", manifest)
 
+    required = {
+        "starhub-lite/app.py",
+        "starhub-lite/selftest.py",
+        "starhub-lite/requirements.txt",
+        "starhub-lite/static/app.html",
+        "starhub-lite/static/mio-ios.css",
+        "starhub-lite/static/manifest.webmanifest",
+        "starhub-lite/MOBICUS-DEPLOYMENT-PACKAGE.md",
+    }
+    with ZipFile(archive, "r") as zf:
+        names = set(zf.namelist())
+    missing = sorted(required - names)
+    unsafe = sorted(
+        name for name in names
+        if name.startswith("starhub-lite/")
+        and excluded(APP_ROOT / Path(name).relative_to("starhub-lite"))
+    )
+    if missing or unsafe:
+        archive.unlink(missing_ok=True)
+        raise SystemExit(f"Unsafe or incomplete package; missing={missing}, excluded={unsafe}")
+
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     checksum = archive.with_suffix(archive.suffix + ".sha256")
     checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
