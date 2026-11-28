@@ -29,6 +29,7 @@
 - Applied a consistent visual treatment to Podcast playback/episode cards, Companion Studio, Daily English & Planner, Serein settings, Archive, Training Slip and Device Hub.
 - Updated the standalone user guide to use the same visual language.
 - Refined the immersive voice-call and Focus screens.
+- Updated the browser theme-color and PWA splash colors to the new iOS blue/soft-neutral palette.
 - Refined role selection, Memory Center tabs, MCP cards, settings forms and menu rows.
 - Kept existing inline application scripts unchanged except for the dashboard greeting.
 - Kept the existing IDs and navigation destinations; the new dashboard controls use the existing `data-go` click handler.
@@ -41,7 +42,7 @@
 - The sidebar role directory is read from the existing `GET /api/roles` endpoint; role chat selection continues to use the existing conversation IDs.
 - The production-only external device script reference remains present.
 - JavaScript comparison against the production baseline confirms only the intended dashboard greeting and role-aware conversation-list changes were made.
-- Added frontend smoke checks to `selftest.py` for the consolidated Mio stylesheet, grouped dashboard, all navigation handlers, retained feature shortcuts, role-aware chat mapping, duplicate IDs, guide theme and CSS response MIME type. The inserted Python test functions passed syntax checks.
+- Added frontend smoke checks to `selftest.py` for the consolidated Mio stylesheet, grouped dashboard, all navigation handlers, retained feature shortcuts, role-aware chat mapping, duplicate IDs, guide theme, PWA theme colors and CSS response MIME type. The inserted Python test functions passed syntax checks.
 - No duplicate HTML IDs detected.
 - Every dashboard `data-go` destination is handled by the existing navigation handler.
 - The production baseline comparison reports only `starhub-lite/static/app.html` modified (no backend, database, Gateway or MCP files changed).
