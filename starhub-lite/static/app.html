@@ -784,10 +784,19 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="mealCalories" type="number" min="0" step="1" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="mealProtein" type="number" min="0" step="0.1" value="0"></div></div>
       <div class="row"><div style="flex:1"><label>碳水 g</label><input id="mealCarbs" type="number" min="0" step="0.1" value="0"></div><div style="flex:1"><label>脂肪 g</label><input id="mealFat" type="number" min="0" step="0.1" value="0"></div></div>
       <button class="btn" id="mealSave">保存餐點紀錄</button><div class="result" id="mealResult"></div>
-      <div class="home-section-title">每日目標</div>
-      <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="goalCalories" type="number" min="0" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="goalProtein" type="number" min="0" value="0"></div></div>
-      <button class="btn ghost" id="goalSave">保存每日目標</button>
+      <div class="home-section-title">營養日曆</div>
+      <div class="nutrition-calendar">
+        <div class="nutrition-calendar-head"><button class="icon-btn" id="mealPrevMonth" aria-label="上個月">‹</button><strong id="mealCalendarTitle">本月</strong><button class="icon-btn" id="mealNextMonth" aria-label="下個月">›</button></div>
+        <div class="nutrition-calendar-grid nutrition-weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+        <div class="nutrition-calendar-grid" id="mealCalendarDays"></div>
+        <div class="nutrition-legend"><span>● 低於目標</span><span>● 接近目標</span><span>● 超過目標</span></div>
+      </div>
+      <div class="home-section-title" id="mealSelectedDateTitle">今日營養</div>
       <div id="mealSummary" class="result"></div><div id="mealList"></div>
+      <div class="home-section-title">每日營養目標</div>
+      <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="goalCalories" type="number" min="0" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="goalProtein" type="number" min="0" value="0"></div></div>
+      <div class="row"><div style="flex:1"><label>碳水 g（選填）</label><input id="goalCarbs" type="number" min="0" value="0"></div><div style="flex:1"><label>脂肪 g（選填）</label><input id="goalFat" type="number" min="0" value="0"></div></div>
+      <button class="btn ghost" id="goalSave">保存每日目標</button>
     </div>
   </section>
   <div class="scrim" id="scrim"></div>
@@ -3933,27 +3942,80 @@ function applyMealEstimate(reply){
     return true;
   }catch(e){document.querySelector('#mealResult').textContent='營養資料格式未能解析，請按聊天回覆手動填寫。';return false;}
 }
+let mealSelectedDate = new Date();
+let mealCalendarMonth = new Date(new Date().getFullYear(),new Date().getMonth(),1);
+const mealLocalDate = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const mealEsc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function openMobicusMeals(){
   openSheet('mobicusMealsSheet');
   const g=await fetch('/api/mobicus/nutrition/goals').then(r=>r.json()).catch(()=>({goals:{}}));
   document.querySelector('#goalCalories').value=g.goals?.calories||0;
   document.querySelector('#goalProtein').value=g.goals?.protein_g||0;
+  document.querySelector('#goalCarbs').value=g.goals?.carbs_g||0;
+  document.querySelector('#goalFat').value=g.goals?.fat_g||0;
+  mealSelectedDate=new Date();
+  mealCalendarMonth=new Date(mealSelectedDate.getFullYear(),mealSelectedDate.getMonth(),1);
   await loadMobicusMeals();
 }
+async function renderMealCalendar(){
+  const from=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth(),1);
+  const to=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth()+1,0);
+  const a=mealLocalDate(from),b=mealLocalDate(to);
+  const [res,goalRes]=await Promise.all([
+    fetch('/api/mobicus/nutrition/summary?from='+a+'&to='+b).then(r=>r.json()),
+    fetch('/api/mobicus/nutrition/goals').then(r=>r.json())
+  ]);
+  const daily=new Map((res.daily||[]).map(x=>[x.meal_date,x]));
+  const goals=goalRes.goals||{};
+  const grid=document.querySelector('#mealCalendarDays');grid.innerHTML='';
+  document.querySelector('#mealCalendarTitle').textContent=mealCalendarMonth.toLocaleDateString('zh-HK',{year:'numeric',month:'long'});
+  const offset=from.getDay();
+  for(let i=0;i<offset;i++){const blank=document.createElement('div');blank.className='nutrition-day blank';grid.appendChild(blank);}
+  for(let day=1;day<=to.getDate();day++){
+    const d=new Date(from.getFullYear(),from.getMonth(),day),key=mealLocalDate(d),entry=daily.get(key);
+    const cell=document.createElement('button');cell.type='button';cell.className='nutrition-day'+(key===mealLocalDate(mealSelectedDate)?' selected':'');
+    const n=document.createElement('strong');n.textContent=day;cell.appendChild(n);
+    if(entry&&Number(entry.meals)>0){
+      const cal=document.createElement('small');cal.textContent=Math.round(entry.calories)+' kcal';cell.appendChild(cal);
+      const protein=document.createElement('small');protein.textContent='P '+Math.round(entry.protein_g*10)/10+'g';cell.appendChild(protein);
+      const target=Number(goals.calories||0),ratio=target>0?Number(entry.calories)/target:null;
+      const dot=document.createElement('i');dot.className='nutrition-dot '+(ratio===null?'unknown':ratio<0.9?'low':ratio<=1.1?'ok':'high');cell.appendChild(dot);
+    }else{const empty=document.createElement('small');empty.textContent='—';cell.appendChild(empty);}
+    cell.onclick=async()=>{mealSelectedDate=d;await loadMobicusMeals();};
+    grid.appendChild(cell);
+  }
+}
 async function loadMobicusMeals(){
-  const day=new Date().toISOString().slice(0,10);
+  const day=mealLocalDate(mealSelectedDate);
   const [m,s]=await Promise.all([
     fetch('/api/mobicus/meals?date='+day).then(r=>r.json()),
     fetch('/api/mobicus/nutrition/summary?from='+day+'&to='+day).then(r=>r.json())
   ]);
+  await renderMealCalendar();
+  document.querySelector('#mealSelectedDateTitle').textContent=mealSelectedDate.toLocaleDateString('zh-HK',{month:'long',day:'numeric'})+' 飲食紀錄';
   const box=document.querySelector('#mealList');box.innerHTML='';
-  (m.meals||[]).forEach(x=>{const row=el('div','clock-item');row.appendChild(el('div',null,(x.meal_type||'餐點')+' · '+x.calories+' kcal · 蛋白質 '+x.protein_g+'g'));row.appendChild(el('small',null,(x.foods||[]).map(f=>typeof f==='string'?f:(f.name||JSON.stringify(f))).join('、')));box.appendChild(row);});
+  (m.meals||[]).forEach(x=>{
+    const row=el('div','clock-item');
+    row.appendChild(el('div',null,(x.meal_type||'餐點')+' · '+Math.round(x.calories)+' kcal · 蛋白質 '+x.protein_g+'g'));
+    row.appendChild(el('small',null,(x.foods||[]).map(f=>typeof f==='string'?f:[f.name,f.portion].filter(Boolean).join(' ')).join('、')));
+    box.appendChild(row);
+  });
   const t=s.totals||{},g=s.goals||{};
-  document.querySelector('#mealSummary').textContent='今日合計：'+Math.round(t.calories||0)+' kcal · 蛋白質 '+(t.protein_g||0)+'g；目標：'+(g.calories||'未設定')+' kcal / '+(g.protein_g||'未設定')+'g 蛋白質。';
+  const compare=(value,target,unit)=>{if(!Number(target))return '未設定目標';const pct=Math.round(Number(value||0)/Number(target)*100);return pct+'% 目標 · '+(pct<90?'偏低':pct<=110?'接近目標':'超出目標');};
+  const summary=document.querySelector('#mealSummary');summary.innerHTML='';
+  const lines=[
+    ['熱量',Math.round(t.calories||0)+' / '+(g.calories||'—')+' kcal',compare(t.calories,g.calories)],
+    ['蛋白質',Math.round((t.protein_g||0)*10)/10+' / '+(g.protein_g||'—')+' g',compare(t.protein_g,g.protein_g)],
+    ['碳水',Math.round((t.carbs_g||0)*10)/10+' / '+(g.carbs_g||'—')+' g',compare(t.carbs_g,g.carbs_g)],
+    ['脂肪',Math.round((t.fat_g||0)*10)/10+' / '+(g.fat_g||'—')+' g',compare(t.fat_g,g.fat_g)]
+  ];
+  lines.forEach(([label,value,status])=>{const line=el('div','nutrition-summary-line');line.appendChild(el('strong',null,label));line.appendChild(el('span',null,value));line.appendChild(el('small',null,status));summary.appendChild(line);});
 }
+document.querySelector('#mealPrevMonth').onclick=async()=>{mealCalendarMonth=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth()-1,1);await renderMealCalendar();};
+document.querySelector('#mealNextMonth').onclick=async()=>{mealCalendarMonth=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth()+1,1);await renderMealCalendar();};
 document.querySelector('#mealSave').onclick=async()=>{
-  const foods=document.querySelector('#mealFoods').value.split(/[，,、\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name}));
-  const body={meal_date:new Date().toISOString().slice(0,10),meal_type:document.querySelector('#mealType').value,foods,
+  const foods=document.querySelector('#mealFoods').value.split(/[，,、\\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name}));
+  const body={meal_date:mealLocalDate(mealSelectedDate),meal_type:document.querySelector('#mealType').value,foods,
     calories:Number(document.querySelector('#mealCalories').value||0),protein_g:Number(document.querySelector('#mealProtein').value||0),
     carbs_g:Number(document.querySelector('#mealCarbs').value||0),fat_g:Number(document.querySelector('#mealFat').value||0),confirmed:true};
   const r=await fetch('/api/mobicus/meals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -3961,7 +4023,8 @@ document.querySelector('#mealSave').onclick=async()=>{
   if(r.ok){document.querySelector('#mealFoods').value='';await loadMobicusMeals();}
 };
 document.querySelector('#goalSave').onclick=async()=>{
-  const body={calories:Number(document.querySelector('#goalCalories').value||0),protein_g:Number(document.querySelector('#goalProtein').value||0)};
+  const body={calories:Number(document.querySelector('#goalCalories').value||0),protein_g:Number(document.querySelector('#goalProtein').value||0),
+    carbs_g:Number(document.querySelector('#goalCarbs').value||0),fat_g:Number(document.querySelector('#goalFat').value||0)};
   const r=await fetch('/api/mobicus/nutrition/goals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json();document.querySelector('#mealResult').textContent=r.ok?'每日目標已保存。':(j.error||'保存失敗');await loadMobicusMeals();
 };
