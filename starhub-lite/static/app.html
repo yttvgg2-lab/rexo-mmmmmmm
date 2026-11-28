@@ -3985,10 +3985,11 @@ document.querySelector('#dailyEnglishDone').onclick=async()=>{
   try{await dailyPost({action:'session',field:'english_completed',value:true});await dailyPost({action:'session',field:'planning_started',value:true,review_at:dailyReviewTimestamp()});await loadDailyPlan();startDailyPlanningChat();}
   catch(e){alert(e.message);}
 };
-function startDailyPlanningChat(){
+async function startDailyPlanningChat(){
   closeSheet('dailyEnglishSheet');scrim.classList.remove('show');showView('chat');
   const promptText='我已完成今天的 Daily English。請開始今天的 Daily Planning 對話：先自然地問我今天需要處理甚麼、有哪些期限或已延期事項；一次問一個問題。收到我的回答後，幫我整理優先次序、拆分下一步及建議時間。先提出任務草案，不要自行建立、修改、延期、刪除或標記完成任何任務；必須先讓我確認。完成規劃後，幫我安排適應性提醒及晚間回顧。';
   input.value=promptText;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
+  await send();
 }
 document.querySelector('#dailyStartPlanning').onclick=async()=>{
   try{await dailyPost({action:'session',field:'planning_started',value:true,review_at:dailyReviewTimestamp()});startDailyPlanningChat();}
@@ -4016,7 +4017,7 @@ document.querySelector('#dailyEveningReview').onclick=async()=>{
   try{await dailyPost({action:'session',field:'evening_reviewed',value:true});await loadDailyPlan();
     closeSheet('dailyEnglishSheet');scrim.classList.remove('show');showView('chat');
     input.value='請帶我進行今天的晚間回顧。請逐項檢視今日任務：哪些已完成、哪些未完成、原因是甚麼、哪些需要我確認延期至明天。請先提出建議，不要自行修改任務。最後整理明日最重要的三件事。';
-    input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
+    input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();await send();
   }catch(e){alert(e.message);}
 };
 
