@@ -142,7 +142,8 @@ def main() -> int:
                     ("training", "trainingSheet"),
                     ("hub", "hubSheet"),
                 ):
-                    page.locator(f'#appGrid [data-go="{destination}"]').click()
+                    source_selector = ".home-feature-grid" if destination in ("archive", "training", "hub") else "#appGrid"
+                    page.locator(f'{source_selector} [data-go="{destination}"]').click()
                     page.locator(f"#{sheet_id}").wait_for(state="visible", timeout=8000)
                     page.locator(f'#{sheet_id} [data-close="{sheet_id}"]').click()
                     page.wait_for_function(
