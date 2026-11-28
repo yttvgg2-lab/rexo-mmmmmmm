@@ -50,6 +50,8 @@
 
 These are static checks only. They do not replace browser testing or the project's full self-test.
 
+A generated ZIP was extracted into an isolated local test directory. The app started on a temporary local port, `/api/health` returned HTTP 200, and `/mio-ios.css` returned HTTP 200 with `Content-Type: text/css; charset=utf-8`. Chromium automation in this environment was blocked by the browser's administrator policy (`ERR_BLOCKED_BY_ADMINISTRATOR`), so actual visual browser acceptance remains pending.
+
 ## Remaining work before release
 
 1. Complete the visual and interaction pass for every existing feature surface, including Podcast, Companion, Daily English, Memory Center, Archive, Training Slip, Device Hub, MCP, settings, administrator login and mobile/desktop layouts.
