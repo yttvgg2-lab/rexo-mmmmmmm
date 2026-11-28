@@ -45,6 +45,7 @@ class CompactionTests(unittest.TestCase):
     def test_current_day_compacts_after_twenty_messages(self):
         self.insert_messages("2026-11-28",20)
         now=datetime(2026,11,28,20,0,tzinfo=ZoneInfo("Asia/Singapore"))
+        mobicus_compaction.process_compaction_tick(self.db,self.fake_llm,now)
         result=mobicus_compaction.process_compaction_tick(self.db,self.fake_llm,now)
         self.assertEqual(result["status"],"segment_created")
         c=self.db()
