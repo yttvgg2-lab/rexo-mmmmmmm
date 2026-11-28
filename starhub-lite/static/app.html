@@ -675,6 +675,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="meals"><i style="background:#22c55e">🥗</i><span>飲食紀錄</span></button>
       <button class="appicon" data-go="daily"><i style="background:#6366f1">🌤️</i><span>Daily English</span></button>
       <button class="appicon" data-go="companion"><i style="background:#ec4899">💞</i><span>Companion</span></button>
+      <button class="appicon" data-go="podcast"><i style="background:#0f766e">🎧</i><span>Podcast</span></button>
       <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
       <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
     </div>
@@ -712,6 +713,36 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <button id="memBtn"></button><button id="focusBtn"></button><button id="voiceBtn"></button>
     <button id="mcpBtn"></button><button id="codeBtn"></button><button id="thoughtBtn"></button>
   </div>
+  <section class="sheet tall" id="podcastSheet" aria-label="Podcast">
+    <div class="sheet-head"><h2>Podcast · 每日一集</h2><div class="spacer"></div><button class="icon-btn" data-close="podcastSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">每天完成一集。可暫停後繼續；完成後今天不會再計入第二集。播放結束不會自動跳到下一集。</p>
+      <div id="podcastDailyStatus" class="result">載入每日紀錄…</div>
+      <div id="podcastPlayerArea" hidden>
+        <strong id="podcastNowTitle">—</strong>
+        <audio id="podcastAudio" controls preload="metadata" style="width:100%;margin-top:10px"></audio>
+        <div class="hint" id="podcastPlayerHint" style="text-align:left"></div>
+      </div>
+      <div class="home-section-title">Episodes</div>
+      <div id="podcastEpisodeList"><div class="empty">載入中…</div></div>
+      <details style="margin-top:14px">
+        <summary style="cursor:pointer;font-weight:600">管理 Podcast Channel / Episode</summary>
+        <label>Channel 名稱</label><input id="podcastChannelTitle" maxlength="120" placeholder="例如：Daily English">
+        <label>Channel URL（可留空）</label><input id="podcastChannelUrl" type="url" placeholder="https://example.com/feed">
+        <label>簡介</label><textarea id="podcastChannelDescription" rows="2"></textarea>
+        <button class="btn ghost" id="podcastAddChannel">新增 Channel</button>
+        <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+        <label>Episode 名稱</label><input id="podcastEpisodeTitle" maxlength="200" placeholder="例如：IELTS Speaking Practice">
+        <label>Channel</label><select id="podcastEpisodeChannel"><option value="">未分類</option></select>
+        <label>Audio URL（直接音訊檔，HTTPS）</label><input id="podcastAudioUrl" type="url" placeholder="https://cdn.example.com/episode.mp3">
+        <label>外部節目連結（可選）</label><input id="podcastExternalUrl" type="url" placeholder="https://podcasts.apple.com/...">
+        <label>長度（秒，可留空）</label><input id="podcastDuration" type="number" min="1" max="86400" placeholder="例如 1200">
+        <label>簡介</label><textarea id="podcastEpisodeDescription" rows="2"></textarea>
+        <button class="btn" id="podcastAddEpisode">新增 Episode</button>
+        <div class="result" id="podcastManageResult"></div>
+      </details>
+    </div>
+  </section>
   <section class="sheet tall" id="clockSheet" aria-label="Clock tools">
     <div class="sheet-head"><h2>時間工具</h2><div class="spacer"></div><button class="icon-btn" data-close="clockSheet">✕</button></div>
     <div class="sheet-body">
@@ -4125,6 +4156,117 @@ async function decideCompanionProposal(id,action){
   }catch(e){alert(e.message);}
 }
 
+
+let podcastAudio=null, podcastCurrent=null, podcastProgressTimer=null, podcastLastSaved=0;
+function podcastLocalDate(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+async function podcastRequest(action,extra={}){
+  const r=await fetch('/api/mobicus/podcast',{method:action==='load'?'GET':'POST',
+    headers:action==='load'?{}:{'Content-Type':'application/json'},
+    credentials:'same-origin',cache:'no-store',
+    body:action==='load'?undefined:JSON.stringify({action,...extra})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'Podcast request failed');return j;
+}
+function podcastEsc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function openMobicusPodcast(){
+  openSheet('podcastSheet');
+  await loadMobicusPodcast();
+}
+async function loadMobicusPodcast(){
+  const status=$('#podcastDailyStatus'),list=$('#podcastEpisodeList');
+  try{
+    const j=await fetch('/api/mobicus/podcast?date='+encodeURIComponent(podcastLocalDate()),{cache:'no-store',credentials:'same-origin'}).then(async r=>{const x=await r.json();if(!r.ok)throw new Error(x.error||'Load failed');return x;});
+    const daily=j.daily;
+    status.className=daily?.status==='completed'?'result ok':'result';
+    status.textContent=daily?.status==='completed'
+      ?'今日已完成一集：'+daily.episode_title+'。今日 Podcast 已鎖定。'
+      :daily?'今日已選定：'+daily.episode_title+'。可繼續上次進度。'
+      :'今日尚未完成 Podcast。請選擇一集開始。';
+    $('#podcastEpisodeChannel').innerHTML='<option value="">未分類</option>'+j.channels.map(x=>'<option value="'+x.id+'">'+podcastEsc(x.title)+'</option>').join('');
+    list.innerHTML=j.episodes.length?j.episodes.map(x=>{
+      const selected=daily&&Number(daily.episode_id)===Number(x.id);
+      const disabled=!!daily&&Number(daily.episode_id)!==Number(x.id)||daily?.status==='completed';
+      return '<div class="mem"><p><strong>'+podcastEsc(x.title)+'</strong></p><div class="hint" style="text-align:left">'+podcastEsc(x.channel_title||'未分類')+' · '+podcastEsc(x.description||'')+'</div>'+
+        '<button class="mini" data-podcast-play="'+x.id+'" '+(disabled?'disabled':'')+'>'+(selected?'繼續播放':'選擇並播放')+'</button>'+
+        (x.external_url?'<a href="'+podcastEsc(x.external_url)+'" target="_blank" rel="noopener noreferrer" style="margin-left:10px">外部連結</a>':'')+'</div>';
+    }).join(''):'<div class="empty">尚未新增 Episode。可在下方管理區加入。</div>';
+    list.querySelectorAll('[data-podcast-play]').forEach(b=>b.addEventListener('click',()=>startMobicusPodcast(Number(b.dataset.podcastPlay),j)));
+    if(daily&&daily.status==='in_progress'){
+      podcastCurrent=j.episodes.find(x=>Number(x.id)===Number(daily.episode_id))||null;
+      if(podcastCurrent)preparePodcastPlayer(podcastCurrent,daily.position_seconds||0);
+    }else if(daily?.status==='completed'){
+      $('#podcastPlayerArea').hidden=true;
+    }
+  }catch(e){status.className='result bad';status.textContent=e.message;}
+}
+function preparePodcastPlayer(ep,position=0){
+  const audio=$('#podcastAudio');
+  if(podcastAudio&&podcastAudio!==audio){podcastAudio.pause();podcastAudio.removeAttribute('src');}
+  podcastAudio=audio;podcastCurrent=ep;podcastLastSaved=0;
+  audio.loop=false;audio.autoplay=false;audio.src=ep.audio_url;
+  audio.currentTime=Math.max(0,Number(position)||0);
+  $('#podcastNowTitle').textContent=ep.title;
+  $('#podcastPlayerArea').hidden=false;
+  $('#podcastPlayerHint').textContent='播放完畢會停止，不會自動播放下一集。iPhone 鎖定畫面控制視乎 Safari / iOS 支援情況。';
+  if('mediaSession' in navigator){
+    try{navigator.mediaSession.metadata=new MediaMetadata({title:ep.title,artist:ep.channel_title||'Mobicus Podcast',album:'Mobicus'});}catch(e){}
+    navigator.mediaSession.setActionHandler('play',()=>audio.play().catch(()=>{}));
+    navigator.mediaSession.setActionHandler('pause',()=>audio.pause());
+    navigator.mediaSession.setActionHandler('seekbackward',()=>audio.currentTime=Math.max(0,audio.currentTime-15));
+    navigator.mediaSession.setActionHandler('seekforward',()=>audio.currentTime=Math.min(audio.duration||Infinity,audio.currentTime+15));
+  }
+  audio.ontimeupdate=()=>{
+    if(!podcastCurrent||!Number.isFinite(audio.currentTime))return;
+    if(audio.currentTime-podcastLastSaved>=10){podcastLastSaved=audio.currentTime;savePodcastProgress(false);}
+  };
+  audio.onpause=()=>savePodcastProgress(false);
+  audio.onended=async()=>{
+    try{
+      await podcastRequest('complete',{local_date:podcastLocalDate(),episode_id:ep.id,
+        position_seconds:audio.duration||audio.currentTime,duration_seconds:audio.duration||ep.duration_seconds||0});
+      $('#podcastDailyStatus').className='result ok';
+      $('#podcastDailyStatus').textContent='今日已完成一集：'+ep.title+'。今日 Podcast 已鎖定。';
+      audio.pause();audio.removeAttribute('src');$('#podcastPlayerArea').hidden=true;
+      await loadMobicusPodcast();
+    }catch(e){$('#podcastDailyStatus').className='result bad';$('#podcastDailyStatus').textContent='完成紀錄失敗：'+e.message;}
+  };
+}
+async function savePodcastProgress(force){
+  if(!podcastCurrent||!podcastAudio||!Number.isFinite(podcastAudio.currentTime))return;
+  try{await podcastRequest('progress',{local_date:podcastLocalDate(),episode_id:podcastCurrent.id,
+    position_seconds:podcastAudio.currentTime,duration_seconds:podcastAudio.duration||podcastCurrent.duration_seconds||0});}catch(e){}
+}
+async function startMobicusPodcast(id,data){
+  try{
+    const daily=data.daily;
+    const ep=data.episodes.find(x=>Number(x.id)===id);
+    if(!ep)throw new Error('Episode not found');
+    if(daily&&Number(daily.episode_id)!==id)throw new Error('今日已選定另一集');
+    if(daily?.status==='completed')throw new Error('今日已完成 Podcast');
+    await podcastRequest('start',{local_date:podcastLocalDate(),episode_id:id});
+    preparePodcastPlayer(ep,daily?.position_seconds||0);
+    await podcastAudio.play();
+    await loadMobicusPodcast();
+  }catch(e){$('#podcastDailyStatus').className='result bad';$('#podcastDailyStatus').textContent=e.message;}
+}
+$('#podcastAddChannel').addEventListener('click',async()=>{
+  const out=$('#podcastManageResult');try{
+    await podcastRequest('add_channel',{title:$('#podcastChannelTitle').value,description:$('#podcastChannelDescription').value,source_url:$('#podcastChannelUrl').value});
+    out.className='result ok';out.textContent='Channel 已新增。';$('#podcastChannelTitle').value='';await loadMobicusPodcast();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+$('#podcastAddEpisode').addEventListener('click',async()=>{
+  const out=$('#podcastManageResult');try{
+    await podcastRequest('add_episode',{title:$('#podcastEpisodeTitle').value,channel_id:$('#podcastEpisodeChannel').value||null,
+      audio_url:$('#podcastAudioUrl').value,external_url:$('#podcastExternalUrl').value,
+      duration_seconds:$('#podcastDuration').value?Number($('#podcastDuration').value):null,
+      description:$('#podcastEpisodeDescription').value});
+    out.className='result ok';out.textContent='Episode 已新增。';$('#podcastEpisodeTitle').value='';await loadMobicusPodcast();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+
 async function openDailyEnglish(){
   openSheet('dailyEnglishSheet');
   await Promise.all([loadDailyPlan(),loadSereinMemorySettings()]);
@@ -4604,6 +4746,7 @@ function initStarHub(){
     if (go === 'meals'){ openMobicusMeals(); return; }
     if (go === 'daily'){ openDailyEnglish(); return; }
     if (go === 'companion'){ openCompanionStudio(); return; }
+    if (go === 'podcast'){ openMobicusPodcast(); return; }
     if (go === 'archive'){ openSheet('archiveSheet'); loadArchive(); return; }
     if (go === 'training'){ openSheet('trainingSheet'); loadTrainingSlips(); return; }
     if (go === 'hub'){ openSheet('hubSheet'); loadDeviceHub(); return; }
