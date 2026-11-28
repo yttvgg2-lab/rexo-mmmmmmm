@@ -798,7 +798,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <label style="display:flex;align-items:center;gap:9px"><input id="sereinMemoryEnabled" type="checkbox"> 啟用 Serein 外部記憶</label>
       <label for="sereinMemoryUrl">Serein 網址（根網址，不加 /v1）</label><input id="sereinMemoryUrl" type="url" placeholder="https://your-serein-domain.example">
       <label for="sereinMemoryKey">Serein Gateway Key</label><input id="sereinMemoryKey" type="password" autocomplete="new-password" placeholder="貼上 Serein Gateway Key（留空保留原設定）">
-      <button class="btn" id="sereinMemorySave">儲存 Serein 連線</button><div class="result" id="sereinMemoryStatus"></div>
+      <button class="btn" id="sereinMemorySave">儲存 Serein 連線</button><button class="btn ghost" id="sereinMemoryTest">測試已保存的連線</button><div class="result" id="sereinMemoryStatus"></div>
       <div class="home-section-title">Evening Review</div>
       <p style="font-size:13px;line-height:1.6;color:var(--muted)">晚間提醒會引導你回顧已完成、未完成及明日待辦。提醒送達依賴 Mobicus 伺服器推送及裝置通知權限。</p>
       <button class="btn ghost" id="dailyEveningReview">開始晚間回顧</button>
@@ -3950,6 +3950,19 @@ document.querySelector('#sereinMemorySave').onclick=async()=>{
     out.className='result ok';
     out.textContent=j.enabled?'Serein 連線設定已保存。下一輪聊天會嘗試檢索並同步對話。':'Serein 記憶已停用；原有記憶資料不會刪除。';
     await loadSereinMemorySettings();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#sereinMemoryTest').onclick=async()=>{
+  const out=document.querySelector('#sereinMemoryStatus');
+  out.className='result';out.textContent='正在測試已保存的 Serein 連線…';
+  try{
+    const r=await fetch('/api/mobicus/serein-memory/test',{cache:'no-store'});
+    const j=await r.json();
+    if(!r.ok||!j.ok)throw new Error(j.error||'Serein 連線測試失敗');
+    out.className=j.semantic_configured&&!j.read_only?'result ok':'result';
+    out.textContent=j.semantic_configured&&!j.read_only
+      ?'連線成功：Gateway Key 有效，Serein 可寫入，語意檢索已配置。'
+      :'連線成功，但 Serein 尚未同時滿足可寫入及語意檢索就緒條件。';
   }catch(e){out.className='result bad';out.textContent=e.message;}
 };
 let dailyPlanCache={date:'',tasks:[],session:{}};
