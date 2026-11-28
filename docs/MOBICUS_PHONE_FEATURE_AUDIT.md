@@ -15,7 +15,7 @@ This audit is based on the current `mio-ios-redesign` source branch. It distingu
 
 | Area | Existing implementation | Remaining gap |
 |---|---|---|
-| Roles | `roles` table and role editor/save/assign APIs; name, tag, persona, opening text, color | Avatar/media, richer profile fields, player masks, per-role API profile, background, context limit, voice/sticker configuration |
+| Roles | `roles` table and role editor/save/assign APIs; now includes additive avatar URL, bio, persona, opening, core setting, character long-term memory and per-role context turns | Player masks, dedicated contacts/inbox surface, per-role API profile, background, voice/sticker configuration |
 | Conversations | Separate conversations, active conversation, rename/delete, role assignment | Contact-centric inbox and per-contact chat settings |
 | Messages | Text, uploads/attachments, quote/reply metadata, edit, soft-delete/archive, context start, branch, streaming | Recall semantics, forward, translate, richer action history, group attachment/actions, unified parser |
 | Group chat | `mobicus_groups`, members, messages; AI role rotation and @mention selection | User/contact participants, media, group-specific role controls and message operations |
@@ -30,6 +30,7 @@ This audit is based on the current `mio-ios-redesign` source branch. It distingu
 ## Delivery sequence
 
 ### A. Contact and character profile foundation
+**In progress on the development branch.** Implemented additively: avatar URL, bio, core setting, character long-term memory and configurable 2–30 context turns. Existing role IDs and old databases are preserved; migration uses guarded column checks.
 1. Extend role profiles additively: avatar reference, short bio, background/theme reference, context window, optional API profile ID, voice settings JSON, sticker-library reference, core setting and long-term memory reference.
 2. Add a contacts view over roles without duplicating role records.
 3. Add player identity/mask profiles as a separate user-owned table; selecting a mask changes prompt context, not account authentication.
