@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "mobicus_messaging.py", "persona.md", "static", "dev"]
+COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "mobicus_messaging.py", "mobicus_podcast.py", "mobicus_compaction.py", "mobicus_schedules.py", "persona.md", "static", "dev"]
 
 passed, failed = [], []
 
@@ -127,8 +127,24 @@ class Env:
             "LLM_API_BASE": f"http://127.0.0.1:{self.llm_port}/v1",
             "LLM_API_KEY": "test-key",
             "LLM_MODEL": "mock",
+            "GEMINI_API_KEY": "test-key",
             "MOCK_DELAY": "0",
         })
+        # Seed an isolated OpenAI-compatible mock profile before app startup.
+        # This prevents CI runner secrets or production provider defaults from
+        # being used by the mock integration tests.
+        con = sqlite3.connect(os.path.join(self.dir, "memory.db"))
+        con.execute("CREATE TABLE settings (k TEXT PRIMARY KEY, v TEXT)")
+        con.executemany("INSERT INTO settings(k,v) VALUES(?,?)", [
+            ("provider", "openai"),
+            ("api_base", f"http://127.0.0.1:{self.llm_port}/v1"),
+            ("api_key", "test-key"),
+            ("openai_api_key", "test-key"),
+            ("model", "mock"),
+            ("gateway_fallbacks", "[]"),
+        ])
+        con.commit()
+        con.close()
 
     @property
     def base(self):
@@ -470,24 +486,102 @@ def test_shell(env):
 def test_roles(env):
     roles = get(env.base + "/api/roles")
     check("角色清單有預設", bool(roles.get("roles")), roles)
-    st, r = post(env.base + "/api/roles/save", {
-        "name": "測試角色", "tag": "嘴硬", "persona": "你叫測試角色，講話極短。",
-        "opening": "返嚟啦。"})
-    check("新增角色", r.get("ok") is True, r)
-    rid = r.get("id")
+
+    st, first = post(env.base + "/api/roles/save", {
+        "name": "測試角色甲", "tag": "嘴硬", "persona": "你叫測試角色甲，講話極短。",
+        "opening": "甲：返嚟啦。"})
+    rid = first.get("id")
+    cid_from_save = first.get("conversation_id")
+    check("新增角色時自動建立專屬聊天視窗",
+          st == 200 and first.get("ok") is True and bool(cid_from_save), first)
+
+    st, second = post(env.base + "/api/roles/save", {
+        "name": "測試角色乙", "tag": "冷靜", "persona": "你叫測試角色乙。",
+        "opening": "乙：你好。"})
+    other_rid = second.get("id")
+    other_cid = second.get("conversation_id")
+    check("第二個角色有獨立聊天視窗",
+          st == 200 and second.get("ok") is True and other_cid != cid_from_save, second)
+
     st, conv = post(env.base + "/api/conversations", {"title": "角色對話", "role_id": rid})
     cid = conv.get("id")
+    check("重開角色會返回原本聊天視窗而不重複建立",
+          st == 200 and cid == cid_from_save and conv.get("existing") is True, conv)
     msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
-    check("開場白自動入對話", any(m["role"] == "assistant" and m["content"] == "返嚟啦。" for m in msgs), msgs[:2])
-    ev = sse(env.base + "/api/chat", {"text": "你叫咩名", "conversation_id": cid,
-                                     "client_turn_id": "role1"})
-    check("角色對話有回覆", any(e["type"] == "done" for e in ev), ev[-2:])
-    led = get(env.base + f"/api/ledger?conv={cid}")
-    check("人格注入咗角色設定", "測試角色" in (led.get("system") or ""), (led.get("system") or "")[:120])
-    st, r = post(env.base + "/api/conversations/active", {"id": 1})
-    st, r = post(env.base + "/api/roles/delete", {"id": rid})
-    check("刪除角色", r.get("ok") is True, r)
+    check("開場白自動入對話",
+          any(m["role"] == "assistant" and m["content"] == "甲：返嚟啦。" for m in msgs), msgs[:2])
 
+    st, generic = post(env.base + "/api/conversations", {"title": "普通對話"})
+    generic_id = generic.get("id")
+    st, assigned = post(env.base + "/api/roles/assign", {
+        "role_id": rid, "conversation_id": generic_id})
+    conv_list = get(env.base + "/api/conversations")
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    generic_role = con.execute("SELECT role_id FROM conversations WHERE id=?", (generic_id,)).fetchone()
+    con.close()
+    check("點選角色會切換到角色自己的視窗，而不是重新指派普通對話",
+          st == 200 and assigned.get("conversation_id") == cid
+          and conv_list.get("active") == cid and generic_role == (None,),
+          {"assigned": assigned, "active": conv_list.get("active"), "generic_role": generic_role})
+
+    # Seed two same-keyword memories to prove character-specific retrieval.
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    for role_id, summary in ((rid, "ROLE_ONE_PRIVATE_MEMORY"),
+                             (other_rid, "ROLE_TWO_PRIVATE_MEMORY")):
+        cur = con.execute(
+            "INSERT INTO memory_entries(role_id,summary,detail) VALUES(?,?,?)",
+            (role_id, summary, "private test detail"))
+        con.execute(
+            "INSERT INTO memory_tags(entry_id,axis,tag) VALUES(?,?,?)",
+            (cur.lastrowid, "keyword", "character_scope_probe"))
+    con.commit()
+    con.close()
+
+    ev = sse(env.base + "/api/chat", {"text": "character_scope_probe", "conversation_id": cid,
+                                     "client_turn_id": "role-scope-a"})
+    check("角色甲聊天有回覆", any(e["type"] == "done" for e in ev), ev[-2:])
+    led = get(env.base + f"/api/ledger?conv={cid}")
+    memories_a = led.get("memories") or []
+    check("角色甲只召回自己的長期記憶",
+          any("ROLE_ONE_PRIVATE_MEMORY" in x for x in memories_a)
+          and not any("ROLE_TWO_PRIVATE_MEMORY" in x for x in memories_a), memories_a)
+
+    ev = sse(env.base + "/api/chat", {"text": "character_scope_probe", "conversation_id": other_cid,
+                                     "client_turn_id": "role-scope-b"})
+    check("角色乙聊天有回覆", any(e["type"] == "done" for e in ev), ev[-2:])
+    led_b = get(env.base + f"/api/ledger?conv={other_cid}")
+    memories_b = led_b.get("memories") or []
+    check("角色乙只召回自己的長期記憶",
+          any("ROLE_TWO_PRIVATE_MEMORY" in x for x in memories_b)
+          and not any("ROLE_ONE_PRIVATE_MEMORY" in x for x in memories_b), memories_b)
+
+    msgs = get(env.base + f"/api/messages?conv={cid}")["messages"]
+    source_user = next(m for m in msgs if m["role"] == "user" and m["content"] == "character_scope_probe")
+    st, branch = post(env.base + "/api/message/branch", {"id": source_user["id"]})
+    branch_id = branch.get("id")
+    con = sqlite3.connect(os.path.join(env.dir, "memory.db"))
+    branch_row = con.execute(
+        "SELECT role_id,branch_of FROM conversations WHERE id=?", (branch_id,)).fetchone()
+    con.close()
+    check("角色分支保留角色 ID 並指向原本主對話",
+          st == 200 and branch_row == (rid, cid), {"branch": branch, "row": branch_row})
+
+    st, cannot_delete = post(env.base + "/api/conversations/delete", {"id": cid})
+    check("角色主要聊天視窗不能被誤刪", st == 400 and not cannot_delete.get("ok"), cannot_delete)
+    st, invalid_active = post(env.base + "/api/conversations/active", {"id": 99999999})
+    check("拒絕不存在的 active conversation ID", st == 404, invalid_active)
+
+    st, r = post(env.base + "/api/roles/delete", {"id": rid})
+    check("角色停用後保留角色資料及舊聊天", r.get("ok") is True, r)
+    ev = sse(env.base + "/api/chat", {"text": "停用後仍使用原本人格", "conversation_id": cid,
+                                     "client_turn_id": "role-inactive"})
+    led_inactive = get(env.base + f"/api/ledger?conv={cid}")
+    check("角色停用不會令舊對話 fallback 到其他角色",
+          any(e["type"] == "done" for e in ev)
+          and "測試角色甲" in (led_inactive.get("system") or ""), led_inactive.get("system", "")[:180])
+
+    post(env.base + "/api/roles/delete", {"id": other_rid})
+    post(env.base + "/api/conversations/active", {"id": 1})
 
 def test_lore(env):
     st, r = post(env.base + "/api/lore/save", {
@@ -611,8 +705,9 @@ def test_admin_auth():
 
 
 def test_migration():
-    """舊 schema 升級：加欄但舊資料完整。"""
+    """舊 schema 升級：保留資料／設定，建立 Mobicus 新表，並可重複啟動。"""
     d = tempfile.mkdtemp(prefix="starhub-migrate-")
+    p = None
     try:
         for item in COPY:
             src = os.path.join(ROOT, item)
@@ -624,21 +719,63 @@ def test_migration():
         con = sqlite3.connect(os.path.join(d, "memory.db"))
         con.executescript("""CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT,
             role TEXT NOT NULL, content TEXT NOT NULL, thought TEXT, created_at TEXT);
-            INSERT INTO messages(role, content) VALUES('user','舊資料');""")
+            INSERT INTO messages(role, content) VALUES('user','舊資料');
+            CREATE TABLE settings(k TEXT PRIMARY KEY,v TEXT);
+            INSERT INTO settings(k,v) VALUES('mobicus_timezone','Asia/Singapore');
+            INSERT INTO settings(k,v) VALUES('mobicus_compaction_model','migration-test-model');""")
         con.commit()
         con.close()
         port = free_port()
         env = dict(os.environ)
-        p = start([sys.executable, "app.py", "--port", str(port)], d, env, "migrate.log")
+        command = [sys.executable, "app.py", "--port", str(port)]
+        p = start(command, d, env, "migrate.log")
         ok = wait_health(f"http://127.0.0.1:{port}", 20)
         con = sqlite3.connect(os.path.join(d, "memory.db"))
         cols = [r[1] for r in con.execute("PRAGMA table_info(messages)")]
-        row = con.execute("SELECT content, archived FROM messages WHERE id=1").fetchone()
+        row = con.execute("SELECT content, archived, conversation_id FROM messages WHERE id=1").fetchone()
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        timezone_row = con.execute("SELECT v FROM settings WHERE k='mobicus_timezone'").fetchone()
+        model_row = con.execute("SELECT v FROM settings WHERE k='mobicus_compaction_model'").fetchone()
         con.close()
-        p.terminate()
-        check("舊 DB 自動加欄", {"user_thought", "thought_seen_at", "client_turn_id", "archived"} <= set(cols), cols)
-        check("舊資料完整", row and row[0] == "舊資料", row)
+        if p:
+            p.terminate()
+            p.wait(timeout=10)
+            p = None
+        check("舊 DB 自動加欄", {"user_thought", "thought_seen_at", "client_turn_id", "archived",
+                                  "conversation_id"} <= set(cols), cols)
+        check("舊訊息內容與對話歸屬完整", row and row[0] == "舊資料" and row[2] == 1, row)
+        required_tables = {"mobicus_persona_masks", "mobicus_relationship_events",
+                           "mobicus_daily_experiences", "mobicus_life_log",
+                           "mobicus_podcast_channels", "mobicus_podcast_episodes",
+                           "mobicus_podcast_daily", "mobicus_character_schedules",
+                           "mobicus_character_schedule_runs", "mobicus_compaction_jobs",
+                           "mobicus_compaction_days", "mobicus_message_receipts",
+                           "mobicus_followups", "mobicus_push_subscriptions"}
+        check("Mobicus Release 1 新表已建立", required_tables <= tables,
+              sorted(required_tables - tables))
+        check("既有 Mobicus timezone 設定保留",
+              timezone_row and timezone_row[0] == "Asia/Singapore", timezone_row)
+        check("既有 compaction model 設定保留",
+              model_row and model_row[0] == "migration-test-model", model_row)
+
+        # A second clean process start must be idempotent and retain all rows/settings.
+        p = start(command, d, env, "migrate-restart.log")
+        restarted = wait_health(f"http://127.0.0.1:{port}", 20)
+        con = sqlite3.connect(os.path.join(d, "memory.db"))
+        count = con.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        settings_count = con.execute("SELECT COUNT(*) FROM settings WHERE k IN "
+                                     "('mobicus_timezone','mobicus_compaction_model')").fetchone()[0]
+        con.close()
+        check("Mobicus 遷移後可再次啟動", ok and restarted, {"first": ok, "restart": restarted})
+        check("重啟後舊訊息沒有重複或遺失", count == 1, count)
+        check("重啟後既有設定仍然保留", settings_count == 2, settings_count)
     finally:
+        if p:
+            p.terminate()
+            try:
+                p.wait(timeout=10)
+            except Exception:
+                p.kill()
         shutil.rmtree(d, ignore_errors=True)
 
 
@@ -712,6 +849,11 @@ def test_mobicus_features(env):
                                {"content": "你好", "author_type": "user", "author_name": "使用者"})
         check("Mobicus Group：群組訊息保存", status == 201 and
               message.get("message", {}).get("content") == "你好", message)
+        spoof_status, spoof = post(env.base + f"/api/mobicus/groups/{gid}/messages",
+                                   {"content": "偽裝角色訊息", "author_type": "assistant",
+                                    "author_name": "管理員", "role_id": 999999})
+        check("Mobicus Group：拒絕用戶端偽裝 AI／系統身份",
+              spoof_status == 403 and "message" not in spoof, spoof)
         detail = get(env.base + f"/api/mobicus/groups/{gid}")
         check("Mobicus Group：群組資料讀取", len((detail.get("group") or {}).get("messages", [])) == 1, detail)
         status, role = post(env.base + "/api/roles/save",
@@ -723,6 +865,10 @@ def test_mobicus_features(env):
                                  {"role_id": role["id"]})
             check("Mobicus Group：加入 AI 角色", status == 200 and
                   len((added.get("group") or {}).get("members", [])) >= 2, added)
+            duplicate_status, duplicate = post(env.base + f"/api/mobicus/groups/{gid}/members",
+                                               {"role_id": role["id"], "display_name": "同角色另一名稱"})
+            check("Mobicus Group：同一角色不可重複加入",
+                  duplicate_status == 409, duplicate)
             status, run = post(env.base + f"/api/mobicus/groups/{gid}/run", {})
             check("Mobicus Group：AI 角色輪流回應",
                   status == 200 and any(x.get("content") for x in run.get("replies", [])), run)
@@ -764,7 +910,7 @@ import app
 dbfile = tempfile.mktemp(prefix="mobicus-gateway-", suffix=".db")
 app.DB_PATH = dbfile
 app.init_db()
-for p in ("deepseek", "openai", "anthropic", "gemini"):
+for p in ("deepseek", "openai"):
     app.set_setting(p + "_api_key", "test-key")
 app.set_setting("provider", "deepseek")
 app.set_setting("gateway_failover_enabled", "1")
@@ -813,7 +959,7 @@ os.unlink(dbfile)
     check("Gateway：503 會切換備援、401 不會錯誤切換",
           probe_result.returncode == 0,
           (probe_result.stdout + probe_result.stderr)[-800:])
-    status, current = post(env.base + "/api/gateway", {"enabled": True, "fallbacks": ["openai", "anthropic"]})
+    status, current = post(env.base + "/api/gateway", {"enabled": True, "fallbacks": ["deepseek", "anthropic"]})
     config = get(env.base + "/api/gateway")
     valid = status == 200 and current.get("ok") and config.get("enabled") is True
     check("Gateway：可啟用自動故障切換及設定備援順序", valid, current)
@@ -896,7 +1042,13 @@ def main():
     print(f"\n臨時環境：{env.dir}\n")
     try:
         if not env.boot():
-            print("❌ app 起唔到，睇 app.log")
+            print("❌ app 起唔到，以下係 app.log：")
+            log_path = os.path.join(env.dir, "app.log")
+            try:
+                with open(log_path, encoding="utf-8", errors="replace") as log_file:
+                    print(log_file.read()[-12000:])
+            except OSError as exc:
+                print("無法讀取 app.log：", exc)
             return 1
         print("① 聊天 / 記憶")
         test_chat_and_memory(env)

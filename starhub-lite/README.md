@@ -420,3 +420,87 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 ```
 
 **注意**：這次改善了暫時性 API 讀取失敗及網絡恢復行為，但若仍然頻繁斷線，應查看 VPS systemd 日誌、瀏覽器 Network/Console 及反向代理記錄；不能單憑前端改善就保證所有卡頓已解決。
+
+### 安全資料庫遷移預演工具
+
+Release 1 加入 `release_migration_check.py`。它會以 SQLite backup API 將指定的既有資料庫複製到暫存目錄，只對暫存副本執行兩次 `app.init_db()`，並檢查：
+
+- SQLite integrity check。
+- 舊訊息筆數及內容指紋有否改變。
+- Release 1 所需新資料表是否建立。
+- 原有 settings（包括既有 Gateway／Serein 設定）是否保留。
+- 第二次啟動遷移是否仍然成功。
+
+執行方式（傳入既有資料庫路徑；工具不會對來源資料庫執行遷移）：
+
+```bash
+python3 release_migration_check.py /path/to/copied/memory.db
+```
+
+工具只輸出檢查結果、筆數及設定項目數，不會輸出對話內容、設定值或 API Key。CI 已用隔離測試資料庫驗證此工具；正式發布前仍須對 production database 的一致性副本執行同一預演，並另行完成備份還原演習。
+
+## Mobicus Release 1 — 新功能開發狀態
+
+> **開發分支說明（2026-11-28）**：以下記錄目前開發分支的功能基礎與驗收限制。此段不代表功能已部署到正式網站。正式發布前仍須完成資料庫遷移演練、備份／回復測試及桌面與 iPhone 實機驗收。
+
+### Podcast
+
+目前開發分支包含 Podcast 頻道／單集管理與每日播放紀錄的後端基礎：
+
+- 可建立自訂頻道及加入單集音訊來源。
+- 每日播放紀錄支援開始、保存進度及繼續播放。
+- Podcast GET 及所有播放動作使用伺服器設定的 `mobicus_timezone` 日期；前端先取得伺服器日期，避免瀏覽器時區不同導致開始／進度／完成請求被錯誤拒絕。
+- Media Session 的 Lock Screen actions 個別安全註冊，避免不支援的 action 令播放器初始化中斷。
+- 每個本地日期只允許完成一集；完成後當日不能再完成第二集。
+- 完成請求必須提供接近音訊結尾的播放位置；日期由伺服器按設定時區判定，不能只靠瀏覽器傳入日期。
+- 播放進度必須屬於當日已開始的同一集；拒絕非有限數值及越界數值。
+- 播放器不應自動播放下一集。
+
+**尚待驗收／擴充**：iPhone Safari 背景播放與 Lock Screen 控制、RSS 自動匯入、AI 推薦、Apple Podcasts catalog 連結，以及 IELTS 內容推薦。外部 Apple Podcasts 播放無法可靠回報 Mobicus 的完成狀態，因此不能用它作為每日完成鎖定的唯一依據。
+
+### Automatic Memory Compression
+
+目前開發分支包含 experience 分段、每日彙總及對話上下文整合的後端基礎：
+
+- 將累積對話整理成可回顧的 experience segments。
+- 以排程彙總前一日經驗，預設每日凌晨 4 時執行。
+- 將昨日摘要與今日經驗提供給後續對話使用。
+- 記錄實際處理的對話事件；不把模型隱藏的 Chain of Thought 當成可保存記憶。
+- 摘要模型暫時失敗時不推進訊息 watermark，保留錯誤紀錄並由後續 worker tick 重試；每日彙總完成後不會重複建立同日回顧。
+
+**尚待驗收**：重啟後補跑、重複執行冪等性、時區／夏令時間邊界、摘要失敗重試、低成本模型實際呼叫，以及正式資料庫遷移測試。
+
+### Scheduled Character Interactions
+
+目前開發分支包含角色排程與背景處理的後端基礎：
+
+- 可設定角色聯絡排程、星期及時區。
+- 支援 Quiet Hours 與近期使用者活動時暫緩。
+- 背景工作程序負責檢查到期排程及處理記憶彙總。
+- AI 生成前先以 `schedule_id + local_date` 建立唯一 processing claim，避免多個 worker 重複生成／發送同一天的角色訊息。
+- Worker 中斷留下的 processing claim 超過 10 分鐘會被重新接管；失敗的執行可在下一輪重試。
+
+**尚待驗收**：真實服務重啟情境與多程序併發壓力測試、跨時區測試、推送失敗重試、iOS Web Push 實機驗收，以及角色主動訊息的完整 UI 設定流程。
+
+### 其他 Release 1 基礎
+
+- **Companion Studio**：Persona Masks、關係事件、Pending Thoughts、Daily Experiences 及 Life Log 的基礎。
+- **Serein security**：Gateway key 加密儲存、嚴格 URL／網路目的地限制及安全測試。
+- **Messaging foundation**：訊息紀錄與搜尋相關基礎、Push endpoint 驗證及回歸測試。
+- **Gateway reliability**：認證錯誤（HTTP 401／403）不再當成可切換供應商的暫時性錯誤。
+
+### Release 驗收狀態
+
+| 項目 | 狀態 |
+|---|---|
+| 開發分支自動化測試 | 最新 commit `f31b9862`：StarHub Lite self-test 141 PASS / 0 FAIL；Mobicus development checks PASS |
+| Podcast 後端限制與測試 | 已加入；仍需端到端及 iPhone 驗收 |
+| Memory Compression 排程 | 有後端基礎；仍需冪等性、重啟及時區測試 |
+| Scheduled Interactions | 有後端基礎；仍需重複發送、Push 及實機測試 |
+| 隔離測試資料庫的舊 schema 升級／新表建立／既有設定保留／二次啟動 | 已通過；141 PASS / 0 FAIL，新增 snapshot migration tool test PASS |
+| Production database migration（以正式資料庫副本演練） | 未完成 |
+| Production backup／rollback rehearsal | 未完成 |
+| Desktop／iPhone acceptance | 未完成 |
+| Production deployment | 未發布；須經獨立發布批准 |
+
+> **安全提醒**：開發分支的功能、測試結果及 README 說明，不代表正式網站已更新。不要把未驗收的開發分支直接部署到 production。

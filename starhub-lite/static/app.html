@@ -623,6 +623,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 #toolApprovalDeny{background:#ececf1;color:#333}
 #toolApprovalCard button:disabled{opacity:.55;cursor:wait}
 </style>
+<link rel="stylesheet" href="/mio-ios.css?v=2">
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
 <div class="phone">
@@ -672,6 +673,9 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="groups"><i style="background:#8b5cf6">👥</i><span>AI 群組</span></button>
       <button class="appicon" data-go="knock"><i style="background:#f59e0b">🔔</i><span>主動提醒</span></button>
       <button class="appicon" data-go="meals"><i style="background:#22c55e">🥗</i><span>飲食紀錄</span></button>
+      <button class="appicon" data-go="daily"><i style="background:#6366f1">🌤️</i><span>Daily English</span></button>
+      <button class="appicon" data-go="companion"><i style="background:#ec4899">💞</i><span>Companion</span></button>
+      <button class="appicon" data-go="podcast"><i style="background:#0f766e">🎧</i><span>Podcast</span></button>
       <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
       <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
     </div>
@@ -697,6 +701,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     </div>
     <div class="composer2">
       <button class="roundbtn" id="plusBtn" title="加入內容">＋</button>
+      <button class="roundbtn" id="mealCameraBtn" title="拍攝餐點並記錄營養" aria-label="拍攝餐點">🥗</button>
       <textarea id="input" rows="1" placeholder="說點什麼…"></textarea>
       <button class="roundbtn" id="voiceNoteBtn" title="錄製語音訊息">🎧</button>
       <button class="roundbtn" id="micBtn" title="語音輸入">🎙</button>
@@ -708,6 +713,36 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <button id="memBtn"></button><button id="focusBtn"></button><button id="voiceBtn"></button>
     <button id="mcpBtn"></button><button id="codeBtn"></button><button id="thoughtBtn"></button>
   </div>
+  <section class="sheet tall" id="podcastSheet" aria-label="Podcast">
+    <div class="sheet-head"><h2>Podcast · 每日一集</h2><div class="spacer"></div><button class="icon-btn" data-close="podcastSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">每天完成一集。可暫停後繼續；完成後今天不會再計入第二集。播放結束不會自動跳到下一集。</p>
+      <div id="podcastDailyStatus" class="result">載入每日紀錄…</div>
+      <div id="podcastPlayerArea" hidden>
+        <strong id="podcastNowTitle">—</strong>
+        <audio id="podcastAudio" controls preload="metadata" style="width:100%;margin-top:10px"></audio>
+        <div class="hint" id="podcastPlayerHint" style="text-align:left"></div>
+      </div>
+      <div class="home-section-title">Episodes</div>
+      <div id="podcastEpisodeList"><div class="empty">載入中…</div></div>
+      <details style="margin-top:14px">
+        <summary style="cursor:pointer;font-weight:600">管理 Podcast Channel / Episode</summary>
+        <label>Channel 名稱</label><input id="podcastChannelTitle" maxlength="120" placeholder="例如：Daily English">
+        <label>Channel URL（可留空）</label><input id="podcastChannelUrl" type="url" placeholder="https://example.com/feed">
+        <label>簡介</label><textarea id="podcastChannelDescription" rows="2"></textarea>
+        <button class="btn ghost" id="podcastAddChannel">新增 Channel</button>
+        <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+        <label>Episode 名稱</label><input id="podcastEpisodeTitle" maxlength="200" placeholder="例如：IELTS Speaking Practice">
+        <label>Channel</label><select id="podcastEpisodeChannel"><option value="">未分類</option></select>
+        <label>Audio URL（直接音訊檔，HTTPS）</label><input id="podcastAudioUrl" type="url" placeholder="https://cdn.example.com/episode.mp3">
+        <label>外部節目連結（可選）</label><input id="podcastExternalUrl" type="url" placeholder="https://podcasts.apple.com/...">
+        <label>長度（秒，可留空）</label><input id="podcastDuration" type="number" min="1" max="86400" placeholder="例如 1200">
+        <label>簡介</label><textarea id="podcastEpisodeDescription" rows="2"></textarea>
+        <button class="btn" id="podcastAddEpisode">新增 Episode</button>
+        <div class="result" id="podcastManageResult"></div>
+      </details>
+    </div>
+  </section>
   <section class="sheet tall" id="clockSheet" aria-label="Clock tools">
     <div class="sheet-head"><h2>時間工具</h2><div class="spacer"></div><button class="icon-btn" data-close="clockSheet">✕</button></div>
     <div class="sheet-body">
@@ -772,21 +807,116 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     </div>
   </section>
 
+  <section class="sheet tall" id="dailyEnglishSheet">
+    <div class="sheet-head"><h2>Daily English &amp; Planner</h2><div class="spacer"></div><button class="icon-btn" data-close="dailyEnglishSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">完成英語練習後，Mobicus 會接續今天的規劃對話。任務與進度按日期保存。</p>
+      <div class="home-section-title">Today's English</div>
+      <div id="dailyEnglishStatus" class="result"></div>
+      <button class="btn" id="dailyEnglishDone">標記今日英語練習完成，開始每日規劃</button>
+      <div class="home-section-title">Daily Planning · Adaptive</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">完成英語練習後，AI 會問你今天要處理甚麼，協助排序及拆分任務。先在對話中確認內容，再建立任務。</p>
+      <button class="btn ghost" id="dailyStartPlanning">開始／繼續今日規劃對話</button>
+      <div class="home-section-title">新增今日任務</div>
+      <label for="dailyTaskTitle">任務名稱</label><input id="dailyTaskTitle" type="text" maxlength="200" placeholder="例如：完成論文文獻分析">
+      <label for="dailyTaskDescription">補充內容（選填）</label><textarea id="dailyTaskDescription" rows="2" placeholder="期限、下一步或相關備註"></textarea>
+      <label for="dailyTaskPriority">優先次序</label><select id="dailyTaskPriority"><option value="high">高</option><option value="normal" selected>一般</option><option value="low">低</option></select>
+      <label for="dailyTaskDue">期限（選填）</label><input id="dailyTaskDue" type="datetime-local">
+      <button class="btn" id="dailyTaskCreate">確認並建立任務</button><div class="result" id="dailyTaskResult"></div>
+      <div class="home-section-title">今日任務</div><div id="dailyTaskList"><div class="empty">載入中…</div></div>
+      <div class="home-section-title">待你批准的 AI 任務草案</div><div id="dailyProposalList"><div class="empty">目前沒有待批准草案。</div></div>
+      <div class="home-section-title">Serein · Long-term Memory (optional)</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">連接獨立的 Serein 記憶服務。Mobicus 會在每輪聊天前檢索相關記憶，並在成功回覆後同步雙方文字對話；Gateway Key 只保存在伺服器，不會回傳到頁面。</p>
+      <label style="display:flex;align-items:center;gap:9px"><input id="sereinMemoryEnabled" type="checkbox"> 啟用 Serein 外部記憶</label>
+      <label for="sereinMemoryUrl">Serein 網址（根網址，不加 /v1）</label><input id="sereinMemoryUrl" type="url" placeholder="https://your-serein-domain.example">
+      <label for="sereinMemoryKey">Serein Gateway Key</label><input id="sereinMemoryKey" type="password" autocomplete="new-password" placeholder="貼上 Serein Gateway Key（留空保留原設定）">
+      <button class="btn" id="sereinMemorySave">儲存 Serein 連線</button><button class="btn ghost" id="sereinMemoryTest">測試已保存的連線</button><div class="result" id="sereinMemoryStatus"></div>
+      <div class="home-section-title">Evening Review</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">晚間提醒會引導你回顧已完成、未完成及明日待辦。提醒送達依賴 Mobicus 伺服器推送及裝置通知權限。</p>
+      <button class="btn ghost" id="dailyEveningReview">開始晚間回顧</button>
+      <div class="result" id="dailyReviewStatus"></div>
+    </div>
+  </section>
+  <section class="sheet tall" id="companionStudioSheet">
+    <div class="sheet-head"><h2>Companion Studio</h2><div class="spacer"></div><button class="icon-btn" data-close="companionStudioSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">管理角色關係、身份面具與待續話題。這些紀錄保存在 Mobicus SQLite；目前不會自動推斷或代替你修改。</p>
+      <label for="companionRole">角色</label><select id="companionRole"></select>
+      <div class="home-section-title">Persona / Identity Masks</div>
+      <div id="companionMaskList"><div class="empty">載入中…</div></div>
+      <label for="companionMaskSelect">目前對話使用的身份</label><select id="companionMaskSelect"><option value="">不套用身份面具</option></select>
+      <button class="btn ghost" id="companionMaskApply">套用到目前對話</button><div class="result" id="companionMaskApplyResult"></div>
+      <label for="companionMaskName">身份名稱</label><input id="companionMaskName" type="text" maxlength="100" placeholder="例如：日常、學習、工作">
+      <label for="companionMaskBio">簡介</label><textarea id="companionMaskBio" rows="2" maxlength="2000" placeholder="這個身份的背景與定位"></textarea>
+      <label for="companionMaskPersonality">性格設定</label><textarea id="companionMaskPersonality" rows="2" maxlength="4000" placeholder="這個身份希望呈現的性格"></textarea>
+      <label for="companionMaskStyle">對話風格規則</label><textarea id="companionMaskStyle" rows="2" maxlength="4000" placeholder="例如：清晰、溫柔、一次問一個問題"></textarea>
+      <label style="display:flex;align-items:center;gap:8px"><input id="companionMaskDefault" type="checkbox"> 設為預設身份</label>
+      <button class="btn" id="companionMaskSave">新增身份面具</button><div class="result" id="companionMaskResult"></div>
+
+      <div class="home-section-title">Relationship Timeline</div>
+      <div id="companionRelationshipList"><div class="empty">載入中…</div></div>
+      <label for="companionEventType">紀錄類型</label><select id="companionEventType"><option value="first_meeting">初次相遇</option><option value="anniversary">紀念日</option><option value="shared_moment">共同回憶</option><option value="photo">照片紀錄</option><option value="note">備註</option></select>
+      <label for="companionEventTitle">標題</label><input id="companionEventTitle" type="text" maxlength="160" placeholder="例如：第一次聊天">
+      <label for="companionEventDate">日期</label><input id="companionEventDate" type="date">
+      <label for="companionEventDetail">回憶內容</label><textarea id="companionEventDetail" rows="2" maxlength="4000" placeholder="記下這段回憶"></textarea>
+      <label for="companionEventMedia">媒體參照（選填）</label><input id="companionEventMedia" type="text" maxlength="500" placeholder="例如：/uploads/photo.jpg">
+      <button class="btn" id="companionEventSave">新增關係紀錄</button><div class="result" id="companionEventResult"></div>
+
+      <div class="home-section-title">Pending Thoughts · 待續話題</div>
+      <p style="font-size:12px;line-height:1.6;color:var(--muted)">先由你記錄未完成或稍後想繼續的話題。下一階段才會接入 AI 的安全提案流程。</p>
+      <div class="home-section-title">AI 待批准的待續話題</div>
+      <div id="companionPendingProposalList"><div class="empty">目前沒有待批准草案。</div></div>
+      <div id="companionPendingList"><div class="empty">載入中…</div></div>
+      <label for="companionThoughtTitle">待續話題</label><input id="companionThoughtTitle" type="text" maxlength="200" placeholder="例如：下次繼續討論論文架構">
+      <label for="companionThoughtDetail">補充內容</label><textarea id="companionThoughtDetail" rows="2" maxlength="4000"></textarea>
+      <button class="btn" id="companionThoughtSave">新增待續話題</button><div class="result" id="companionThoughtResult"></div>
+
+      <div class="home-section-title">Scheduled Character Interactions</div>
+      <p class="hint" style="text-align:left">角色可按指定時間主動發送一則短訊息。若你在排程前 15 分鐘內已發訊息，該次會跳過，避免打斷正在進行的聊天。安靜時段預設 22:00–08:00。</p>
+      <div id="characterScheduleList"><div class="empty">載入排程中…</div></div>
+      <label for="characterScheduleTitle">排程名稱</label><input id="characterScheduleTitle" maxlength="120" placeholder="例如：Morning check-in">
+      <label for="characterScheduleTime">發送時間</label><input id="characterScheduleTime" type="time" value="09:00">
+      <label for="characterScheduleTimezone">時區（IANA）</label><input id="characterScheduleTimezone" value="Asia/Singapore" placeholder="Asia/Singapore">
+      <label for="characterScheduleDays">星期（0=日、1=一…6=六；逗號分隔）</label><input id="characterScheduleDays" value="0,1,2,3,4,5,6">
+      <div class="row"><div style="flex:1"><label for="characterQuietStart">安靜開始</label><input id="characterQuietStart" type="time" value="22:00"></div><div style="flex:1"><label for="characterQuietEnd">安靜結束</label><input id="characterQuietEnd" type="time" value="08:00"></div></div>
+      <label for="characterScheduleInstruction">互動方向</label><textarea id="characterScheduleInstruction" rows="2" maxlength="1500" placeholder="例如：早上溫柔問候，並自然跟進昨天未完成的學習計畫。"></textarea>
+      <button class="btn" id="characterScheduleCreate">建立主動互動排程</button><div class="result" id="characterScheduleStatus"></div>
+      <div class="home-section-title">Automatic Memory Compression</div>
+      <p class="hint" style="text-align:left">每累積 20 則訊息整理一段經驗；每天凌晨 4:00（下方時區）彙整前一天。模型只讀取可見聊天訊息，不會讀取隱藏推理。</p>
+      <label for="compactionTimezone">時區（IANA）</label><input id="compactionTimezone" value="Asia/Singapore" placeholder="Asia/Singapore">
+      <label for="compactionModel">整理模型（可留空，使用主要模型）</label><input id="compactionModel" maxlength="120" placeholder="例如：低成本模型名稱">
+      <button class="btn ghost" id="compactionSave">儲存記憶整理設定</button><div class="result" id="compactionStatus"></div>
+      <div class="home-section-title">Daily Experiences · 每日經驗</div>
+      <div id="companionExperienceList"><div class="empty">目前沒有經驗摘要。</div></div>
+      <div class="home-section-title">A Day in the Life · 系統活動紀錄</div>
+      <p style="font-size:12px;line-height:1.6;color:var(--muted)">只會顯示實際記錄的後端事件，不代表 AI 在沒有被喚醒時持續思考。</p>
+      <div id="companionLifeLog"><div class="empty">目前沒有後端活動紀錄。</div></div>
+    </div>
+  </section>
   <section class="sheet tall" id="mobicusMealsSheet">
     <div class="sheet-head"><h2>飲食與營養</h2><div class="spacer"></div><button class="icon-btn" data-close="mobicusMealsSheet">✕</button></div>
     <div class="sheet-body">
       <p class="hint" style="text-align:left">可先用 AI 分析餐點照片，再確認估算結果並保存。營養數字是估算值。</p>
-      <input id="mealPhoto" type="file" accept="image/*" hidden>
+      <input id="mealPhoto" type="file" accept="image/*" capture="environment" hidden>
       <button class="btn ghost" id="mealAnalyzePhoto">📷 用 AI 分析餐點照片</button>
       <label>餐別</label><select id="mealType"><option value="breakfast">早餐</option><option value="lunch">午餐</option><option value="dinner">晚餐</option><option value="snack">小食</option></select>
       <label>食物及份量</label><textarea id="mealFoods" rows="2" placeholder="例如：雞胸肉 150g、白飯 1 碗"></textarea>
       <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="mealCalories" type="number" min="0" step="1" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="mealProtein" type="number" min="0" step="0.1" value="0"></div></div>
       <div class="row"><div style="flex:1"><label>碳水 g</label><input id="mealCarbs" type="number" min="0" step="0.1" value="0"></div><div style="flex:1"><label>脂肪 g</label><input id="mealFat" type="number" min="0" step="0.1" value="0"></div></div>
       <button class="btn" id="mealSave">保存餐點紀錄</button><div class="result" id="mealResult"></div>
-      <div class="home-section-title">每日目標</div>
-      <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="goalCalories" type="number" min="0" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="goalProtein" type="number" min="0" value="0"></div></div>
-      <button class="btn ghost" id="goalSave">保存每日目標</button>
+      <div class="home-section-title">營養日曆</div>
+      <div class="nutrition-calendar">
+        <div class="nutrition-calendar-head"><button class="icon-btn" id="mealPrevMonth" aria-label="上個月">‹</button><strong id="mealCalendarTitle">本月</strong><button class="icon-btn" id="mealNextMonth" aria-label="下個月">›</button></div>
+        <div class="nutrition-calendar-grid nutrition-weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+        <div class="nutrition-calendar-grid" id="mealCalendarDays"></div>
+        <div class="nutrition-legend"><span>● 低於目標</span><span>● 接近目標</span><span>● 超過目標</span></div>
+      </div>
+      <div class="home-section-title" id="mealSelectedDateTitle">今日營養</div>
       <div id="mealSummary" class="result"></div><div id="mealList"></div>
+      <div class="home-section-title">每日營養目標</div>
+      <div class="row"><div style="flex:1"><label>熱量 kcal</label><input id="goalCalories" type="number" min="0" value="0"></div><div style="flex:1"><label>蛋白質 g</label><input id="goalProtein" type="number" min="0" value="0"></div></div>
+      <div class="row"><div style="flex:1"><label>碳水 g（選填）</label><input id="goalCarbs" type="number" min="0" value="0"></div><div style="flex:1"><label>脂肪 g（選填）</label><input id="goalFat" type="number" min="0" value="0"></div></div>
+      <button class="btn ghost" id="goalSave">保存每日目標</button>
     </div>
   </section>
   <div class="scrim" id="scrim"></div>
@@ -969,10 +1099,20 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <input type="text" id="roleName" placeholder="例：阿嵐" autocomplete="off">
       <label>一句標籤</label>
       <input type="text" id="roleTag" placeholder="例：嘴硬心軟" autocomplete="off">
+      <label>自訂頭像 HTTPS 網址或已上傳圖片路徑</label>
+      <input type="url" id="roleAvatar" placeholder="https://… 或 /uploads/…" autocomplete="off" spellcheck="false">
+      <label>角色簡介</label>
+      <textarea id="roleBio" rows="2" placeholder="角色身份、外觀與關係簡介…"></textarea>
       <label>人格（會取代 persona.md）</label>
       <textarea id="rolePersona" rows="7" placeholder="你是誰、說話習慣、邊界…"></textarea>
       <label>開場白（開新對話時自動講）</label>
       <textarea id="roleOpening" rows="2" placeholder="例：返嚟啦。"></textarea>
+      <label>角色核心設定</label>
+      <textarea id="roleCore" rows="4" placeholder="角色不可改變的核心設定、世界觀與行為邊界…"></textarea>
+      <label>角色長期記憶</label>
+      <textarea id="roleLongMemory" rows="4" placeholder="角色重要經歷、關係與長期事件…"></textarea>
+      <label>上下文輪數（2–30）</label>
+      <input type="number" id="roleContext" min="2" max="30" step="1" value="6">
       <button class="btn" id="saveRole">儲存</button>
       <button class="btn danger" id="deleteRole" style="display:none">刪除角色</button>
       <div class="result" id="roleResult"></div>
@@ -1023,8 +1163,13 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="icon-btn" data-close="modelSheet">✕</button></div>
     <div class="sheet-body">
       <div id="modelList"><div class="empty">載入中…</div></div>
+      <div class="mem mio-service-card" style="margin-top:14px">
+        <strong>AI 供應商狀態</strong>
+        <p class="hint">只顯示是否已配置 Key，不會顯示或傳回 API Key。Gemini 是主力，DeepSeek 是第一備援。</p>
+        <div id="modelProviderStatus" class="mio-provider-status"><div class="empty">載入中…</div></div>
+      </div>
       <label style="margin-top:14px">自訂模型名</label>
-      <input type="text" id="customModel" placeholder="例如 deepseek-reasoner">
+      <input type="text" id="customModel" placeholder="例如 gemini-2.5-flash">
       <button class="btn ghost" id="useCustomModel">用呢個</button>
       <label style="margin-top:18px">推理強度</label>
       <div class="seg" id="reasonSeg">
@@ -1034,7 +1179,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
         <button data-reason="unlimited">不設限</button>
       </div>
       <p class="hint" style="text-align:left;margin-top:10px">
-        供應商同 Key 喺「設定」改；呢度只揀模型名。
+        供應商同 Key 喺「設定」改；建議以 Gemini 為主要聊天模型，DeepSeek 只作故障備援。呢度只揀模型名。
       </p>
     </div>
   </section>
@@ -1109,16 +1254,54 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <input type="text" id="cfgVision" placeholder="留空＝同上面一樣" autocomplete="off" spellcheck="false">
       <div class="mem" style="margin-top:16px">
         <strong>Gateway 自動故障切換</strong>
-        <p class="hint">主要供應商暫時無法服務時，才按順序嘗試備援；不會改動主要供應商。先在上方逐一選擇其他供應商，填入各自 API Key、模型和 API Base 並儲存；未填 Key 的備援會自動略過。</p>
+        <p class="hint">Google Gemini 為主要聊天模型；Gemini 暫時無法服務時，先嘗試 DeepSeek，再按順序嘗試其他備援；不會改動主要供應商。先在上方逐一選擇其他供應商，填入各自 API Key、模型和 API Base 並儲存；未填 Key 的備援會自動略過。</p>
         <label style="display:flex;align-items:center;gap:8px;margin:10px 0">
           <input type="checkbox" id="gatewayEnabled" checked style="width:auto"> 啟用自動故障切換
         </label>
         <label>備援供應商順序（由左至右，逗號分隔）</label>
-        <input type="text" id="gatewayFallbacks" placeholder="openai,anthropic,gemini" autocomplete="off" spellcheck="false">
+        <input type="text" id="gatewayFallbacks" placeholder="deepseek,openai,anthropic" autocomplete="off" spellcheck="false">
         <p class="hint">可用名稱：openai、deepseek、anthropic、gemini；主要供應商會自動排除。</p>
         <button class="btn ghost" id="saveGateway" type="button">儲存 Gateway 設定</button>
         <div class="result" id="gatewayStatus"></div>
         <div class="hint" id="gatewayEvents" style="white-space:pre-wrap;margin-top:8px">尚無故障切換紀錄。</div>
+      </div>
+      <div class="mem mio-service-card" style="margin-top:16px">
+        <strong>MiniMax 中文 AI 語音</strong>
+        <p class="hint">使用中國站 MiniMax 原生語音 API。預設 Speech 2.8 HD；API Key 只會保存在伺服器 memory.db，瀏覽器不會取得密鑰。</p>
+        <label for="mioTtsModel">語音模型</label>
+        <select id="mioTtsModel"><option value="speech-2.8-hd">Speech 2.8 HD（高音質）</option><option value="speech-2.8-turbo">Speech 2.8 Turbo（低延遲）</option></select>
+        <label for="mioTtsKey">MiniMax API Key</label>
+        <input type="password" id="mioTtsKey" autocomplete="new-password" placeholder="貼上你的 MiniMax API Key；留空保留已儲存的 Key">
+        <label for="mioTtsVoice">Voice ID（可填系統音色或你自己的音色 ID）</label>
+        <input type="text" id="mioTtsVoice" maxlength="128" autocomplete="off" spellcheck="false" placeholder="例如 male-qn-qingse">
+        <label for="mioTtsSpeed">語速 <span id="mioTtsSpeedLabel">1.0</span></label>
+        <input type="range" id="mioTtsSpeed" min="0.5" max="2" step="0.1" value="1">
+        <div class="mio-tts-actions"><button class="btn" id="saveMioTts" type="button">儲存語音設定</button><button class="btn ghost" id="testMioTts" type="button">試聽中文語音</button></div>
+        <div class="result" id="mioTtsStatus" aria-live="polite"></div>
+        <p class="hint">你只需自行填入 API Key 和 Voice ID。儲存後，語音通話會優先使用此 MiniMax 音色。</p>
+      </div>
+      <div class="mem mio-service-card" style="margin-top:16px">
+        <div class="mem mio-service-card" id="mioDevicePermissions" style="margin-top:16px">
+        <strong>AI 手機功能授權</strong>
+        <p class="hint">每項能力獨立設定。始終允許只代表 Mobicus 可提出該項操作；iOS 系統權限仍由 iPhone 決定。高風險操作仍需再次確認。</p>
+        <div class="mio-permission-list">
+          <label>定位 <select data-device-permission="location"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>震動／觸覺 <select data-device-permission="haptics"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>麥克風 <select data-device-permission="microphone"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>通知 <select data-device-permission="notifications"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>音訊／本機播放 <select data-device-permission="audio"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>藍牙裝置 <select data-device-permission="bluetooth"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>系統鬧鐘 <select data-device-permission="alarm"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>App 使用情況 <select data-device-permission="app_usage"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>螢幕狀態 <select data-device-permission="screen_state"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+        </div>
+        <div class="mio-tts-actions"><button class="btn" id="saveMioPermissions" type="button">儲存授權設定</button><button class="btn ghost" id="resetMioPermissions" type="button">全部改為每次詢問</button></div>
+        <div class="result" id="mioPermissionsStatus" aria-live="polite"></div>
+      </div>
+      <strong>iPhone 接入與裝置權限</strong>
+        <p class="hint">iPhone：用 Safari 開啟 Mobicus → 分享 →「加入主畫面」→ 從主畫面圖示啟動。再按下方檢查能力及逐項授權。Web Push 需 iOS 16.4+ 主畫面 Web App 並允許通知；系統鬧鐘、可靠背景任務及完整藍牙控制需要原生 App 橋接。</p>
+        <div id="mioDeviceStatus" class="hint" aria-live="polite">尚未檢查裝置能力。</div>
+        <div class="mio-tts-actions"><button class="btn ghost" id="checkMioDevice" type="button">檢查 iPhone 能力</button><button class="btn ghost" id="requestMioLocation" type="button">測試定位授權</button><button class="btn ghost" id="testMioVibration" type="button">測試震動</button></div>
       </div>
       <button class="btn" id="saveCfg">儲存</button>
       <button class="btn ghost" id="testCfg">連線測試</button>
@@ -1449,7 +1632,7 @@ async function refreshConfig(){
     $('#modelLine').textContent = c.has_key ? (c.provider + ' · ' + c.model) : '未填 API Key';
     const dot = $('#dot');
     if (dot) dot.classList.toggle('on', !!c.has_key);
-    $('#cfgProvider').value = c.provider || 'deepseek';
+    $('#cfgProvider').value = c.provider || 'gemini';
     $('#cfgBase').value = c.api_base || '';
     $('#cfgModel').value = c.model || '';
     $('#cfgVision').value = c.vision_model || '';
@@ -1542,6 +1725,7 @@ async function send(){
   const ph = typing();
   let box = null, bubble = null, acc = '';
   let touchedThought = false;
+  let terminalEvent = false;
 
   try{
     const res = await fetch('/api/chat', {
@@ -1592,6 +1776,7 @@ async function send(){
           if (box){ box.parentElement.remove(); box = null; bubble = null; acc = ''; }
         }
         if (evt.type === 'done'){
+          terminalEvent = true;
           if (box) box.parentElement.remove();
           box = null;
           if (evt.reply) addReply(evt.reply, evt.thought);
@@ -1601,14 +1786,21 @@ async function send(){
           if (thought || touchedThought) loadHistory();
         }
         if (evt.type === 'error'){
+          terminalEvent = true;
           ph.remove(); box = null;
           addSys('失敗原因：' + evt.error + '\n下一步：檢查右上角接口地址／Key／模型名，再按「連線測試」。');
         }
       }
     }
+    if (!terminalEvent && !activeToolApproval){
+      recoveryEligible = true;
+      ph.remove();
+      if (box && box.parentElement) box.parentElement.remove();
+      addSys('連線已中斷：伺服器結束回應，但沒有送出完成或錯誤訊號。你的訊息已保留；可按重新整理後重試，系統會避免重複提交。');
+    }
   }catch(e){
     ph.remove();
-    addSys('連線失敗：' + e.message + '\n下一步：確認電腦上 app 仲開住、手機同電腦同一個 Wi-Fi。');
+    addSys('連線失敗：' + e.message + '\n你的訊息已保留；請檢查網絡或重新載入後重試。');
   }finally{
     ph.remove(); setBusy(false); input.focus();
   }
@@ -2073,8 +2265,12 @@ async function speakServer(){
   const finish = () => { if (done) return; done = true; clearTimeout(wd); speakNext(); };
   const wd = setTimeout(finish, Math.min(30000, Math.max(4000, text.length * 350)) + 3000);
   try{
-    const res = await fetch('/api/tts', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({text})});
+    let res = await fetch('/api/minimax-tts/speak', {method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'same-origin', body: JSON.stringify({text})});
+    if (res.status === 409) {
+      res = await fetch('/api/tts', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({text})});
+    }
     if (!res.ok) throw new Error('tts');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -2335,6 +2531,92 @@ $('#cfgProvider').addEventListener('change', async () => {
   await loadGatewaySettings();
 });
 
+async function loadMiniMaxTtsSettings(){
+  const status=$('#mioTtsStatus');
+  try{
+    const r=await fetch('/api/minimax-tts',{cache:'no-store',credentials:'same-origin'}),j=await r.json();
+    $('#mioTtsModel').value=j.model||'speech-2.8-hd';
+    $('#mioTtsVoice').value=j.voice_id||'';
+    $('#mioTtsSpeed').value=String(j.speed||1);
+    $('#mioTtsSpeedLabel').textContent=Number(j.speed||1).toFixed(1);
+    status.className='result '+(j.configured?'ok':'');
+    status.textContent=j.configured?'MiniMax 已設定。API Key 已安全保存在伺服器。':'尚未設定 MiniMax API Key 和 Voice ID。';
+  }catch(e){status.className='result bad';status.textContent='讀取 MiniMax 設定失敗：'+e.message;}
+}
+$('#mioTtsSpeed').addEventListener('input',()=>$('#mioTtsSpeedLabel').textContent=Number($('#mioTtsSpeed').value).toFixed(1));
+$('#saveMioTts').onclick=async()=>{
+  const btn=$('#saveMioTts'),status=$('#mioTtsStatus');btn.disabled=true;
+  try{
+    const r=await fetch('/api/minimax-tts',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({api_key:$('#mioTtsKey').value,voice_id:$('#mioTtsVoice').value.trim(),model:$('#mioTtsModel').value,speed:Number($('#mioTtsSpeed').value)})});
+    const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'儲存失敗');
+    $('#mioTtsKey').value='';status.className='result ok';status.textContent='MiniMax 語音設定已儲存；API Key 不會回傳到瀏覽器。';
+  }catch(e){status.className='result bad';status.textContent='儲存失敗：'+e.message;}
+  finally{btn.disabled=false;}
+};
+$('#testMioTts').onclick=async()=>{
+  const btn=$('#testMioTts'),status=$('#mioTtsStatus');btn.disabled=true;
+  try{
+    const r=await fetch('/api/minimax-tts/speak',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'你好，這是 Mobicus 的 MiniMax 中文語音測試。'})});
+    if(!r.ok){let j={};try{j=await r.json()}catch(e){}throw new Error(j.error||'語音測試失敗');}
+    const blob=await r.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
+    audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>URL.revokeObjectURL(url);await audio.play();
+    status.className='result ok';status.textContent='語音已生成，正在播放試聽。';
+  }catch(e){status.className='result bad';status.textContent='試聽失敗：'+e.message;}
+  finally{btn.disabled=false;}
+};
+async function loadMioDevicePermissions(){
+  const status=$('#mioPermissionsStatus');
+  try{
+    const r=await fetch('/api/device-permissions',{cache:'no-store',credentials:'same-origin'}),j=await r.json();
+    document.querySelectorAll('[data-device-permission]').forEach(el=>{el.value=(j.permissions||{})[el.dataset.devicePermission]||'ask';});
+    status.className='result ok';status.textContent='授權設定已載入。';
+  }catch(e){status.className='result bad';status.textContent='讀取授權設定失敗：'+e.message;}
+}
+async function saveMioDevicePermissions(reset){
+  const status=$('#mioPermissionsStatus'),btn=$('#saveMioPermissions'),permissions={};
+  document.querySelectorAll('[data-device-permission]').forEach(el=>permissions[el.dataset.devicePermission]=reset?'ask':el.value);
+  btn.disabled=true;
+  try{
+    const r=await fetch('/api/device-permissions',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({permissions})});
+    const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'儲存失敗');
+    status.className='result ok';status.textContent='手機功能授權已儲存。';
+    if(window.MobicusDevice)await window.MobicusDevice.refreshPermissions();
+  }catch(e){status.className='result bad';status.textContent='儲存失敗：'+e.message;}
+  finally{btn.disabled=false;}
+}
+$('#saveMioPermissions').onclick=()=>saveMioDevicePermissions(false);
+$('#resetMioPermissions').onclick=()=>saveMioDevicePermissions(true);
+async function checkMioDevice(){
+  const out=$('#mioDeviceStatus');
+  const standalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+  const caps=[
+    'iPhone／iPad：'+(/iPhone|iPad|iPod/.test(navigator.userAgent)?'是':'未偵測到'),
+    '主畫面 App 模式：'+(standalone?'已安裝／獨立模式':'一般 Safari 網頁'),
+    '定位 API：'+(!!navigator.geolocation?'可用（需你按鈕授權）':'不可用'),
+    '震動 API：'+(!!navigator.vibrate?'瀏覽器提供':'此瀏覽器不支援'),
+    'Web Bluetooth：'+(!!navigator.bluetooth?'瀏覽器提供（需配對授權）':'不支援／需原生橋接'),
+    '原生 Mobicus Bridge：'+(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.mobicusBridge?'已偵測到':'尚未安裝原生橋接'),
+    '通知：'+('Notification' in window?Notification.permission:'不支援'),
+    'Service Worker：'+('serviceWorker' in navigator?'支援':'不支援')
+  ];
+  out.textContent=caps.join(' · ');
+  return caps;
+}
+$('#checkMioDevice').onclick=checkMioDevice;
+$('#requestMioLocation').onclick=async()=>{
+  const out=$('#mioDeviceStatus');out.textContent='等待 Mobicus 授權及 iPhone 定位提示…';
+  try{
+    const pos=await window.MobicusDevice.request('location',{reason:'Mobicus 想在你批准後讀取目前位置，以提供位置相關服務。'});
+    out.textContent='定位授權成功；座標只在本機顯示（'+Number(pos.latitude).toFixed(4)+', '+Number(pos.longitude).toFixed(4)+'），未傳送到伺服器。';
+  }catch(err){out.textContent='定位未成功：'+err.message;}
+};
+$('#testMioVibration').onclick=async()=>{
+  const out=$('#mioDeviceStatus');
+  try{await window.MobicusDevice.request('haptics',{reason:'Mobicus 想測試一次短震動。',pattern:[80,50,80]});out.textContent='已發出震動請求；若 iPhone 沒反應，代表目前瀏覽器不支援此功能。';}
+  catch(err){out.textContent='震動測試未成功：'+err.message;}
+};
+$('#cfgBtn').addEventListener('click',()=>{loadMiniMaxTtsSettings();loadMioDevicePermissions();checkMioDevice();});
 async function loadGatewaySettings(){
   const status = $('#gatewayStatus'), events = $('#gatewayEvents');
   try{
@@ -2389,7 +2671,7 @@ $('#testCfg').onclick = async () => {
     const j = await (await fetch('/api/test', {method:'POST'})).json();
     if (j.ok){
       r.className = 'result ok';
-      r.textContent = `通了 · ${j.latency_ms}ms · ${j.model}\n回覆樣本：${j.sample || '（空）'}`;
+      r.textContent = `通了 · ${j.latency_ms}ms · 實際供應商：${j.provider || j.requested_provider} · ${j.model}\n回覆樣本：${j.sample || '（空）'}`;
       const dot = $('#dot');
       if (dot) dot.classList.add('on');
     }else{
@@ -3003,7 +3285,7 @@ function setReplyTarget(message){
     close.onclick=()=>setReplyTarget(null); bar.append(label,close); composer.style.position='relative'; composer.appendChild(bar);
   }
   bar.style.display = message ? 'flex' : 'none';
-  document.querySelector('#mobicusReplyLabel').textContent = message ? '引用 #' + message.id + '：' + String(message.content||'').slice(0,100) : '';
+  document.querySelector('#mobicusReplyLabel').textContent = message ? '↪ ' + String(message.content||'').trim().slice(0,100) : '';
   if(message){ input.placeholder = '回覆引用訊息…'; input.focus(); }
   else input.placeholder = '說點什麼…';
 }
@@ -3261,9 +3543,11 @@ function renderMsg(m){
   let metaData={}; try{metaData=JSON.parse(m.meta_json||'{}')||{};}catch(e){}
   if(metaData.reply_to_message_id){
     const quoted=SH.messagesById[metaData.reply_to_message_id];
-    const q=el('div','quote-ref','↪ 引用 #'+metaData.reply_to_message_id+(quoted?' · '+String(quoted.content||'').slice(0,90):''));
-    q.style.cssText='font-size:11px;opacity:.72;padding:4px 8px;border-left:2px solid currentColor;margin-bottom:5px';
-    body.appendChild(q);
+    if(quoted && String(quoted.content||'').trim()){
+      const q=el('div','quote-ref','↪ '+String(quoted.content||'').trim().slice(0,180));
+      q.style.cssText='font-size:11px;opacity:.72;padding:4px 8px;border-left:2px solid currentColor;margin-bottom:5px;white-space:pre-wrap;overflow-wrap:anywhere';
+      body.appendChild(q);
+    }
   }
 
   if (!isUser && m.thought){
@@ -3454,7 +3738,8 @@ async function send(){
     ));
     userBody.appendChild(attachmentBar);
   }
-  userBody.appendChild(el('div', 'meta', '傳送中'));
+  const userMeta = el('div', 'meta', '傳送中');
+  userBody.appendChild(userMeta);
   userRow.appendChild(userBody);
   feed.appendChild(userRow);
 
@@ -3467,7 +3752,7 @@ async function send(){
 
   SH.atts = []; updateAttBar();
   const turnId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
-  let acc = '', recoveryEligible=false;
+  let acc = '', recoveryEligible=false, terminalEvent=false;
   try{
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -3502,13 +3787,32 @@ async function send(){
         }
         if (evt.type === 'tool'){ closeToolApproval(); bubble.textContent = '🔧 ' + evt.name; }
         if (evt.type === 'reset'){ acc = ''; bubble.textContent = '…'; }
-        if (evt.type === 'done' && mealAnalysisPending){
-          mealAnalysisPending=false;
-          const reply=evt.reply||acc;
-          openMobicusMeals().then(()=>applyMealEstimate(reply));
+        if (evt.type === 'done'){
+          terminalEvent = true;
+          userMeta.textContent = '已送達';
+          let finalReply = (typeof evt.reply === 'string' ? evt.reply : acc).trim();
+          finalReply = await handleDailyTaskProposal(finalReply, body);
+          finalReply = await handlePendingThoughtProposal(finalReply, body);
+          bubble.textContent = finalReply || '（這次沒有文字回覆）';
+          const modelMeta = el('div', 'meta', (evt.model || 'AI') + (evt.tokens ? ' · ' + evt.tokens + ' tokens' : ''));
+          body.appendChild(modelMeta);
+          if (mealAnalysisPending){
+            mealAnalysisPending=false;
+            openMobicusMeals().then(()=>applyMealEstimate(finalReply || acc));
+          }
         }
-        if (evt.type === 'error'){ bubble.textContent = '⚠️ ' + evt.error; }
+        if (evt.type === 'error'){
+          terminalEvent = true;
+          userMeta.textContent = '未完成';
+          bubble.textContent = '⚠️ ' + (evt.error || 'AI 回覆失敗');
+        }
       }
+    }
+    if (!terminalEvent) {
+      userMeta.textContent = '連線中斷';
+      bubble.textContent = '⚠️ 伺服器結束了回應，但沒有收到完成訊號。正在同步已儲存的對話…';
+      await loadHistory();
+      addSys('這次回覆沒有收到完整結束訊號。已重新同步聊天記錄；請查看最後一則訊息，避免重複傳送。');
     }
   }catch(e){
     if(e instanceof TypeError) recoveryEligible=true;
@@ -3710,6 +4014,567 @@ document.querySelector('#mgSend').onclick=async()=>{
   await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
 };
 
+
+function companionEscape(value){
+  return String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function companionLocalDate(){
+  const d=new Date(), off=d.getTimezoneOffset();
+  return new Date(d.getTime()-off*60000).toISOString().slice(0,10);
+}
+async function companionPost(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');return j;
+}
+
+
+async function loadCharacterSchedules(){
+  const out=$('#characterScheduleList');if(!out)return;
+  try{
+    const j=await fetch('/api/mobicus/character-schedules',{cache:'no-store'}).then(r=>r.json());
+    out.innerHTML=(j.schedules||[]).length?j.schedules.map(x=>
+      '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> · '+companionEscape(x.role_name||'角色')+
+      '</p><div class="hint" style="text-align:left">'+companionEscape(x.time_local)+' · '+companionEscape(x.timezone)+
+      ' · '+(x.enabled?'已啟用':'已暫停')+' · '+companionEscape((x.weekdays||[]).join(','))+'</div>'+
+      '<button class="mini" data-schedule-toggle="'+x.id+'">'+(x.enabled?'暫停':'啟用')+'</button> '+
+      '<button class="mini danger" data-schedule-delete="'+x.id+'">刪除</button></div>').join('')
+      :'<div class="empty">尚未建立角色主動互動排程。</div>';
+    out.querySelectorAll('[data-schedule-toggle]').forEach(b=>b.addEventListener('click',()=>changeCharacterSchedule('toggle',Number(b.dataset.scheduleToggle))));
+    out.querySelectorAll('[data-schedule-delete]').forEach(b=>b.addEventListener('click',()=>changeCharacterSchedule('delete',Number(b.dataset.scheduleDelete))));
+  }catch(e){out.innerHTML='<div class="empty">排程載入失敗：'+companionEscape(e.message)+'</div>';}
+}
+async function changeCharacterSchedule(action,id){
+  if(action==='delete'&&!confirm('確定刪除此排程？'))return;
+  try{
+    const r=await fetch('/api/mobicus/character-schedules',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,id})});const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');
+    await loadCharacterSchedules();
+  }catch(e){$('#characterScheduleStatus').className='result bad';$('#characterScheduleStatus').textContent=e.message;}
+}
+$('#characterScheduleCreate').addEventListener('click',async()=>{
+  const out=$('#characterScheduleStatus');
+  try{
+    const days=$('#characterScheduleDays').value.split(',').map(x=>Number(x.trim())).filter(Number.isInteger);
+    const roleId=Number($('#companionRole').value),conversationId=Number(window.mobicusActiveConversationId||0);
+    const payload={action:'create',role_id:roleId,conversation_id:conversationId,
+      title:$('#characterScheduleTitle').value,time_local:$('#characterScheduleTime').value,
+      timezone:$('#characterScheduleTimezone').value.trim(),weekdays:days,
+      quiet_start:$('#characterQuietStart').value,quiet_end:$('#characterQuietEnd').value,
+      instruction:$('#characterScheduleInstruction').value};
+    const r=await fetch('/api/mobicus/character-schedules',{method:'POST',headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',body:JSON.stringify(payload)});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'建立排程失敗');
+    out.className='result ok';out.textContent='已建立排程。到達時間後，Mobicus 會在背景執行。';
+    $('#characterScheduleTitle').value='';await loadCharacterSchedules();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+
+async function loadCompactionSettings(){
+  const out=$('#compactionStatus');
+  try{
+    const j=await fetch('/api/mobicus/memory-compaction',{cache:'no-store'}).then(r=>r.json());
+    $('#compactionTimezone').value=j.timezone||'Asia/Singapore';
+    $('#compactionModel').value=j.model||'';
+    out.className='result';
+    out.textContent='目前時區：'+j.timezone+' · 每日 04:00 彙整 · 每段 '+j.chunk_size+' 則訊息。最近狀態：'+
+      ((j.days||[]).slice(0,2).map(x=>x.local_date+' '+x.status).join('；')||'尚未開始');
+  }catch(e){out.className='result bad';out.textContent='載入記憶整理設定失敗：'+e.message;}
+}
+$('#compactionSave').addEventListener('click',async()=>{
+  const out=$('#compactionStatus');
+  try{
+    const r=await fetch('/api/mobicus/memory-compaction',{method:'POST',headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',body:JSON.stringify({timezone:$('#compactionTimezone').value.trim(),model:$('#compactionModel').value.trim()})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'儲存失敗');
+    out.className='result ok';out.textContent='已保存。每日 04:00 將按 '+j.timezone+' 整理前一天。';
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+
+async function openCompanionStudio(){
+  openSheet('companionStudioSheet');
+  const date=document.querySelector('#companionEventDate');
+  if(!date.value)date.value=companionLocalDate();
+  try{
+    const roles=await fetch('/api/roles',{cache:'no-store'}).then(r=>r.json());
+    const select=document.querySelector('#companionRole'), previous=select.value;
+    select.innerHTML=(roles.roles||[]).map(r=>'<option value="'+Number(r.id)+'">'+companionEscape(r.name)+'</option>').join('');
+    if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
+    await loadCompanionStudio();
+    await Promise.all([loadCompactionSettings(),loadCharacterSchedules()]);
+  }catch(e){document.querySelector('#companionMaskResult').className='result bad';document.querySelector('#companionMaskResult').textContent=e.message;}
+}
+async function loadCompanionStudio(){
+  const roleId=document.querySelector('#companionRole').value;
+  const date=companionLocalDate();
+  const conversations=await fetch('/api/conversations',{cache:'no-store'}).then(r=>r.json());
+  const conversationId=Number(conversations.active||0);
+  const url='/api/mobicus/companion?date='+encodeURIComponent(date)+(roleId?'&role_id='+encodeURIComponent(roleId):'')+
+    (conversationId?'&conversation_id='+conversationId:'');
+  const j=await fetch(url,{cache:'no-store'}).then(r=>r.json());
+  if(!j || !Array.isArray(j.persona_masks))throw new Error(j.error||'載入 Companion 資料失敗');
+  document.querySelector('#companionMaskList').innerHTML=j.persona_masks.length?j.persona_masks.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.name)+'</strong> '+(x.is_default?'· 預設身份':'')+'</p>'+
+    '<div class="hint" style="text-align:left">'+companionEscape(x.bio||'未設定簡介')+'</div></div>').join(''):'<div class="empty">尚未建立身份面具。</div>';
+  const maskSelect=document.querySelector('#companionMaskSelect');
+  maskSelect.innerHTML='<option value="">不套用身份面具</option>'+j.persona_masks.map(x=>
+    '<option value="'+Number(x.id)+'">'+companionEscape(x.name)+(x.is_default?' · 預設':'')+'</option>').join('');
+  maskSelect.value=j.selected_mask_id?String(j.selected_mask_id):'';
+  maskSelect.dataset.conversationId=String(conversationId||'');
+  document.querySelector('#companionRelationshipList').innerHTML=j.relationships.length?j.relationships.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">'+companionEscape(x.event_type)+'</span></p>'+
+    '<div class="hint" style="text-align:left">'+companionEscape(x.event_date)+' · '+companionEscape(x.detail)+'</div></div>').join(''):'<div class="empty">尚未有關係紀錄。</div>';
+  document.querySelector('#companionPendingProposalList').innerHTML=(j.pending_thought_proposals||[]).length?j.pending_thought_proposals.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">待批准</span></p>'+
+    '<div class="hint" style="text-align:left">'+companionEscape(x.detail)+'</div>'+
+    '<button class="act" data-companion-proposal-approve="'+Number(x.id)+'">批准</button>'+
+    '<button class="act danger" data-companion-proposal-reject="'+Number(x.id)+'">拒絕</button></div>').join(''):'<div class="empty">目前沒有待批准草案。</div>';
+  document.querySelector('#companionPendingList').innerHTML=j.pending_thoughts.length?j.pending_thoughts.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong></p><div class="hint" style="text-align:left">'+companionEscape(x.detail)+'</div>'+
+    '<button class="act" data-companion-complete="'+Number(x.id)+'">標記完成</button><button class="act danger" data-companion-cancel="'+Number(x.id)+'">取消</button></div>').join(''):'<div class="empty">目前沒有待續話題。</div>';
+  document.querySelector('#companionExperienceList').innerHTML=j.daily_experiences.length?j.daily_experiences.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">第 '+Number(x.segment_no)+' 段</span></p><p>'+companionEscape(x.summary)+'</p></div>').join(''):'<div class="empty">今日尚未產生每日經驗摘要；4 AM 自動整理尚未接入。</div>';
+  document.querySelector('#companionLifeLog').innerHTML=j.life_log.length?j.life_log.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong></p><div class="hint" style="text-align:left">'+companionEscape(x.detail)+' · '+new Date(Number(x.occurred_at)*1000).toLocaleString()+'</div></div>').join(''):'<div class="empty">目前沒有後端活動紀錄。</div>';
+}
+document.querySelector('#companionRole').addEventListener('change',()=>loadCompanionStudio().catch(e=>alert(e.message)));
+document.querySelector('#companionMaskApply').onclick=async()=>{
+  const out=document.querySelector('#companionMaskApplyResult');
+  const select=document.querySelector('#companionMaskSelect');
+  const conversationId=Number(select.dataset.conversationId||0);
+  if(!conversationId){out.className='result bad';out.textContent='找不到目前對話。';return;}
+  try{
+    await companionPost('/api/mobicus/persona-masks',{action:'select',conversation_id:conversationId,
+      id:select.value?Number(select.value):null});
+    out.className='result ok';out.textContent=select.value?'已套用身份面具到目前對話。':'已移除目前對話的身份面具。';
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#companionMaskSave').onclick=async()=>{
+  const out=document.querySelector('#companionMaskResult');
+  try{
+    await companionPost('/api/mobicus/persona-masks',{name:document.querySelector('#companionMaskName').value,
+      bio:document.querySelector('#companionMaskBio').value,personality:document.querySelector('#companionMaskPersonality').value,
+      style_rules:document.querySelector('#companionMaskStyle').value,is_default:document.querySelector('#companionMaskDefault').checked});
+    out.className='result ok';out.textContent='身份面具已保存。';
+    ['companionMaskName','companionMaskBio','companionMaskPersonality','companionMaskStyle'].forEach(id=>document.querySelector('#'+id).value='');
+    document.querySelector('#companionMaskDefault').checked=false;await loadCompanionStudio();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#companionEventSave').onclick=async()=>{
+  const out=document.querySelector('#companionEventResult');
+  try{
+    await companionPost('/api/mobicus/relationships',{role_id:Number(document.querySelector('#companionRole').value),
+      event_type:document.querySelector('#companionEventType').value,title:document.querySelector('#companionEventTitle').value,
+      event_date:document.querySelector('#companionEventDate').value,detail:document.querySelector('#companionEventDetail').value,
+      media_ref:document.querySelector('#companionEventMedia').value});
+    out.className='result ok';out.textContent='關係紀錄已保存。';
+    ['companionEventTitle','companionEventDetail','companionEventMedia'].forEach(id=>document.querySelector('#'+id).value='');
+    await loadCompanionStudio();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#companionThoughtSave').onclick=async()=>{
+  const out=document.querySelector('#companionThoughtResult');
+  try{
+    await companionPost('/api/mobicus/pending-thoughts',{title:document.querySelector('#companionThoughtTitle').value,
+      detail:document.querySelector('#companionThoughtDetail').value,role_id:Number(document.querySelector('#companionRole').value)});
+    out.className='result ok';out.textContent='待續話題已保存。';
+    document.querySelector('#companionThoughtTitle').value='';document.querySelector('#companionThoughtDetail').value='';
+    await loadCompanionStudio();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#companionPendingProposalList').addEventListener('click',async e=>{
+  const approve=e.target.closest('[data-companion-proposal-approve]'),reject=e.target.closest('[data-companion-proposal-reject]');
+  const item=approve||reject;if(!item)return;
+  await decideCompanionProposal(Number(item.dataset[approve?'companionProposalApprove':'companionProposalReject']),
+    approve?'approve_proposal':'reject_proposal');
+});
+document.querySelector('#companionPendingList').addEventListener('click',async e=>{
+  const done=e.target.closest('[data-companion-complete]'),cancel=e.target.closest('[data-companion-cancel]');
+  const item=done||cancel;if(!item)return;
+  const action=done?'complete':'cancel';
+  if(!confirm(done?'將這個待續話題標記為完成？':'取消這個待續話題？'))return;
+  try{await companionPost('/api/mobicus/pending-thoughts',{action,id:Number(item.dataset[done?'companionComplete':'companionCancel'])});await loadCompanionStudio();}
+  catch(err){alert(err.message);}
+});
+
+
+async function handlePendingThoughtProposal(reply,targetBody){
+  const match=reply.match(/\x60{3}mobicus_thoughts\s*([\s\S]*?)\x60{3}/i);
+  if(!match)return reply;
+  let items;
+  try{
+    items=JSON.parse(match[1]);
+    if(!Array.isArray(items)||!items.length||items.length>3)throw new Error('草案必須為 1 至 3 項');
+    items=items.map(x=>({title:String(x.title||'').trim(),detail:String(x.detail||'').trim()}));
+    if(items.some(x=>!x.title))throw new Error('每項待續話題都需要標題');
+  }catch(e){addNote('AI 待續話題草案格式無效：'+e.message);return reply;}
+  try{
+    const conversations=await fetch('/api/conversations',{cache:'no-store'}).then(r=>r.json());
+    const conversationId=Number(conversations.active||0);
+    window.mobicusActiveConversationId=conversationId;
+    if(!conversationId)throw new Error('找不到目前對話');
+    const result=await companionPost('/api/mobicus/pending-thoughts',{action:'propose',conversation_id:conversationId,items});
+    const section=el('div','daily-proposal-chat');
+    section.appendChild(el('div','meta','AI 待續話題 · '+result.proposal_ids.length+' 項，等待你批准'));
+    result.proposal_ids.forEach(id=>{
+      const item=items[result.proposal_ids.indexOf(id)];
+      const card=el('div','mem');
+      card.appendChild(el('p','',item.title));
+      if(item.detail)card.appendChild(el('div','hint',item.detail));
+      const approve=el('button','act','批准加入'),reject=el('button','act danger','拒絕');
+      approve.type='button';reject.type='button';
+      approve.onclick=()=>decideCompanionProposal(id,'approve_proposal');
+      reject.onclick=()=>decideCompanionProposal(id,'reject_proposal');
+      card.append(approve,reject);section.appendChild(card);
+    });
+    targetBody.appendChild(section);
+    return reply.replace(match[0],'').trim();
+  }catch(e){addNote('儲存 AI 待續話題草案失敗：'+e.message);return reply;}
+}
+async function decideCompanionProposal(id,action){
+  if(!confirm(action==='approve_proposal'?'批准將這個話題加入 Pending Thoughts？':'拒絕這個待續話題草案？'))return;
+  try{
+    await companionPost('/api/mobicus/pending-thoughts',{action,id:Number(id),confirmed:true});
+    await loadCompanionStudio();
+    addNote(action==='approve_proposal'?'已加入 Pending Thoughts。':'已拒絕待續話題草案。');
+  }catch(e){alert(e.message);}
+}
+
+
+let podcastAudio=null, podcastCurrent=null, podcastProgressTimer=null, podcastLastSaved=0, podcastServerDate='';
+function podcastLocalDate(){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(podcastServerDate))return podcastServerDate;
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+async function podcastRequest(action,extra={}){
+  const r=await fetch('/api/mobicus/podcast',{method:action==='load'?'GET':'POST',
+    headers:action==='load'?{}:{'Content-Type':'application/json'},
+    credentials:'same-origin',cache:'no-store',
+    body:action==='load'?undefined:JSON.stringify({action,...extra})});
+  const j=await r.json();if(!r.ok){const e=new Error(j.error||'Podcast request failed');e.local_date=j.local_date||'';throw e;}return j;
+}
+function podcastEsc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function openMobicusPodcast(){
+  openSheet('podcastSheet');
+  await loadMobicusPodcast();
+}
+async function loadMobicusPodcast(){
+  const status=$('#podcastDailyStatus'),list=$('#podcastEpisodeList');
+  try{
+    const j=await podcastRequest('load');
+    podcastServerDate=j.date||'';
+    const daily=j.daily;
+    status.className=daily?.status==='completed'?'result ok':'result';
+    status.textContent=daily?.status==='completed'
+      ?'今日已完成一集：'+daily.episode_title+'。今日 Podcast 已鎖定。'
+      :daily?'今日已選定：'+daily.episode_title+'。可繼續上次進度。'
+      :'今日尚未完成 Podcast。請選擇一集開始。';
+    $('#podcastEpisodeChannel').innerHTML='<option value="">未分類</option>'+j.channels.map(x=>'<option value="'+x.id+'">'+podcastEsc(x.title)+'</option>').join('');
+    list.innerHTML=j.episodes.length?j.episodes.map(x=>{
+      const selected=daily&&Number(daily.episode_id)===Number(x.id);
+      const disabled=daily?.status==='completed';
+      return '<div class="mem"><p><strong>'+podcastEsc(x.title)+'</strong></p><div class="hint" style="text-align:left">'+podcastEsc(x.channel_title||'未分類')+' · '+podcastEsc(x.description||'')+'</div>'+
+        '<button class="mini" data-podcast-play="'+x.id+'" '+(disabled?'disabled':'')+'>'+(selected?'繼續播放':'選擇並播放')+'</button>'+
+        (x.external_url?'<a href="'+podcastEsc(x.external_url)+'" target="_blank" rel="noopener noreferrer" style="margin-left:10px">外部連結</a>':'')+'</div>';
+    }).join(''):'<div class="empty">尚未新增 Episode。可在下方管理區加入。</div>';
+    list.querySelectorAll('[data-podcast-play]').forEach(b=>b.addEventListener('click',()=>startMobicusPodcast(Number(b.dataset.podcastPlay),j)));
+    if(daily&&daily.status==='in_progress'){
+      podcastCurrent=j.episodes.find(x=>Number(x.id)===Number(daily.episode_id))||null;
+      if(podcastCurrent)preparePodcastPlayer(podcastCurrent,daily.position_seconds||0);
+    }else if(daily?.status==='completed'){
+      $('#podcastPlayerArea').hidden=true;
+    }
+  }catch(e){status.className='result bad';status.textContent=e.message;}
+}
+function preparePodcastPlayer(ep,position=0){
+  const audio=$('#podcastAudio');
+  if(podcastAudio&&podcastAudio!==audio){podcastAudio.pause();podcastAudio.removeAttribute('src');}
+  podcastAudio=audio;podcastCurrent=ep;podcastLastSaved=0;
+  audio.loop=false;audio.autoplay=false;audio.src=ep.audio_url;
+  const resumeAt=Math.max(0,Number(position)||0);
+  if(resumeAt>0)audio.addEventListener('loadedmetadata',()=>{try{audio.currentTime=Math.min(resumeAt,audio.duration||resumeAt);}catch(e){}},{once:true});
+  $('#podcastNowTitle').textContent=ep.title;
+  $('#podcastPlayerArea').hidden=false;
+  $('#podcastPlayerHint').textContent='播放完畢會停止，不會自動播放下一集。iPhone 鎖定畫面控制視乎 Safari / iOS 支援情況。';
+  if('mediaSession' in navigator){
+    try{navigator.mediaSession.metadata=new MediaMetadata({title:ep.title,artist:ep.channel_title||'Mobicus Podcast',album:'Mobicus'});}catch(e){}
+    try{navigator.mediaSession.setActionHandler('play',()=>audio.play().catch(()=>{}));}catch(e){}
+    try{navigator.mediaSession.setActionHandler('pause',()=>audio.pause());}catch(e){}
+    try{navigator.mediaSession.setActionHandler('seekbackward',()=>audio.currentTime=Math.max(0,audio.currentTime-15));}catch(e){}
+    try{navigator.mediaSession.setActionHandler('seekforward',()=>audio.currentTime=Math.min(Number.isFinite(audio.duration)?audio.duration:Infinity,audio.currentTime+15));}catch(e){}
+  }
+  audio.ontimeupdate=()=>{
+    if(!podcastCurrent||!Number.isFinite(audio.currentTime))return;
+    if(audio.currentTime-podcastLastSaved>=10){podcastLastSaved=audio.currentTime;savePodcastProgress(false);}
+  };
+  audio.onpause=()=>savePodcastProgress(false);
+  audio.onended=async()=>{
+    try{
+      const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:Number(ep.duration_seconds)||0;
+      const position=Number.isFinite(audio.currentTime)?audio.currentTime:duration;
+      await podcastRequest('complete',{local_date:podcastLocalDate(),episode_id:ep.id,
+        position_seconds:position,duration_seconds:duration});
+      $('#podcastDailyStatus').className='result ok';
+      $('#podcastDailyStatus').textContent='今日已完成一集：'+ep.title+'。今日 Podcast 已鎖定。';
+      audio.pause();audio.removeAttribute('src');$('#podcastPlayerArea').hidden=true;
+      await loadMobicusPodcast();
+    }catch(e){
+      if(e.local_date)podcastServerDate=e.local_date;
+      $('#podcastDailyStatus').className='result bad';
+      $('#podcastDailyStatus').textContent='完成紀錄失敗：'+e.message;
+      if(e.local_date)await loadMobicusPodcast();
+    }
+  };
+}
+async function savePodcastProgress(force){
+  if(!podcastCurrent||!podcastAudio||!Number.isFinite(podcastAudio.currentTime))return;
+  try{await podcastRequest('progress',{local_date:podcastLocalDate(),episode_id:podcastCurrent.id,
+    position_seconds:podcastAudio.currentTime,duration_seconds:podcastAudio.duration||podcastCurrent.duration_seconds||0});}catch(e){}
+}
+async function startMobicusPodcast(id,data){
+  try{
+    const daily=data.daily;
+    const ep=data.episodes.find(x=>Number(x.id)===id);
+    if(!ep)throw new Error('Episode not found');
+    if(daily&&Number(daily.episode_id)!==id)throw new Error('今日已選定另一集');
+    if(daily?.status==='completed')throw new Error('今日已完成 Podcast');
+    await podcastRequest('start',{local_date:podcastLocalDate(),episode_id:id});
+    preparePodcastPlayer(ep,daily?.position_seconds||0);
+    await podcastAudio.play();
+    $('#podcastDailyStatus').className='result';$('#podcastDailyStatus').textContent='今日已選定：'+ep.title+'。可暫停後繼續播放。';
+    document.querySelectorAll('[data-podcast-play]').forEach(b=>{if(Number(b.dataset.podcastPlay)!==id)b.disabled=true;});
+  }catch(e){
+    if(e.local_date){podcastServerDate=e.local_date;await loadMobicusPodcast();}
+    $('#podcastDailyStatus').className='result bad';$('#podcastDailyStatus').textContent=e.message;
+  }
+}
+$('#podcastAddChannel').addEventListener('click',async()=>{
+  const out=$('#podcastManageResult');try{
+    await podcastRequest('add_channel',{title:$('#podcastChannelTitle').value,description:$('#podcastChannelDescription').value,source_url:$('#podcastChannelUrl').value});
+    out.className='result ok';out.textContent='Channel 已新增。';$('#podcastChannelTitle').value='';await loadMobicusPodcast();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+$('#podcastAddEpisode').addEventListener('click',async()=>{
+  const out=$('#podcastManageResult');try{
+    await podcastRequest('add_episode',{title:$('#podcastEpisodeTitle').value,channel_id:$('#podcastEpisodeChannel').value||null,
+      audio_url:$('#podcastAudioUrl').value,external_url:$('#podcastExternalUrl').value,
+      duration_seconds:$('#podcastDuration').value?Number($('#podcastDuration').value):null,
+      description:$('#podcastEpisodeDescription').value});
+    out.className='result ok';out.textContent='Episode 已新增。';$('#podcastEpisodeTitle').value='';await loadMobicusPodcast();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+
+async function openDailyEnglish(){
+  openSheet('dailyEnglishSheet');
+  await Promise.all([loadDailyPlan(),loadSereinMemorySettings()]);
+}
+async function loadSereinMemorySettings(){
+  const out=document.querySelector('#sereinMemoryStatus');
+  try{
+    const j=await fetch('/api/mobicus/serein-memory',{cache:'no-store'}).then(r=>r.json());
+    document.querySelector('#sereinMemoryEnabled').checked=!!j.enabled;
+    document.querySelector('#sereinMemoryUrl').value=j.base_url||'';
+    document.querySelector('#sereinMemoryKey').value='';
+    out.className='result';
+    out.textContent=j.has_key?'Gateway Key 已安全保存（不會顯示內容）。':'尚未設定 Gateway Key。';
+  }catch(e){out.className='result bad';out.textContent='Serein 設定載入失敗：'+e.message;}
+}
+document.querySelector('#sereinMemorySave').onclick=async()=>{
+  const out=document.querySelector('#sereinMemoryStatus');
+  const payload={enabled:document.querySelector('#sereinMemoryEnabled').checked,
+    base_url:document.querySelector('#sereinMemoryUrl').value.trim(),
+    gateway_key:document.querySelector('#sereinMemoryKey').value.trim()};
+  try{
+    const r=await fetch('/api/mobicus/serein-memory',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'儲存失敗');
+    document.querySelector('#sereinMemoryKey').value='';
+    out.className='result ok';
+    out.textContent=j.enabled?'Serein 連線設定已保存。下一輪聊天會嘗試檢索並同步對話。':'Serein 記憶已停用；原有記憶資料不會刪除。';
+    await loadSereinMemorySettings();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#sereinMemoryTest').onclick=async()=>{
+  const out=document.querySelector('#sereinMemoryStatus');
+  out.className='result';out.textContent='正在測試已保存的 Serein 連線…';
+  try{
+    const r=await fetch('/api/mobicus/serein-memory/test',{cache:'no-store'});
+    const j=await r.json();
+    if(!r.ok||!j.ok)throw new Error(j.error||'Serein 連線測試失敗');
+    out.className=j.semantic_configured&&!j.read_only?'result ok':'result';
+    out.textContent=j.semantic_configured&&!j.read_only
+      ?'連線成功：Gateway Key 有效，Serein 可寫入，語意檢索已配置。'
+      :'連線成功，但 Serein 尚未同時滿足可寫入及語意檢索就緒條件。';
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+let dailyPlanCache={date:'',tasks:[],session:{}};
+function localIsoDay(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+async function loadDailyPlan(){
+  const day=localIsoDay();
+  const box=document.querySelector('#dailyTaskList');
+  try{
+    const j=await fetch('/api/mobicus/daily?date='+encodeURIComponent(day),{cache:'no-store'}).then(r=>r.json());
+    dailyPlanCache={date:day,tasks:j.tasks||[],proposals:j.proposals||[],session:j.session||{}};
+    renderDailyProposals(dailyPlanCache.proposals);
+    const done=!!dailyPlanCache.session.english_completed;
+    const status=document.querySelector('#dailyEnglishStatus');
+    status.className='result '+(done?'ok':'');
+    status.textContent=done?'今日英語練習已標記完成。':'今日英語練習尚未完成。';
+    document.querySelector('#dailyEnglishDone').textContent=done?'今日英語練習已完成':'標記今日英語練習完成，開始每日規劃';
+    document.querySelector('#dailyEnglishDone').disabled=done;
+    box.innerHTML='';
+    dailyPlanCache.tasks.forEach(t=>{
+      const row=el('div','clock-item');
+      const left=el('div');
+      left.appendChild(el('div',null,(t.priority==='high'?'🔴 ':t.priority==='low'?'⚪ ':'🟡 ')+t.title));
+      const due=t.due_at?' · '+new Date(t.due_at*1000).toLocaleString():'';
+      left.appendChild(el('small',null,(t.status==='done'?'已完成':t.status==='postponed'?'已延期':'待處理')+due));
+      row.appendChild(left);
+      const actions=el('div','srv-actions');
+      const toggle=el('button','mini',t.status==='done'?'重新開啟':'完成');
+      toggle.onclick=()=>updateDailyTask(t,{status:t.status==='done'?'open':'done'},'要'+(t.status==='done'?'重新開啟':'標記完成')+'「'+t.title+'」嗎？');
+      const edit=el('button','mini','修改／延期');
+      edit.onclick=async()=>{
+        const title=prompt('任務名稱',t.title);if(title===null)return;
+        const dueDefault=t.due_at?(()=>{const d=new Date(t.due_at*1000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');})():'';
+        const dueText=prompt('期限（YYYY-MM-DDTHH:mm；留空代表不設期限）',dueDefault);if(dueText===null)return;
+        const due_at=dueText.trim()?new Date(dueText).getTime()/1000:null;
+        if(dueText.trim()&&!Number.isFinite(due_at)){alert('期限格式無效');return;}
+        if(!confirm('確認修改／延期任務「'+t.title+'」？'))return;
+        await updateDailyTask(t,{title,due_at,reminder_at:due_at===null?null:due_at-1800},'');
+      };
+      const del=el('button','mini danger','刪除');
+      del.onclick=()=>deleteDailyTask(t);
+      actions.append(toggle,edit,del);row.appendChild(actions);box.appendChild(row);
+    });
+    if(!box.children.length)box.appendChild(el('div','empty','今日尚未建立任務。'));
+  }catch(e){box.textContent='每日規劃載入失敗：'+e.message;}
+}
+function dailyEpoch(value){
+  if(value===null||value===undefined||value==='')return null;
+  if(typeof value==='number')return Number.isFinite(value)?value:null;
+  const ms=Date.parse(String(value));return Number.isFinite(ms)?ms/1000:null;
+}
+function proposalCard(p){
+  const card=el('div','clock-item');
+  const details=el('div');
+  details.appendChild(el('div',null,(p.priority==='high'?'🔴 ':p.priority==='low'?'⚪ ':'🟡 ')+p.title));
+  if(p.description)details.appendChild(el('small',null,p.description));
+  const due=p.due_at?'期限：'+new Date(p.due_at*1000).toLocaleString():'未設定期限';
+  details.appendChild(el('small',null,due+' · 提醒：'+(p.reminder_at?new Date(p.reminder_at*1000).toLocaleString():p.due_at?'期限前 30 分鐘':'待你指定')));
+  card.appendChild(details);
+  const actions=el('div','srv-actions');
+  const approve=el('button','mini','批准並建立');
+  approve.onclick=async()=>{
+    if(!confirm('確認批准並建立任務「'+p.title+'」？批准後才會寫入任務清單及安排提醒。'))return;
+    approve.disabled=true;
+    try{await dailyPost({action:'approve_proposal',id:p.id,confirmed:true});await loadDailyPlan();card.remove();addNote('已批准並建立任務：「'+p.title+'」。');}
+    catch(e){approve.disabled=false;alert(e.message);}
+  };
+  const reject=el('button','mini danger','拒絕');
+  reject.onclick=async()=>{
+    if(!confirm('確認拒絕這項任務草案？不會建立任務。'))return;
+    reject.disabled=true;
+    try{await dailyPost({action:'reject_proposal',id:p.id,confirmed:true});await loadDailyPlan();card.remove();}
+    catch(e){reject.disabled=false;alert(e.message);}
+  };
+  actions.append(approve,reject);card.appendChild(actions);return card;
+}
+function renderDailyProposals(proposals){
+  const box=document.querySelector('#dailyProposalList');if(!box)return;
+  box.innerHTML='';
+  (proposals||[]).forEach(p=>box.appendChild(proposalCard(p)));
+  if(!box.children.length)box.appendChild(el('div','empty','目前沒有待批准草案。'));
+}
+async function handleDailyTaskProposal(reply,targetBody){
+  const match=reply.match(/\x60{3}mobicus_tasks\s*([\s\S]*?)\x60{3}/i);
+  if(!match)return reply;
+  let items;
+  try{
+    items=JSON.parse(match[1]);
+    if(!Array.isArray(items)||!items.length||items.length>12)throw new Error('草案必須為 1 至 12 項');
+    items=items.map(x=>{
+      const due_at=dailyEpoch(x.due_at),reminder_at=dailyEpoch(x.reminder_at);
+      if(x.due_at!==null&&x.due_at!==undefined&&x.due_at!==''&&due_at===null)throw new Error('期限格式無效：'+String(x.due_at));
+      if(x.reminder_at!==null&&x.reminder_at!==undefined&&x.reminder_at!==''&&reminder_at===null)throw new Error('提醒時間格式無效：'+String(x.reminder_at));
+      return {title:String(x.title||'').trim(),description:String(x.description||''),
+        priority:['high','normal','low'].includes(x.priority)?x.priority:'normal',due_at,reminder_at};
+    });
+    if(items.some(x=>!x.title))throw new Error('有任務草案缺少名稱');
+  }catch(e){addNote('AI 任務草案格式無法解析，請讓 AI 重新整理：'+e.message);return reply;}
+  try{
+    const result=await dailyPost({action:'propose_tasks',items});
+    const fresh=await fetch('/api/mobicus/daily?date='+encodeURIComponent(dailyPlanCache.date||localIsoDay()),{cache:'no-store'}).then(r=>r.json());
+    dailyPlanCache.proposals=fresh.proposals||[];renderDailyProposals(dailyPlanCache.proposals);
+    const section=el('div','daily-proposal-chat');
+    section.appendChild(el('div','meta','AI 任務草案 · '+result.proposal_ids.length+' 項，尚未建立'));
+    result.proposal_ids.forEach(id=>{
+      const p=dailyPlanCache.proposals.find(x=>x.id===id);
+      if(p)section.appendChild(proposalCard(p));
+    });
+    targetBody.appendChild(section);
+    return reply.replace(match[0],'').trim();
+  }catch(e){addNote('儲存 AI 任務草案失敗：'+e.message);return reply;}
+}
+function dailyReviewTimestamp(){
+  const d=new Date();d.setHours(20,30,0,0);
+  if(d.getTime()<=Date.now())d.setTime(Date.now()+15*60*1000);
+  return d.getTime()/1000;
+}
+async function dailyPost(body){
+  const r=await fetch('/api/mobicus/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,date:dailyPlanCache.date||localIsoDay()})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');return j;
+}
+async function updateDailyTask(task,changes,question){
+  if(question&&!confirm(question))return;
+  try{await dailyPost({action:'update_task',id:task.id,confirmed:true,...changes});await loadDailyPlan();}
+  catch(e){alert(e.message);}
+}
+async function deleteDailyTask(task){
+  if(!confirm('確認刪除任務「'+task.title+'」？'))return;
+  try{await dailyPost({action:'delete_task',id:task.id,confirmed:true});await loadDailyPlan();}
+  catch(e){alert(e.message);}
+}
+document.querySelector('#dailyEnglishDone').onclick=async()=>{
+  if(!confirm('確認今日英語練習已完成，並開始每日規劃？'))return;
+  try{await dailyPost({action:'session',field:'english_completed',value:true});await dailyPost({action:'session',field:'planning_started',value:true,review_at:dailyReviewTimestamp()});await loadDailyPlan();startDailyPlanningChat();}
+  catch(e){alert(e.message);}
+};
+async function startDailyPlanningChat(){
+  closeSheet('dailyEnglishSheet');scrim.classList.remove('show');showView('chat');
+  const promptText='我已完成今天的 Daily English。請開始今天的 Daily Planning 對話：先自然地問我今天需要處理甚麼、有哪些期限或已延期事項；一次問一個問題。收到我的回答後，幫我整理優先次序、拆分下一步及建議時間。先提出任務草案，不要自行建立、修改、延期、刪除或標記完成任何任務；必須先讓我確認。當資料足夠並完成摘要時，除正常文字總結外，額外輸出一個且只有一個 \x60\x60\x60mobicus_tasks JSON 區塊，內容為 JSON 陣列；每項欄位為 title、description、priority(high/normal/low)、due_at(ISO 8601 含時區或 null)、reminder_at(ISO 8601 含時區或 null)。只列出我在對話中提及或明確同意的工作，不要猜測期限；沒有期限用 null。此區塊只建立待批准草案，不代表批准。完成規劃後，安排適應性提醒及晚間回顧。';
+  input.value=promptText;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
+  await send();
+}
+document.querySelector('#dailyStartPlanning').onclick=async()=>{
+  try{await dailyPost({action:'session',field:'planning_started',value:true,review_at:dailyReviewTimestamp()});startDailyPlanningChat();}
+  catch(e){alert(e.message);}
+};
+document.querySelector('#dailyTaskCreate').onclick=async()=>{
+  const title=document.querySelector('#dailyTaskTitle').value.trim();
+  if(!title){alert('請輸入任務名稱');return;}
+  if(!confirm('確認建立任務「'+title+'」？'))return;
+  const raw=document.querySelector('#dailyTaskDue').value;
+  const due_at=raw?new Date(raw).getTime()/1000:null;
+  const reminder_at=due_at?due_at-1800:null;
+  try{
+    await dailyPost({action:'create_task',title,description:document.querySelector('#dailyTaskDescription').value,
+      priority:document.querySelector('#dailyTaskPriority').value,due_at,reminder_at});
+    document.querySelector('#dailyTaskTitle').value='';document.querySelector('#dailyTaskDescription').value='';
+    document.querySelector('#dailyTaskDue').value='';
+    const out=document.querySelector('#dailyTaskResult');out.className='result ok';
+    out.textContent=due_at?'任務已建立；已按期限提前 30 分鐘安排提醒。':'任務已建立；AI 可在規劃對話中建議提醒時間。';
+    await loadDailyPlan();
+  }catch(e){const out=document.querySelector('#dailyTaskResult');out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#dailyEveningReview').onclick=async()=>{
+  if(!confirm('開始今日晚間回顧？'))return;
+  try{await dailyPost({action:'session',field:'evening_reviewed',value:true});await loadDailyPlan();
+    closeSheet('dailyEnglishSheet');scrim.classList.remove('show');showView('chat');
+    input.value='請帶我進行今天的晚間回顧。請逐項檢視今日任務：哪些已完成、哪些未完成、原因是甚麼、哪些需要我確認延期至明天。請先提出建議，不要自行修改任務。最後整理明日最重要的三件事。';
+    input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();await send();
+  }catch(e){alert(e.message);}
+};
+
 async function openMobicusKnock(){openSheet('mobicusKnockSheet');await loadMobicusKnock();}
 const knockNotified = new Set();
 async function pollMobicusKnock(){
@@ -3762,27 +4627,80 @@ function applyMealEstimate(reply){
     return true;
   }catch(e){document.querySelector('#mealResult').textContent='營養資料格式未能解析，請按聊天回覆手動填寫。';return false;}
 }
+let mealSelectedDate = new Date();
+let mealCalendarMonth = new Date(new Date().getFullYear(),new Date().getMonth(),1);
+const mealLocalDate = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const mealEsc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function openMobicusMeals(){
   openSheet('mobicusMealsSheet');
   const g=await fetch('/api/mobicus/nutrition/goals').then(r=>r.json()).catch(()=>({goals:{}}));
   document.querySelector('#goalCalories').value=g.goals?.calories||0;
   document.querySelector('#goalProtein').value=g.goals?.protein_g||0;
+  document.querySelector('#goalCarbs').value=g.goals?.carbs_g||0;
+  document.querySelector('#goalFat').value=g.goals?.fat_g||0;
+  mealSelectedDate=new Date();
+  mealCalendarMonth=new Date(mealSelectedDate.getFullYear(),mealSelectedDate.getMonth(),1);
   await loadMobicusMeals();
 }
+async function renderMealCalendar(){
+  const from=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth(),1);
+  const to=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth()+1,0);
+  const a=mealLocalDate(from),b=mealLocalDate(to);
+  const [res,goalRes]=await Promise.all([
+    fetch('/api/mobicus/nutrition/summary?from='+a+'&to='+b).then(r=>r.json()),
+    fetch('/api/mobicus/nutrition/goals').then(r=>r.json())
+  ]);
+  const daily=new Map((res.daily||[]).map(x=>[x.meal_date,x]));
+  const goals=goalRes.goals||{};
+  const grid=document.querySelector('#mealCalendarDays');grid.innerHTML='';
+  document.querySelector('#mealCalendarTitle').textContent=mealCalendarMonth.toLocaleDateString('zh-HK',{year:'numeric',month:'long'});
+  const offset=from.getDay();
+  for(let i=0;i<offset;i++){const blank=document.createElement('div');blank.className='nutrition-day blank';grid.appendChild(blank);}
+  for(let day=1;day<=to.getDate();day++){
+    const d=new Date(from.getFullYear(),from.getMonth(),day),key=mealLocalDate(d),entry=daily.get(key);
+    const cell=document.createElement('button');cell.type='button';cell.className='nutrition-day'+(key===mealLocalDate(mealSelectedDate)?' selected':'');
+    const n=document.createElement('strong');n.textContent=day;cell.appendChild(n);
+    if(entry&&Number(entry.meals)>0){
+      const cal=document.createElement('small');cal.textContent=Math.round(entry.calories)+' kcal';cell.appendChild(cal);
+      const protein=document.createElement('small');protein.textContent='P '+Math.round(entry.protein_g*10)/10+'g';cell.appendChild(protein);
+      const target=Number(goals.calories||0),ratio=target>0?Number(entry.calories)/target:null;
+      const dot=document.createElement('i');dot.className='nutrition-dot '+(ratio===null?'unknown':ratio<0.9?'low':ratio<=1.1?'ok':'high');cell.appendChild(dot);
+    }else{const empty=document.createElement('small');empty.textContent='—';cell.appendChild(empty);}
+    cell.onclick=async()=>{mealSelectedDate=d;await loadMobicusMeals();};
+    grid.appendChild(cell);
+  }
+}
 async function loadMobicusMeals(){
-  const day=new Date().toISOString().slice(0,10);
+  const day=mealLocalDate(mealSelectedDate);
   const [m,s]=await Promise.all([
     fetch('/api/mobicus/meals?date='+day).then(r=>r.json()),
     fetch('/api/mobicus/nutrition/summary?from='+day+'&to='+day).then(r=>r.json())
   ]);
+  await renderMealCalendar();
+  document.querySelector('#mealSelectedDateTitle').textContent=mealSelectedDate.toLocaleDateString('zh-HK',{month:'long',day:'numeric'})+' 飲食紀錄';
   const box=document.querySelector('#mealList');box.innerHTML='';
-  (m.meals||[]).forEach(x=>{const row=el('div','clock-item');row.appendChild(el('div',null,(x.meal_type||'餐點')+' · '+x.calories+' kcal · 蛋白質 '+x.protein_g+'g'));row.appendChild(el('small',null,(x.foods||[]).map(f=>typeof f==='string'?f:(f.name||JSON.stringify(f))).join('、')));box.appendChild(row);});
+  (m.meals||[]).forEach(x=>{
+    const row=el('div','clock-item');
+    row.appendChild(el('div',null,(x.meal_type||'餐點')+' · '+Math.round(x.calories)+' kcal · 蛋白質 '+x.protein_g+'g'));
+    row.appendChild(el('small',null,(x.foods||[]).map(f=>typeof f==='string'?f:[f.name,f.portion].filter(Boolean).join(' ')).join('、')));
+    box.appendChild(row);
+  });
   const t=s.totals||{},g=s.goals||{};
-  document.querySelector('#mealSummary').textContent='今日合計：'+Math.round(t.calories||0)+' kcal · 蛋白質 '+(t.protein_g||0)+'g；目標：'+(g.calories||'未設定')+' kcal / '+(g.protein_g||'未設定')+'g 蛋白質。';
+  const compare=(value,target,unit)=>{if(!Number(target))return '未設定目標';const pct=Math.round(Number(value||0)/Number(target)*100);return pct+'% 目標 · '+(pct<90?'偏低':pct<=110?'接近目標':'超出目標');};
+  const summary=document.querySelector('#mealSummary');summary.innerHTML='';
+  const lines=[
+    ['熱量',Math.round(t.calories||0)+' / '+(g.calories||'—')+' kcal',compare(t.calories,g.calories)],
+    ['蛋白質',Math.round((t.protein_g||0)*10)/10+' / '+(g.protein_g||'—')+' g',compare(t.protein_g,g.protein_g)],
+    ['碳水',Math.round((t.carbs_g||0)*10)/10+' / '+(g.carbs_g||'—')+' g',compare(t.carbs_g,g.carbs_g)],
+    ['脂肪',Math.round((t.fat_g||0)*10)/10+' / '+(g.fat_g||'—')+' g',compare(t.fat_g,g.fat_g)]
+  ];
+  lines.forEach(([label,value,status])=>{const line=el('div','nutrition-summary-line');line.appendChild(el('strong',null,label));line.appendChild(el('span',null,value));line.appendChild(el('small',null,status));summary.appendChild(line);});
 }
+document.querySelector('#mealPrevMonth').onclick=async()=>{mealCalendarMonth=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth()-1,1);await renderMealCalendar();};
+document.querySelector('#mealNextMonth').onclick=async()=>{mealCalendarMonth=new Date(mealCalendarMonth.getFullYear(),mealCalendarMonth.getMonth()+1,1);await renderMealCalendar();};
 document.querySelector('#mealSave').onclick=async()=>{
-  const foods=document.querySelector('#mealFoods').value.split(/[，,、\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name}));
-  const body={meal_date:new Date().toISOString().slice(0,10),meal_type:document.querySelector('#mealType').value,foods,
+  const foods=document.querySelector('#mealFoods').value.split(/[，,、\\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name}));
+  const body={meal_date:mealLocalDate(mealSelectedDate),meal_type:document.querySelector('#mealType').value,foods,
     calories:Number(document.querySelector('#mealCalories').value||0),protein_g:Number(document.querySelector('#mealProtein').value||0),
     carbs_g:Number(document.querySelector('#mealCarbs').value||0),fat_g:Number(document.querySelector('#mealFat').value||0),confirmed:true};
   const r=await fetch('/api/mobicus/meals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -3790,19 +4708,21 @@ document.querySelector('#mealSave').onclick=async()=>{
   if(r.ok){document.querySelector('#mealFoods').value='';await loadMobicusMeals();}
 };
 document.querySelector('#goalSave').onclick=async()=>{
-  const body={calories:Number(document.querySelector('#goalCalories').value||0),protein_g:Number(document.querySelector('#goalProtein').value||0)};
+  const body={calories:Number(document.querySelector('#goalCalories').value||0),protein_g:Number(document.querySelector('#goalProtein').value||0),
+    carbs_g:Number(document.querySelector('#goalCarbs').value||0),fat_g:Number(document.querySelector('#goalFat').value||0)};
   const r=await fetch('/api/mobicus/nutrition/goals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json();document.querySelector('#mealResult').textContent=r.ok?'每日目標已保存。':(j.error||'保存失敗');await loadMobicusMeals();
 };
 document.querySelector('#mealAnalyzePhoto').onclick=()=>document.querySelector('#mealPhoto').click();
+document.querySelector('#mealCameraBtn').onclick=()=>{mealSelectedDate=new Date();document.querySelector('#mealPhoto').click();};
 document.querySelector('#mealPhoto').onchange=async(e)=>{
   const files=e.target.files;if(!files||!files.length)return;
   await uploadFiles(files);e.target.value='';
   if(!SH.atts.length){alert('照片上傳失敗，請檢查檔案大小或連線。');return;}
-  closeSheet('mobicusMealsSheet');scrim.classList.remove('show');
+  closeSheet('mobicusMealsSheet');scrim.classList.remove('show');closeSheet('plusSheet');
   showView('chat');
   mealAnalysisPending=true;
-  input.value='請分析我附上的餐點照片，辨識食物和大約份量，估算熱量、蛋白質、碳水及脂肪。請清楚標示估算的不確定性，先讓我確認，不要自行保存紀錄。請在回覆最後附上以下格式的資料區塊，數字只填估算值：<nutrition>{"foods":[{"name":"食物","portion":"份量"}],"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0}</nutrition>';
+  input.value='請分析我附上的餐點照片，辨識食物和大約份量，估算熱量、蛋白質、碳水及脂肪。請清楚標示估算的不確定性；若看不清份量、烹調油或醬汁，請明確指出並詢問我。先讓我確認，不要自行保存紀錄。請在回覆最後附上以下格式的資料區塊，數字只填估算值：<nutrition>{"foods":[{"name":"食物","portion":"份量"}],"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0}</nutrition>';
   await send();
 };
 
@@ -3921,6 +4841,9 @@ function initStarHub(){
     if (go === 'groups'){ openMobicusGroups(); return; }
     if (go === 'knock'){ openMobicusKnock(); return; }
     if (go === 'meals'){ openMobicusMeals(); return; }
+    if (go === 'daily'){ openDailyEnglish(); return; }
+    if (go === 'companion'){ openCompanionStudio(); return; }
+    if (go === 'podcast'){ openMobicusPodcast(); return; }
     if (go === 'archive'){ openSheet('archiveSheet'); loadArchive(); return; }
     if (go === 'training'){ openSheet('trainingSheet'); loadTrainingSlips(); return; }
     if (go === 'hub'){ openSheet('hubSheet'); loadDeviceHub(); return; }
@@ -4218,6 +5141,12 @@ async function loadRoles(){
       const card = el('div', 'rolecard' + (r.id === j.current ? ' on' : ''));
       const av = el('div', 'rav', (r.name || '?').slice(0, 1));
       av.style.background = r.color || '#6b5b95';
+      if (r.avatar_url) {
+        av.textContent = '';
+        const img = document.createElement('img');
+        img.src = r.avatar_url; img.alt = ''; img.loading = 'lazy';
+        av.appendChild(img);
+      }
       card.appendChild(av);
       card.appendChild(el('div', 'rn', r.name));
       card.appendChild(el('div', 'rt', r.tag || ''));
@@ -4225,9 +5154,12 @@ async function loadRoles(){
       ed.onclick = (e) => { e.stopPropagation(); openRoleEdit(r); };
       card.appendChild(ed);
       card.onclick = async () => {
-        await fetch('/api/roles/assign', {method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({role_id: r.id, conversation_id: SH.conv})});
-        await loadPrefs(); await loadHistory(); await loadConvs();
+        const response = await fetch('/api/roles/assign', {method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({role_id: r.id})});
+        const assigned = await response.json();
+        if (!response.ok || !assigned.ok) throw new Error(assigned.error || '無法開啟角色對話');
+        SH.conv = assigned.conversation_id;
+        await loadPrefs(); await loadConvs(); await loadHistory();
         closeSheet('rolesSheet'); scrim.classList.remove('show');
       };
       box.appendChild(card);
@@ -4246,8 +5178,13 @@ function openRoleEdit(r){
   document.querySelector('#roleEditTitle').textContent = r ? '改角色' : '新角色';
   document.querySelector('#roleName').value = r ? r.name : '';
   document.querySelector('#roleTag').value = r ? (r.tag || '') : '';
+  document.querySelector('#roleAvatar').value = r ? (r.avatar_url || '') : '';
+  document.querySelector('#roleBio').value = r ? (r.bio || '') : '';
   document.querySelector('#rolePersona').value = r ? (r.persona || '') : '';
   document.querySelector('#roleOpening').value = r ? (r.opening || '') : '';
+  document.querySelector('#roleCore').value = r ? (r.core_setting || '') : '';
+  document.querySelector('#roleLongMemory').value = r ? (r.long_term_memory || '') : '';
+  document.querySelector('#roleContext').value = r ? (r.context_limit || 6) : 6;
   document.querySelector('#roleResult').className = 'result';
   document.querySelector('#roleResult').textContent = '';
   const del = document.querySelector('#deleteRole');
@@ -4262,8 +5199,13 @@ document.querySelector('#saveRole').onclick = async () => {
   const body = {id: document.querySelector('#roleEditSheet').dataset.id || null,
     name: document.querySelector('#roleName').value.trim(),
     tag: document.querySelector('#roleTag').value.trim(),
+    avatar_url: document.querySelector('#roleAvatar').value.trim(),
+    bio: document.querySelector('#roleBio').value,
     persona: document.querySelector('#rolePersona').value,
-    opening: document.querySelector('#roleOpening').value};
+    opening: document.querySelector('#roleOpening').value,
+    core_setting: document.querySelector('#roleCore').value,
+    long_term_memory: document.querySelector('#roleLongMemory').value,
+    context_limit: Number(document.querySelector('#roleContext').value || 12)};
   const r = await (await fetch('/api/roles/save', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify(body)})).json();
   const out = document.querySelector('#roleResult');
@@ -4295,6 +5237,22 @@ async function loadModels(){
   try{
     const j = await (await fetch('/api/models')).json();
     box.innerHTML = '';
+    const statusBox = document.querySelector('#modelProviderStatus');
+    if(statusBox){
+      statusBox.innerHTML = '';
+      (j.provider_status || []).forEach(p => {
+        const row = el('div', 'srow');
+        const left = el('div');
+        const label = p.primary ? '主力' : (p.fallback ? '備援' : '可選');
+        left.appendChild(el('div', null, ({gemini:'Google Gemini',deepseek:'DeepSeek',openai:'OpenAI',anthropic:'Anthropic'}[p.provider] || p.provider) + ' · ' + label));
+        left.appendChild(el('small', null, p.model + ' · ' + (p.configured ? 'API Key 已配置' : '尚未配置 API Key')));
+        row.appendChild(left);
+        row.appendChild(el('span', p.configured ? 'status-pill ok' : 'status-pill', p.configured ? '已配置' : '未配置'));
+        statusBox.appendChild(row);
+      });
+      const note = el('small', null, '故障切換：' + (j.failover_enabled ? '已開啟' : '已關閉') + ' · 順序：' + (j.fallback_order || []).join(' → '));
+      statusBox.appendChild(note);
+    }
     const rows = (j.presets || []).concat([{id: j.current, name: j.current, note: '目前'}]);
     const seen = new Set();
     rows.forEach(m => {
@@ -4400,5 +5358,6 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
 }
 initStarHub();
 </script>
+<script src="/mobicus-device.js?v=3"></script>
 </body>
 </html>
