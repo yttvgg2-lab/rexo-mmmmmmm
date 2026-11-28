@@ -1457,6 +1457,12 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
         parts.append(("[character_core]", "角色核心設定（保持一致）：\n" + role["core_setting"][:8000]))
     if role and role.get("long_term_memory"):
         parts.append(("[character_memory]", "角色長期記憶（作為背景，不要逐字背誦）：\n" + role["long_term_memory"][:8000]))
+    parts.append(("[continuity_notes]",
+                  "若對話中出現明確未完成、使用者要求稍後繼續、或你承諾稍後跟進的事項，"
+                  "可在一般回覆後附上一個且只有一個 ```mobicus_thoughts JSON 區塊。"
+                  "內容必須是 1 至 3 項的 JSON 陣列，每項只有 title 和 detail。"
+                  "只記錄對話中明確出現的待續事項，不可推測或建立虛構承諾；沒有待續事項就不要輸出區塊。"
+                  "此區塊只會建立待批准草案，不代表已加入清單。不要輸出隱藏推理或逐步思考。"))
     if tools_text:
         parts.append(("[tools]", tools_text))
     world = world_block(con, user_text)
