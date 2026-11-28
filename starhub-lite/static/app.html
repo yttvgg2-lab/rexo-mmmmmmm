@@ -1089,23 +1089,48 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       </div>
     </div>
     <div class="home-greet" id="homeGreet">Welcome to Mobicus。今天從哪裡開始？</div>
-    <div class="appgrid" id="appGrid">
-      <button class="appicon" data-go="chat"><i style="background:#3f8cff">💬</i><span>對話</span></button>
-      <button class="appicon" data-go="roles"><i style="background:#a78bfa">🎭</i><span>角色</span></button>
-      <button class="appicon" data-go="lore"><i style="background:#34d399">📖</i><span>世界書</span></button>
-      <button class="appicon" data-go="moments"><i style="background:#fb7185">🌸</i><span>朋友圈</span></button>
-      <button class="appicon" data-go="memory"><i style="background:#fbbf24">❀</i><span>Memory Center</span></button>
-      <button class="appicon" data-go="voice"><i style="background:#f472b6">🎙</i><span>語音</span></button>
-      <button class="appicon" data-go="focus"><i style="background:#818cf8">◉</i><span>專注</span></button>
-      <button class="appicon" data-go="clock"><i style="background:#0a84ff">◷</i><span>鬧鐘／計時</span></button>
-      <button class="appicon" data-go="groups"><i style="background:#8b5cf6">👥</i><span>AI 群組</span></button>
-      <button class="appicon" data-go="knock"><i style="background:#f59e0b">🔔</i><span>主動提醒</span></button>
-      <button class="appicon" data-go="meals"><i style="background:#22c55e">🥗</i><span>飲食紀錄</span></button>
-      <button class="appicon" data-go="daily"><i style="background:#6366f1">🌤️</i><span>Daily English</span></button>
-      <button class="appicon" data-go="companion"><i style="background:#ec4899">💞</i><span>Companion</span></button>
-      <button class="appicon" data-go="podcast"><i style="background:#0f766e">🎧</i><span>Podcast</span></button>
-      <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
-      <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
+    <button class="home-quick-chat" type="button" data-go="chat">
+      <span class="home-quick-chat-icon">💬</span>
+      <span class="home-quick-chat-copy"><strong>繼續對話</strong><small>回到目前角色的聊天視窗</small></span>
+      <span class="home-quick-chat-arrow">›</span>
+    </button>
+    <div class="appgrid" id="appGrid" aria-label="Mobicus 應用程式">
+      <section class="app-group" aria-labelledby="appGroupChat">
+        <h2 class="app-group-title" id="appGroupChat">聊天與角色</h2>
+        <div class="app-group-grid">
+          <button class="appicon" data-go="chat"><i style="background:#3f8cff">💬</i><span>對話</span></button>
+          <button class="appicon" data-go="roles"><i style="background:#a78bfa">🎭</i><span>角色</span></button>
+          <button class="appicon" data-go="companion"><i style="background:#ec4899">💞</i><span>Companion</span></button>
+          <button class="appicon" data-go="groups"><i style="background:#8b5cf6">👥</i><span>AI 群組</span></button>
+          <button class="appicon" data-go="moments"><i style="background:#fb7185">🌸</i><span>朋友圈</span></button>
+        </div>
+      </section>
+      <section class="app-group" aria-labelledby="appGroupMemory">
+        <h2 class="app-group-title" id="appGroupMemory">記憶與世界</h2>
+        <div class="app-group-grid">
+          <button class="appicon" data-go="memory"><i style="background:#fbbf24">❀</i><span>Memory Center</span></button>
+          <button class="appicon" data-go="lore"><i style="background:#34d399">📖</i><span>世界書</span></button>
+        </div>
+      </section>
+      <section class="app-group" aria-labelledby="appGroupDaily">
+        <h2 class="app-group-title" id="appGroupDaily">日常與創作</h2>
+        <div class="app-group-grid">
+          <button class="appicon" data-go="daily"><i style="background:#6366f1">🌤️</i><span>Daily English</span></button>
+          <button class="appicon" data-go="podcast"><i style="background:#0f766e">🎧</i><span>Podcast</span></button>
+          <button class="appicon" data-go="voice"><i style="background:#f472b6">🎙</i><span>語音</span></button>
+          <button class="appicon" data-go="focus"><i style="background:#818cf8">◉</i><span>專注</span></button>
+          <button class="appicon" data-go="clock"><i style="background:#0a84ff">◷</i><span>鬧鐘／計時</span></button>
+          <button class="appicon" data-go="knock"><i style="background:#f59e0b">🔔</i><span>主動提醒</span></button>
+          <button class="appicon" data-go="meals"><i style="background:#22c55e">🥗</i><span>飲食紀錄</span></button>
+        </div>
+      </section>
+      <section class="app-group" aria-labelledby="appGroupSystem">
+        <h2 class="app-group-title" id="appGroupSystem">工具與設定</h2>
+        <div class="app-group-grid">
+          <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
+          <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
+        </div>
+      </section>
     </div>
     <div class="home-section-title">Your Mobicus</div>
     <div class="home-feature-grid">
@@ -1114,6 +1139,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       <button class="home-feature" data-go="hub"><span class="hf-icon" style="background:#e4f0e9">⌘</span><span><strong>Device Hub</strong><small>伺服器與工具連線狀態</small></span></button>
       <button class="home-feature" data-go="moments"><span class="hf-icon" style="background:#f8e5eb">🌸</span><span><strong>Moments</strong><small>生活動態與互動</small></span></button>
     </div>
+    <nav class="home-dock" aria-label="常用功能">
+      <button type="button" data-go="chat"><span>💬</span><small>對話</small></button>
+      <button type="button" data-go="roles"><span>🎭</span><small>角色</small></button>
+      <button type="button" data-go="memory"><span>❀</span><small>記憶</small></button>
+      <button type="button" data-go="cfg"><span>⚙</span><small>設定</small></button>
+    </nav>
     <div class="home-spacer"></div>
     <div class="home-note" id="homeNote">Mobicus · Your private AI workspace</div>
   </section>
