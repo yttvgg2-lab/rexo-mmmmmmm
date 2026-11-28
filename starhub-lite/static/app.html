@@ -3607,7 +3607,8 @@ async function send(){
     ));
     userBody.appendChild(attachmentBar);
   }
-  userBody.appendChild(el('div', 'meta', '傳送中'));
+  const userMeta = el('div', 'meta', '傳送中');
+  userBody.appendChild(userMeta);
   userRow.appendChild(userBody);
   feed.appendChild(userRow);
 
@@ -3655,13 +3656,30 @@ async function send(){
         }
         if (evt.type === 'tool'){ closeToolApproval(); bubble.textContent = '🔧 ' + evt.name; }
         if (evt.type === 'reset'){ acc = ''; bubble.textContent = '…'; }
-        if (evt.type === 'done' && mealAnalysisPending){
-          mealAnalysisPending=false;
-          const reply=evt.reply||acc;
-          openMobicusMeals().then(()=>applyMealEstimate(reply));
+        if (evt.type === 'done'){
+          terminalEvent = true;
+          userMeta.textContent = '已送達';
+          const finalReply = (typeof evt.reply === 'string' ? evt.reply : acc).trim();
+          bubble.textContent = finalReply || '（這次沒有文字回覆）';
+          const modelMeta = el('div', 'meta', (evt.model || 'AI') + (evt.tokens ? ' · ' + evt.tokens + ' tokens' : ''));
+          body.appendChild(modelMeta);
+          if (mealAnalysisPending){
+            mealAnalysisPending=false;
+            openMobicusMeals().then(()=>applyMealEstimate(finalReply || acc));
+          }
         }
-        if (evt.type === 'error'){ bubble.textContent = '⚠️ ' + evt.error; }
+        if (evt.type === 'error'){
+          terminalEvent = true;
+          userMeta.textContent = '未完成';
+          bubble.textContent = '⚠️ ' + (evt.error || 'AI 回覆失敗');
+        }
       }
+    }
+    if (!terminalEvent) {
+      userMeta.textContent = '連線中斷';
+      bubble.textContent = '⚠️ 伺服器結束了回應，但沒有收到完成訊號。正在同步已儲存的對話…';
+      await loadHistory();
+      addSys('這次回覆沒有收到完整結束訊號。已重新同步聊天記錄；請查看最後一則訊息，避免重複傳送。');
     }
   }catch(e){
     if(e instanceof TypeError) recoveryEligible=true;
