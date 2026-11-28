@@ -630,9 +630,10 @@ def tools_for_prompt(max_tools=24, with_thought_tool=False):
         "- clock_cancel(item_id*)：取消指定的鬧鐘或計時器",
         "- stopwatch_start(label)：開始秒錶",
         "- stopwatch_stop()：停止目前秒錶",
-        "- stopwatch_lap()：記錄目前秒錶圈數"
+        "- stopwatch_lap()：記錄目前秒錶圈數",
+        "- minimax_edit_voice(voice_id*, model, speed)：更新 MiniMax 語音 Voice ID；只可修改已配置的語音設定，不可讀取或更改 API Key"
     ])
-    count += 7
+    count += 8
     text = ("你可以呼叫工具。MCP 工具用呢個格式，獨立一行輸出：\n"
             '[[MCP:伺服器.工具 {"參數":"值"}]]\n'
             "StarHub 內建工具用呢個格式，獨立一行輸出：\n"
@@ -640,6 +641,7 @@ def tools_for_prompt(max_tools=24, with_thought_tool=False):
             "時鐘規則：使用 [time_now] 的本地時間與時區計算；建立鬧鐘時必須輸出帶時區的 ISO 8601 時間；"
             "若日期或時間不清楚先詢問；不可只口頭聲稱已設定，必須呼叫工具並等待結果；"
             "建立、取消或停止後只根據工具結果回覆。除非使用者明確要求，勿自行建立提醒。\n"
+            "MiniMax Voice ID 規則：使用者明確要求更換語音、提供新的 Voice ID 或要求套用某個 Voice ID 時，呼叫 minimax_edit_voice；不得只口頭聲稱已更改。必須先取得本次工具批准，不能把一次批准視為永久授權。此工具不可更改或讀取 API Key。\n"
             "讀人類心裡話用 [[OPS_READ:{...}]]。\n"
             "規則：一次一個工具，輸出後停手等【工具結果】；唔好假裝知道未呼叫嘅結果；"
             "失敗就照實講；唔需要工具就直接回覆。\n可用工具：\n" + "\n".join(lines))
@@ -932,6 +934,26 @@ def run_builtin_tool(name, args):
         if status == "empty":
             return True, ""
         return False, "unavailable（編號對唔上，或者呢條訊息冇附言）"
+    if name == "minimax_edit_voice":
+        voice_id = str(args.get("voice_id") or "").strip()
+        model = str(args.get("model") or get_setting("minimax_tts_model", "speech-2.8-hd")).strip()
+        try:
+            speed = float(args.get("speed", get_setting("minimax_tts_speed", "1") or 1))
+        except (TypeError, ValueError):
+            return False, "語速必須介乎 0.5 至 2.0"
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", voice_id):
+            return False, "Voice ID 格式無效；只接受英數字、底線、句點及連字號"
+        if model not in ("speech-2.8-hd", "speech-2.8-turbo"):
+            return False, "只支援 Speech 2.8 HD 或 Turbo"
+        if not 0.5 <= speed <= 2.0:
+            return False, "語速必須介乎 0.5 至 2.0"
+        if not get_setting("minimax_tts_api_key", ""):
+            return False, "尚未設定 MiniMax API Key；請先在語音設定中填入"
+        set_setting("minimax_tts_voice_id", voice_id)
+        set_setting("minimax_tts_model", model)
+        set_setting("minimax_tts_speed", str(speed))
+        return True, json.dumps({"voice_id": voice_id, "model": model, "speed": speed,
+                                 "configured": True}, ensure_ascii=False)
     if name.startswith("clock_") or name.startswith("stopwatch_"):
         try:
             return clock_builtin(name, args)
