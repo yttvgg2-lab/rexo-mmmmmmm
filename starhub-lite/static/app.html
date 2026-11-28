@@ -698,6 +698,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     </div>
     <div class="composer2">
       <button class="roundbtn" id="plusBtn" title="加入內容">＋</button>
+      <button class="roundbtn" id="mealCameraBtn" title="拍攝餐點並記錄營養" aria-label="拍攝餐點">🥗</button>
       <textarea id="input" rows="1" placeholder="說點什麼…"></textarea>
       <button class="roundbtn" id="voiceNoteBtn" title="錄製語音訊息">🎧</button>
       <button class="roundbtn" id="micBtn" title="語音輸入">🎙</button>
@@ -777,7 +778,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <div class="sheet-head"><h2>飲食與營養</h2><div class="spacer"></div><button class="icon-btn" data-close="mobicusMealsSheet">✕</button></div>
     <div class="sheet-body">
       <p class="hint" style="text-align:left">可先用 AI 分析餐點照片，再確認估算結果並保存。營養數字是估算值。</p>
-      <input id="mealPhoto" type="file" accept="image/*" hidden>
+      <input id="mealPhoto" type="file" accept="image/*" capture="environment" hidden>
       <button class="btn ghost" id="mealAnalyzePhoto">📷 用 AI 分析餐點照片</button>
       <label>餐別</label><select id="mealType"><option value="breakfast">早餐</option><option value="lunch">午餐</option><option value="dinner">晚餐</option><option value="snack">小食</option></select>
       <label>食物及份量</label><textarea id="mealFoods" rows="2" placeholder="例如：雞胸肉 150g、白飯 1 碗"></textarea>
@@ -4029,14 +4030,15 @@ document.querySelector('#goalSave').onclick=async()=>{
   const j=await r.json();document.querySelector('#mealResult').textContent=r.ok?'每日目標已保存。':(j.error||'保存失敗');await loadMobicusMeals();
 };
 document.querySelector('#mealAnalyzePhoto').onclick=()=>document.querySelector('#mealPhoto').click();
+document.querySelector('#mealCameraBtn').onclick=()=>{mealSelectedDate=new Date();document.querySelector('#mealPhoto').click();};
 document.querySelector('#mealPhoto').onchange=async(e)=>{
   const files=e.target.files;if(!files||!files.length)return;
   await uploadFiles(files);e.target.value='';
   if(!SH.atts.length){alert('照片上傳失敗，請檢查檔案大小或連線。');return;}
-  closeSheet('mobicusMealsSheet');scrim.classList.remove('show');
+  closeSheet('mobicusMealsSheet');scrim.classList.remove('show');closeSheet('plusSheet');
   showView('chat');
   mealAnalysisPending=true;
-  input.value='請分析我附上的餐點照片，辨識食物和大約份量，估算熱量、蛋白質、碳水及脂肪。請清楚標示估算的不確定性，先讓我確認，不要自行保存紀錄。請在回覆最後附上以下格式的資料區塊，數字只填估算值：<nutrition>{"foods":[{"name":"食物","portion":"份量"}],"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0}</nutrition>';
+  input.value='請分析我附上的餐點照片，辨識食物和大約份量，估算熱量、蛋白質、碳水及脂肪。請清楚標示估算的不確定性；若看不清份量、烹調油或醬汁，請明確指出並詢問我。先讓我確認，不要自行保存紀錄。請在回覆最後附上以下格式的資料區塊，數字只填估算值：<nutrition>{"foods":[{"name":"食物","portion":"份量"}],"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0}</nutrition>';
   await send();
 };
 
