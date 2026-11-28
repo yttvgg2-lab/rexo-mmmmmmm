@@ -527,3 +527,9 @@ input:focus,select:focus,textarea:focus{
   #cfgSheet .btn,#mcpSheet .btn,#diagSheet .btn,
   #cfgSheet input,#cfgSheet select,#mcpSheet input,#mcpSheet select{transition:none}
 }
+
+/* Character profiles — avatar media and expanded profile editor. */
+#rolesSheet .rav{overflow:hidden;position:relative}
+#rolesSheet .rav img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+#roleEditSheet input[type=url],#roleEditSheet input[type=number]{width:100%;min-height:44px;border:1px solid var(--mio-line);border-radius:13px;background:#f7f7fa;padding:11px 13px;font:inherit;font-size:14px;color:var(--mio-ink)}
+#roleEditSheet input:focus,#roleEditSheet textarea:focus{border-color:var(--mio-blue);box-shadow:0 0 0 3px rgba(10,132,255,.12);outline:none}
