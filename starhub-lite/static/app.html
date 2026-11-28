@@ -3977,17 +3977,53 @@ async function loadPrefs(){
   renderHome();
 }
 
+function conversationPresentation(c){
+ const role=(SH.roles||[]).find(r=>Number(r.id)===Number(c.role_id));
+ const isBranch=!!c.branch_of;
+ const name=role?(role.name||'角色'):(c.title||'對話');
+ const title=isBranch?name+' · 分支':name;
+ const previewParts=[];
+ if(role&&role.tag)previewParts.push(role.tag);
+ if(isBranch)previewParts.push('分支對話');
+ else if(role&&c.title&&c.title!==role.name)previewParts.push(c.title);
+ if(c.last)previewParts.push(String(c.last));
+ else previewParts.push('尚未有訊息');
+ return {role,title,preview:previewParts.join(' · ')};
+}
 function renderImessageConversations(){
  const box=document.querySelector('#imConversationList');if(!box)return;
  const q=(document.querySelector('#imSearch')?.value||'').trim().toLowerCase();box.innerHTML='';
- const items=(SH.convs||[]).filter(c=>!q||String(c.title||'').toLowerCase().includes(q)||String(c.last||'').toLowerCase().includes(q));
- if(!items.length){box.innerHTML='<div class="im-empty">沒有找到對話</div>';return;}
- for(const c of items){const b=document.createElement('button');b.className='im-conv'+(c.id===SH.conv?' active':'');
- const av=el('div','im-avatar',(c.title||'訊').slice(0,1));const copy=el('div','im-conv-copy');
- copy.appendChild(el('div','im-conv-name',c.title||'對話'));copy.appendChild(el('div','im-conv-preview',c.last||'尚未有訊息'));
- b.append(av,copy,el('div','im-conv-time',c.id===SH.conv?'現在':''));b.onclick=async()=>{
- if(c.id!==SH.conv){await fetch('/api/conversations/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id})});await loadConvs();await loadHistory();}
- showView('chat');input.focus();};box.appendChild(b);}
+ // Each role has one primary chat window. Keep its root conversation in the sidebar;
+ // show a role branch only while that branch is the active conversation. All branches
+ // remain available in the full conversation index.
+ const items=(SH.convs||[]).filter(c=>!(c.role_id&&c.branch_of&&Number(c.id)!==Number(SH.conv)));
+ const filtered=items.filter(c=>{
+   const p=conversationPresentation(c);
+   return !q||[p.title,p.preview,p.role?.name,p.role?.tag,c.title,c.last].some(v=>String(v||'').toLowerCase().includes(q));
+ });
+ if(!filtered.length){box.innerHTML='<div class="im-empty">沒有找到角色或對話</div>';return;}
+ for(const c of filtered){
+   const p=conversationPresentation(c);
+   const b=document.createElement('button');b.className='im-conv'+(Number(c.id)===Number(SH.conv)?' active':'');
+   const av=el('div','im-avatar',p.role?.avatar_url?'':p.title.slice(0,1));
+   if(p.role?.color)av.style.background=p.role.color;
+   if(p.role?.avatar_url){
+     const img=document.createElement('img');img.src=p.role.avatar_url;img.alt='';img.loading='lazy';
+     av.appendChild(img);
+   }
+   const copy=el('div','im-conv-copy');
+   copy.appendChild(el('div','im-conv-name',p.title));
+   copy.appendChild(el('div','im-conv-preview',p.preview));
+   b.append(av,copy,el('div','im-conv-time',Number(c.id)===Number(SH.conv)?'現在':''));
+   b.onclick=async()=>{
+     if(Number(c.id)!==Number(SH.conv)){
+       await fetch('/api/conversations/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id})});
+       await loadConvs();await loadHistory();
+     }
+     showView('chat');input.focus();
+   };
+   box.appendChild(b);
+ }
 }
 let convLoadSeq = 0;
 async function loadConvs(){
@@ -3999,7 +4035,12 @@ async function loadConvs(){
     if (requestSeq !== convLoadSeq) return;
     SH.convs = j.conversations || [];
     SH.conv = j.active || 1;
-    const cur = SH.convs.find(c => c.id === SH.conv);
+    try{
+      const rr=await fetch('/api/roles',{cache:'no-store'});
+      const rj=rr.ok?await rr.json():{};
+      SH.roles=Array.isArray(rj.roles)?rj.roles:[];
+    }catch(e){SH.roles=SH.roles||[];}
+    const cur = SH.convs.find(c => Number(c.id) === Number(SH.conv));
     SH.convTitle = cur ? cur.title : '對話';
     renderImessageConversations();
     SH.dayCount = (SH.prefs && SH.prefs.day_no) || 1;
