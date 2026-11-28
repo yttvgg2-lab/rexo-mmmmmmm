@@ -92,6 +92,10 @@ def main() -> int:
                 assert page.locator("#visualEditorSheet").evaluate(
                     "(e) => getComputedStyle(e).visibility"
                 ) == "hidden", "Closed visual editor sheet should not peek into the viewport"
+                desktop_labels = page.locator("#home .app-group .appicon span").evaluate_all(
+                    "(els) => els.filter(e => e.scrollWidth > e.clientWidth + 2).length"
+                )
+                assert desktop_labels == 0, f"Desktop app labels overflow: {desktop_labels}"
                 assert page.evaluate(
                     "[...document.styleSheets].some(s => (s.href || '').includes('mio-ios.css'))"
                 )
@@ -104,6 +108,7 @@ def main() -> int:
                     "app_icons": page.locator("#appGrid .appicon").count(),
                     "dock_buttons": page.locator(".home-dock button").count(),
                     "css_mime": css_response.headers.get("content-type"),
+                    "label_overflow": desktop_labels,
                 })
 
                 # Verify the existing navigation handler still opens real feature sheets.
