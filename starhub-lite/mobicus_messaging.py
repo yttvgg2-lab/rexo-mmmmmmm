@@ -9,6 +9,26 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 
+def _valid_push_endpoint(endpoint):
+    """Accept HTTPS push endpoints only on known provider domains and port 443."""
+    try:
+        parsed = urlparse(str(endpoint or "").strip())
+        host = (parsed.hostname or "").lower().rstrip(".")
+        allowed = ("push.apple.com", "fcm.googleapis.com",
+                   "push.services.mozilla.com", "notify.windows.com")
+        return bool(
+            parsed.scheme == "https"
+            and host
+            and any(host == domain or host.endswith("." + domain) for domain in allowed)
+            and parsed.port in (None, 443)
+            and not parsed.username
+            and not parsed.password
+            and not parsed.fragment
+        )
+    except (TypeError, ValueError):
+        return False
+
+
 def init_db(con):
     con.executescript("""
     CREATE TABLE IF NOT EXISTS mobicus_message_receipts (
@@ -134,11 +154,7 @@ def handle_post(handler, path, db):
         endpoint = str(subscription.get("endpoint") or "").strip()
         if len(endpoint) > 2048:
             return handler._json({"error": "推播端點過長"}, 400)
-        parsed = urlparse(endpoint)
-        host = (parsed.hostname or "").lower()
-        allowed = ("push.apple.com", "fcm.googleapis.com",
-                   "push.services.mozilla.com", "notify.windows.com")
-        if parsed.scheme != "https" or not any(host == d or host.endswith("." + d) for d in allowed):
+        if not _valid_push_endpoint(endpoint):
             return handler._json({"error": "推播服務端點不受支援"}, 400)
         keys = subscription.get("keys") if isinstance(subscription.get("keys"), dict) else {}
         if not keys.get("p256dh") or not keys.get("auth"):
