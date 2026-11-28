@@ -673,7 +673,7 @@ def test_migration():
                            "mobicus_character_schedule_runs", "mobicus_compaction_jobs",
                            "mobicus_compaction_days", "mobicus_message_receipts",
                            "mobicus_followups", "mobicus_push_subscriptions"}
-        check("Mob icus Release 1 新表已建立", required_tables <= tables,
+        check("Mobicus Release 1 新表已建立", required_tables <= tables,
               sorted(required_tables - tables))
         check("既有 Mobicus timezone 設定保留",
               timezone_row and timezone_row[0] == "Asia/Singapore", timezone_row)
@@ -688,7 +688,7 @@ def test_migration():
         settings_count = con.execute("SELECT COUNT(*) FROM settings WHERE k IN "
                                      "('mobicus_timezone','mobicus_compaction_model')").fetchone()[0]
         con.close()
-        check("Mob icus 遷移後可再次啟動", ok and restarted, {"first": ok, "restart": restarted})
+        check("Mobicus 遷移後可再次啟動", ok and restarted, {"first": ok, "restart": restarted})
         check("重啟後舊訊息沒有重複或遺失", count == 1, count)
         check("重啟後既有設定仍然保留", settings_count == 2, settings_count)
     finally:
