@@ -520,6 +520,9 @@ def handle_post(handler, path, db):
                         "VALUES(?,?,?,?,?)",
                         ("daily-evening-review-"+day,"evening_review","晚間回顧時間",
                          json.dumps({"task_date":day},ensure_ascii=False),review_at))
+                if field == "evening_reviewed" and value:
+                    con.execute("UPDATE mobicus_knock_events SET status='dismissed' "
+                                "WHERE event_key=? AND status='pending'", ("daily-evening-review-"+day,))
                 con.commit()
                 return handler._json({"ok": True})
             return handler._json({"error": "未知的每日規劃操作"}, 400)
