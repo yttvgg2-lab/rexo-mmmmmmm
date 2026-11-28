@@ -64,14 +64,12 @@ def main() -> int:
     args = parser.parse_args()
 
     commit = args.commit.strip()
-    if not commit or any(ch not in "0123456789abcdefABCDEF-" for ch in commit):
+    if not commit or (commit != "source-archive" and any(ch not in "0123456789abcdefABCDEF-" for ch in commit)):
         parser.error("--commit must be a Git SHA or source-archive")
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     short = commit[:12] if commit != "source-archive" else "source"
-    archive = args.output_dir / f"Mob icus-Production-{short}.zip"
-    archive = args.output_dir / f"Mob icus-Production-{short}.zip"
-    archive = args.output_dir / f"Mob icus-Production-{short}.zip".replace(" ", "")
+    archive = args.output_dir / f"Mobicus-Production-{short}.zip"
     manifest = (
         "Mobicus production deployment source package\n"
         f"Commit: {commit}\n"
