@@ -3775,7 +3775,8 @@ def _serein_ingest(config, conv, uid, mid, user_text, assistant_text, created_at
             "ON CONFLICT(message_id) DO UPDATE SET read_at=COALESCE(read_at,excluded.read_at)",
             (uid, user_stamp, user_stamp))
         con.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conv))
-        _serein_record_delivery(con, conv, serein_ids)
+        if serein_config.get("enabled") and serein_config.get("base_url") and serein_config.get("gateway_key"):
+            _serein_record_delivery(con, conv, serein_ids)
         con.commit()
         total = con.execute("SELECT COUNT(*) c FROM messages WHERE conversation_id=?", (conv,)).fetchone()["c"]
         con.close()
