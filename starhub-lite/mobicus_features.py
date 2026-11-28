@@ -248,6 +248,10 @@ def init_db(con):
     );
     INSERT OR IGNORE INTO mobicus_nutrition_goals(id) VALUES(1);
     """)
+    # Conversation persona selection is additive; legacy conversations default to no mask.
+    conversation_cols = {r["name"] for r in con.execute("PRAGMA table_info(conversations)")}
+    if conversation_cols and "persona_mask_id" not in conversation_cols:
+        con.execute("ALTER TABLE conversations ADD COLUMN persona_mask_id INTEGER")
     event_cols = {r["name"] for r in con.execute("PRAGMA table_info(mobicus_knock_events)")}
     if "push_sent_at" not in event_cols:
         con.execute("ALTER TABLE mobicus_knock_events ADD COLUMN push_sent_at REAL")
@@ -516,6 +520,7 @@ def handle_get(handler, path, db):
         q = parse_qs(urlparse(handler.path).query)
         try:
             role_id = int((q.get("role_id") or [""])[0]) if (q.get("role_id") or [""])[0] else None
+            conversation_id = int((q.get("conversation_id") or [""])[0]) if (q.get("conversation_id") or [""])[0] else None
         except (TypeError, ValueError):
             return handler._json({"error": "角色 ID 無效"}, 400)
         try:
@@ -526,6 +531,12 @@ def handle_get(handler, path, db):
         try:
             if role_id is not None and not con.execute("SELECT 1 FROM roles WHERE id=?", (role_id,)).fetchone():
                 return handler._json({"error": "角色不存在"}, 404)
+            selected_mask_id = None
+            if conversation_id is not None:
+                conversation = con.execute("SELECT persona_mask_id FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+                if not conversation:
+                    return handler._json({"error": "對話不存在"}, 404)
+                selected_mask_id = conversation["persona_mask_id"]
             masks = [dict(x) for x in con.execute(
                 "SELECT * FROM mobicus_persona_masks WHERE status='active' ORDER BY is_default DESC,id").fetchall()]
             rel_sql = "SELECT * FROM mobicus_relationship_events"
@@ -555,6 +566,7 @@ def handle_get(handler, path, db):
                 try: item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
                 except Exception: item["metadata"] = {}
             return handler._json({"date": day, "persona_masks": masks,
+                                  "selected_mask_id": selected_mask_id,
                                   "relationships": relationships, "pending_thoughts": pending,
                                   "daily_experiences": experiences, "life_log": life})
         finally:
@@ -991,6 +1003,20 @@ def handle_post(handler, path, db):
         action = str(body.get("action") or "create")
         con = db()
         try:
+            if action == "select":
+                try:
+                    conversation_id = int(body.get("conversation_id"))
+                    mask_id = int(body.get("id")) if body.get("id") not in (None, "", 0, "0") else None
+                except (TypeError, ValueError):
+                    return handler._json({"error": "對話或身份面具 ID 無效"}, 400)
+                if not con.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
+                    return handler._json({"error": "對話不存在"}, 404)
+                if mask_id is not None and not con.execute(
+                    "SELECT 1 FROM mobicus_persona_masks WHERE id=? AND status='active'", (mask_id,)).fetchone():
+                    return handler._json({"error": "身份面具不存在"}, 404)
+                con.execute("UPDATE conversations SET persona_mask_id=? WHERE id=?", (mask_id,conversation_id))
+                con.commit()
+                return handler._json({"ok": True, "conversation_id": conversation_id, "selected_mask_id": mask_id})
             if action == "delete":
                 if body.get("confirmed") is not True:
                     return handler._json({"error": "刪除身份面具前必須取得確認"}, 403)
