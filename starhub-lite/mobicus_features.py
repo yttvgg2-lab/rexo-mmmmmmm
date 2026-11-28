@@ -661,8 +661,10 @@ def handle_post(handler, path, db):
         author_type = str(body.get("author_type") or "user")
         author_name = str(body.get("author_name") or "你").strip()[:100]
         role_id = body.get("role_id")
-        if author_type not in ("user", "assistant", "system"):
-            return handler._json({"error": "author_type 無效"}, 400)
+        # This endpoint is for the signed-in human only. AI/system messages are
+        # created internally by the group runner, never trusted from the client.
+        if author_type != "user" or role_id not in (None, ""):
+            return handler._json({"error": "群組訊息身份不可由用戶端指定"}, 403)
         if not content or not author_name:
             return handler._json({"error": "訊息內容不可留空"}, 400)
         con = db()
@@ -670,7 +672,7 @@ def handle_post(handler, path, db):
             if not con.execute("SELECT id FROM mobicus_groups WHERE id=?", (gid,)).fetchone():
                 return handler._json({"error": "group not found"}, 404)
             con.execute("INSERT INTO mobicus_group_messages(group_id,author_type,author_name,role_id,content) VALUES(?,?,?,?,?)",
-                        (gid, author_type, author_name, int(role_id) if role_id else None, content))
+                        (gid, "user", author_name, None, content))
             con.execute("UPDATE mobicus_groups SET updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?", (gid,))
             con.commit()
             row = con.execute("SELECT * FROM mobicus_group_messages WHERE id=last_insert_rowid()").fetchone()
