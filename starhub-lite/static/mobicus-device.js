@@ -5,6 +5,28 @@
 (function () {
   'use strict';
   const pending = new Map();
+  let permissionCache = null;
+  const permissionKey = {location:'location',haptics:'haptics',microphone:'microphone',notifications:'notifications',audio:'audio',bluetooth:'bluetooth',alarm:'alarm',app_usage:'app_usage',screen_state:'screen_state'};
+  async function loadPermissions(force) {
+    if (permissionCache && !force) return permissionCache;
+    const response = await fetch('/api/device-permissions', {credentials:'same-origin',cache:'no-store'});
+    if (!response.ok) throw new Error('無法讀取 Mobicus 裝置授權設定');
+    const data = await response.json();
+    permissionCache = data.permissions || {};
+    return permissionCache;
+  }
+  async function authorize(capability, args) {
+    const key = permissionKey[capability];
+    if (!key) throw new Error('未登記的裝置能力');
+    const policy = await loadPermissions();
+    const mode = policy[key] || 'ask';
+    if (mode === 'never') throw new Error('你已設定「永不允許」：' + capability);
+    if (mode === 'ask') {
+      const detail = args && args.reason ? String(args.reason).slice(0,180) : 'AI 希望使用手機功能：' + capability;
+      if (!window.confirm(detail + '\\n\\n只批准這一次？')) throw new Error('你拒絕了這次裝置操作');
+    }
+    return mode;
+  }
   const nativeHandler = () => window.webkit && window.webkit.messageHandlers &&
     window.webkit.messageHandlers.mobicusBridge;
   const makeId = () => (window.crypto && crypto.randomUUID)
@@ -47,8 +69,15 @@
         nativeCapabilities: native ? ['location', 'haptics', 'alarmkit', 'local_audio', 'bluetooth'] : []
       };
     },
-    request(capability, args) {
-      if (nativeHandler()) return nativeRequest(capability, args);
+    async refreshPermissions() { permissionCache = null; return loadPermissions(true); },
+    async request(capability, args) {
+      const mode = await authorize(capability, args || {});
+      const nativeOnly = ['microphone','notifications','audio','bluetooth','alarm','app_usage','screen_state'];
+      if (nativeOnly.includes(capability)) {
+        if (nativeHandler()) return nativeRequest(capability, Object.assign({}, args || {}, {authorization_mode:mode}));
+        return Promise.reject(new Error('此能力需要 Mobicus 原生 App 或對應系統整合：' + capability));
+      }
+      if (nativeHandler()) return nativeRequest(capability, Object.assign({}, args || {}, {authorization_mode:mode}));
       if (capability === 'location') return new Promise((resolve, reject) => {
         if (!navigator.geolocation) return reject(new Error('此瀏覽器不支援定位'));
         navigator.geolocation.getCurrentPosition(
