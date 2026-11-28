@@ -4085,7 +4085,7 @@ document.querySelector('#companionPendingList').addEventListener('click',async e
 
 
 async function handlePendingThoughtProposal(reply,targetBody){
-  const match=reply.match(/\x60{3}mobicus_thoughts\\s*([\\s\\S]*?)\x60{3}/i);
+  const match=reply.match(/\x60{3}mobicus_thoughts\s*([\s\S]*?)\x60{3}/i);
   if(!match)return reply;
   let items;
   try{
