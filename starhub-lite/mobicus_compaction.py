@@ -81,6 +81,7 @@ def process_compaction_tick(db, llm_chat, now=None):
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     con = db()
+    day_text = ""
     try:
         timezone_name, zone = _timezone(con)
         local_now = now.astimezone(zone)
@@ -204,7 +205,7 @@ def process_compaction_tick(db, llm_chat, now=None):
             con.execute(
                 "INSERT INTO mobicus_compaction_days(local_date,status,last_error) VALUES(?, 'processing', ?) "
                 "ON CONFLICT(local_date) DO UPDATE SET last_error=excluded.last_error",
-                ((now.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).date()-timedelta(days=1)).isoformat(),str(exc)[:1000]))
+                ((day_text or (now.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).date()-timedelta(days=1)).isoformat(),str(exc)[:1000]))
             con.commit()
         except Exception:
             pass
