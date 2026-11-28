@@ -329,6 +329,22 @@ def init_db():
     con = db()
     con.executescript(SCHEMA)
     con.commit()
+    # User-selected default: Gemini primary, DeepSeek first fallback.
+    # Preserve provider-specific API keys and profiles; only migrate the legacy default.
+    current_provider = con.execute("SELECT v FROM settings WHERE k='provider'").fetchone()
+    if not current_provider or (current_provider["v"] or "").lower() == "deepseek":
+        con.execute("INSERT INTO settings(k,v) VALUES('provider','gemini') "
+                    "ON CONFLICT(k) DO UPDATE SET v='gemini'")
+        gemini_base = con.execute("SELECT v FROM settings WHERE k='gemini_api_base'").fetchone()
+        gemini_model = con.execute("SELECT v FROM settings WHERE k='gemini_model'").fetchone()
+        con.execute("INSERT INTO settings(k,v) VALUES('api_base',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                    ((gemini_base["v"] if gemini_base and gemini_base["v"] else PROVIDER_DEFAULTS["gemini"][0]),))
+        con.execute("INSERT INTO settings(k,v) VALUES('model',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                    ((gemini_model["v"] if gemini_model and gemini_model["v"] else PROVIDER_DEFAULTS["gemini"][1]),))
+    if not con.execute("SELECT 1 FROM settings WHERE k='gateway_fallbacks'").fetchone():
+        con.execute("INSERT INTO settings(k,v) VALUES('gateway_fallbacks',?)",
+                    (json.dumps(["deepseek", "openai", "anthropic"]),))
+    con.commit()
     mobicus_features.init_db(con)
     mobicus_messaging.init_db(con)
     # Optional FTS5 trigram index. Older SQLite builds must still start normally.
@@ -479,7 +495,7 @@ def provider_cfg(provider, primary=None):
     if provider not in PROVIDER_DEFAULTS:
         raise LLMError("不支援的 AI 服務商：" + provider)
     default_base, default_model, env_key = PROVIDER_DEFAULTS[provider]
-    primary = primary or get_setting("provider", "deepseek").lower()
+    primary = primary or get_setting("provider", "gemini").lower()
     legacy_key = get_setting("api_key", "") if provider == "deepseek" else ""
     if provider == primary:
         base = get_setting("api_base", default_base)
@@ -497,7 +513,7 @@ def provider_cfg(provider, primary=None):
 
 
 def cfg():
-    return provider_cfg(get_setting("provider", "deepseek").lower())
+    return provider_cfg(get_setting("provider", "gemini").lower())
 
 
 def gateway_fallback_order(primary):
@@ -2031,12 +2047,13 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/models":
             c = cfg()
             presets = [
-                {"id": "deepseek-chat", "name": "deepseek-chat", "note": "DeepSeek 通用"},
-                {"id": "deepseek-reasoner", "name": "deepseek-reasoner", "note": "DeepSeek 推理"},
+                {"id": "gemini-2.5-flash", "name": "gemini-2.5-flash", "note": "Google Gemini · 快速通用（主力推薦）"},
+                {"id": "gemini-2.5-pro", "name": "gemini-2.5-pro", "note": "Google Gemini · 複雜推理"},
+                {"id": "gemini-2.0-flash", "name": "gemini-2.0-flash", "note": "Google Gemini · 備選"},
+                {"id": "deepseek-chat", "name": "deepseek-chat", "note": "DeepSeek · 第一備援"},
+                {"id": "deepseek-reasoner", "name": "deepseek-reasoner", "note": "DeepSeek · 推理備援"},
                 {"id": "gpt-4o-mini", "name": "gpt-4o-mini", "note": "OpenAI 細模型"},
                 {"id": "gpt-4o", "name": "gpt-4o", "note": "OpenAI 多模態"},
-                {"id": "qwen-plus", "name": "qwen-plus", "note": "通義千問"},
-                {"id": "qwen-vl-max", "name": "qwen-vl-max", "note": "通義視覺"},
             ]
             return self._json({"current": c["model"], "vision_model": c["vision_model"],
                                "presets": presets})
