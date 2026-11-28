@@ -23,6 +23,8 @@
 - Added a quick-return-to-chat action and a four-item home dock.
 - Added a time-aware dashboard greeting.
 - Refined iMessage-style chat bubbles, conversation sidebar and message composer.
+- Applied a consistent visual treatment to Podcast playback/episode cards, Companion Studio, Daily English & Planner, Serein settings, Archive, Training Slip and Device Hub.
+- Refined role selection, Memory Center tabs, MCP cards, settings forms and menu rows.
 - Kept existing inline application scripts unchanged except for the dashboard greeting.
 - Kept the existing IDs and navigation destinations; the new dashboard controls use the existing `data-go` click handler.
 
@@ -30,6 +32,8 @@
 
 - Both inline JavaScript blocks compile with JavaScript syntax checking.
 - All nine style blocks have balanced CSS braces.
+- All 19 dashboard destinations are still handled by the existing navigation handler, including newly retained production-only features.
+- The production-only external device script reference remains present.
 - No duplicate HTML IDs detected.
 - Every dashboard `data-go` destination is handled by the existing navigation handler.
 - The production baseline comparison reports only `starhub-lite/static/app.html` modified (no backend, database, Gateway or MCP files changed).
