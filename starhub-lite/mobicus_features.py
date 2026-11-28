@@ -266,8 +266,15 @@ def handle_get(handler, path, db):
                 "COALESCE(SUM(protein_g),0) protein_g,COALESCE(SUM(carbs_g),0) carbs_g,"
                 "COALESCE(SUM(fat_g),0) fat_g FROM mobicus_meals WHERE meal_date BETWEEN ? AND ?",
                 (start, end)).fetchone()
+            daily = con.execute(
+                "SELECT meal_date,COUNT(*) AS meals,COALESCE(SUM(calories),0) calories,"
+                "COALESCE(SUM(protein_g),0) protein_g,COALESCE(SUM(carbs_g),0) carbs_g,"
+                "COALESCE(SUM(fat_g),0) fat_g FROM mobicus_meals "
+                "WHERE meal_date BETWEEN ? AND ? GROUP BY meal_date ORDER BY meal_date",
+                (start, end)).fetchall()
             goals = con.execute("SELECT * FROM mobicus_nutrition_goals WHERE id=1").fetchone()
             return handler._json({"from": start, "to": end, "totals": dict(totals),
+                                  "daily": [dict(row) for row in daily],
                                   "goals": dict(goals) if goals else {}})
         finally:
             con.close()
