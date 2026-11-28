@@ -1104,6 +1104,53 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .im-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .im-conv-preview{line-height:1.35}
 
+
+/* The production renderer uses .msg/.body/.av (not the legacy .row markup). */
+#feed .msg{
+  display:flex!important;width:100%;max-width:920px;margin:7px auto!important;
+  align-items:flex-start;gap:10px
+}
+#feed .msg .av{
+  width:32px;height:32px;flex:0 0 32px;margin-top:3px;border-radius:12px;
+  background:linear-gradient(145deg,#9db8df,#728ab9)!important;
+  box-shadow:0 3px 9px rgba(64,83,125,.15);color:#fff
+}
+#feed .msg.me .av{background:linear-gradient(145deg,#c6d8f2,#8faedc)!important}
+#feed .msg .body{display:flex;flex-direction:column;gap:5px;max-width:min(80%,760px)}
+#feed .msg.me .body{align-items:flex-end}
+#feed .msg .bubble{
+  padding:10px 14px!important;border-radius:19px!important;
+  font-size:14.5px!important;line-height:1.58!important;letter-spacing:.002em;
+  overflow-wrap:anywhere;box-shadow:0 1px 2px rgba(30,45,70,.035)!important
+}
+#feed .msg:not(.me) .bubble{
+  background:#fff!important;border:1px solid rgba(43,54,75,.065)!important;
+  border-bottom-left-radius:6px!important;color:#282d39!important
+}
+#feed .msg.me .bubble{
+  background:linear-gradient(155deg,#3d9bff 0%,#0878ed 100%)!important;
+  border:1px solid rgba(255,255,255,.12)!important;
+  border-bottom-right-radius:6px!important;color:#fff!important
+}
+#feed .msg.me .bubble a{color:#fff!important}
+#feed .msg .meta{font-size:9.5px;color:#a0a6b2;margin:2px 5px 0}
+#feed .msg .thinking-sum{
+  border-left:2px solid #b8c9e6;background:rgba(255,255,255,.62);
+  border-radius:0 10px 10px 0;padding:6px 9px;font-size:11.5px;color:#7d8799
+}
+#feed .msg .acts{gap:5px;margin:3px 2px 0}
+#feed .msg .act{
+  border:1px solid rgba(50,60,80,.09);background:rgba(255,255,255,.92);
+  color:#687386;border-radius:999px;padding:5px 10px;font-size:10.5px
+}
+#feed .msg .act:hover{background:#eaf4ff;border-color:#c9e2ff;color:#0878e8}
+#feed .msg .act.danger{background:#fff7f5;border-color:#f0d8d3;color:#b65349}
+@media(max-width:700px){
+  #feed .msg .body{max-width:84%}
+  #feed .msg .bubble{font-size:14px!important;padding:9px 12px!important}
+  #feed .msg .av{width:28px;height:28px;flex-basis:28px;border-radius:10px}
+}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
