@@ -643,6 +643,9 @@ def handle_post(handler, path, db):
                     return handler._json({"error": "角色不存在或未啟用"}, 404)
                 name = name or role["name"]
                 persona = role["persona"] or ""
+                if con.execute("SELECT 1 FROM mobicus_group_members WHERE group_id=? AND role_id=?",
+                               (gid, role_id)).fetchone():
+                    return handler._json({"error": "此角色已經是群組成員"}, 409)
             if not name:
                 return handler._json({"error": "請提供角色名稱"}, 400)
             con.execute("INSERT OR IGNORE INTO mobicus_group_members(group_id,role_id,display_name,persona_snapshot) VALUES(?,?,?,?)",
