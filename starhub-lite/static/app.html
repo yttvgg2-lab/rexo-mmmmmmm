@@ -1034,6 +1034,11 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="icon-btn" data-close="modelSheet">✕</button></div>
     <div class="sheet-body">
       <div id="modelList"><div class="empty">載入中…</div></div>
+      <div class="mem mio-service-card" style="margin-top:14px">
+        <strong>AI 供應商狀態</strong>
+        <p class="hint">只顯示是否已配置 Key，不會顯示或傳回 API Key。Gemini 是主力，DeepSeek 是第一備援。</p>
+        <div id="modelProviderStatus" class="mio-provider-status"><div class="empty">載入中…</div></div>
+      </div>
       <label style="margin-top:14px">自訂模型名</label>
       <input type="text" id="customModel" placeholder="例如 gemini-2.5-flash">
       <button class="btn ghost" id="useCustomModel">用呢個</button>
@@ -4450,6 +4455,22 @@ async function loadModels(){
   try{
     const j = await (await fetch('/api/models')).json();
     box.innerHTML = '';
+    const statusBox = document.querySelector('#modelProviderStatus');
+    if(statusBox){
+      statusBox.innerHTML = '';
+      (j.provider_status || []).forEach(p => {
+        const row = el('div', 'srow');
+        const left = el('div');
+        const label = p.primary ? '主力' : (p.fallback ? '備援' : '可選');
+        left.appendChild(el('div', null, ({gemini:'Google Gemini',deepseek:'DeepSeek',openai:'OpenAI',anthropic:'Anthropic'}[p.provider] || p.provider) + ' · ' + label));
+        left.appendChild(el('small', null, p.model + ' · ' + (p.configured ? 'API Key 已配置' : '尚未配置 API Key')));
+        row.appendChild(left);
+        row.appendChild(el('span', p.configured ? 'status-pill ok' : 'status-pill', p.configured ? '已配置' : '未配置'));
+        statusBox.appendChild(row);
+      });
+      const note = el('small', null, '故障切換：' + (j.failover_enabled ? '已開啟' : '已關閉') + ' · 順序：' + (j.fallback_order || []).join(' → '));
+      statusBox.appendChild(note);
+    }
     const rows = (j.presets || []).concat([{id: j.current, name: j.current, note: '目前'}]);
     const seen = new Set();
     rows.forEach(m => {
