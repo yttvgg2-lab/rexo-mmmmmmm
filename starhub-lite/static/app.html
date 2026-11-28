@@ -848,6 +848,57 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* Dashboard v2: grouped launchpad and a persistent return-to-chat action */
+#home .home-quick-chat{
+  width:100%;display:flex;align-items:center;gap:13px;margin:22px 0 3px;padding:14px 16px;
+  border:1px solid rgba(255,255,255,.82);border-radius:22px;
+  background:linear-gradient(115deg,rgba(255,255,255,.78),rgba(255,255,255,.48));
+  box-shadow:0 9px 24px rgba(55,70,105,.075),inset 0 1px 0 rgba(255,255,255,.72);
+  backdrop-filter:blur(18px);text-align:left;color:#2d3547;cursor:pointer
+}
+#home .home-quick-chat:active{transform:scale(.99)}
+#home .home-quick-chat-icon{
+  width:45px;height:45px;display:grid;place-items:center;flex:0 0 auto;border-radius:16px;
+  background:linear-gradient(145deg,#50a9ff,#0878ed);color:#fff;font-size:21px;
+  box-shadow:0 5px 12px rgba(10,132,255,.2)
+}
+#home .home-quick-chat-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+#home .home-quick-chat-copy strong{font-size:13px;font-weight:750;letter-spacing:-.015em}
+#home .home-quick-chat-copy small{font-size:10.5px;color:#81899a}
+#home .home-quick-chat-arrow{font-size:24px;line-height:1;color:#9ba5b6}
+#home #appGrid.appgrid{display:flex;flex-direction:column;gap:21px;margin-top:19px}
+#home .app-group{min-width:0}
+#home .app-group-title{
+  margin:0 0 11px 2px;font-size:10px;font-weight:760;letter-spacing:.13em;
+  color:#858d9d;text-transform:uppercase
+}
+#home .app-group-grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:17px 10px
+}
+#home .app-group .appicon{min-width:0;max-width:100%}
+#home .app-group .appicon span{overflow-wrap:anywhere}
+#home .app-group .appicon:focus-visible{outline:3px solid rgba(10,132,255,.26);outline-offset:5px;border-radius:13px}
+#home .home-feature-grid{margin-top:10px}
+#home .home-section-title{margin-top:25px}
+@media(min-width:900px){
+  #home:not([hidden]){padding-left:max(34px,calc((100% - 960px)/2));padding-right:max(34px,calc((100% - 960px)/2))}
+  #home .home-quick-chat{max-width:700px}
+  #home #appGrid.appgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;column-gap:34px;row-gap:24px}
+  #home .app-group-grid{gap:18px 13px}
+  #home .home-feature-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:380px){
+  #home .app-group-grid{gap:15px 5px}
+  #home .home-quick-chat{padding:12px 13px}
+  #home .home-quick-chat-icon{width:41px;height:41px}
+}
+.phone.home-mode[data-wall="night"] #home .home-quick-chat{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.16);color:#f3f4fb}
+.phone.home-mode[data-wall="night"] #home .home-quick-chat-copy small,
+.phone.home-mode[data-wall="night"] #home .app-group-title{color:#c2c7d8}
+.phone.home-mode[data-wall="night"] #home .home-quick-chat-arrow{color:#cbd3e5}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
