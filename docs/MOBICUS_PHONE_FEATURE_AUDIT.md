@@ -138,3 +138,26 @@ Implement contact/character profiles and per-role settings additively, after rev
 - Fixed Knock's server worker to transition due pending events to delivered before attempting push delivery, so scheduled events can be delivered while the page is closed (subject to VAPID configuration, push subscription and platform support).
 - Evening review opens the existing AI chat with a review prompt; it asks the assistant to summarize completed/incomplete work and propose tomorrow's priorities without silently changing tasks.
 - Limitations / verification: this branch did not yet contain a full Podcast player or Daily English lesson engine. This change adds the planning hand-off and task/reminder foundation, not the missing podcast/listening/speaking curriculum. The chat hand-off currently asks the model to discuss and propose tasks; task persistence is a separate user-confirmed action in the planner UI. No production deployment, browser test, push delivery test or live-model test has been performed.
+
+
+## AI Task Proposal + Serein external long-term memory — integration pass
+
+### AI Task Proposal
+- Added `mobicus_daily_task_proposals` as a separate pending-review table. AI proposal ingestion is allow-listed to title, description, priority, due time and reminder time; up to 12 proposals per response.
+- The chat UI recognizes one fenced `mobicus_tasks` JSON block, converts ISO-8601 timestamps, and renders each proposal with independent Approve / Reject actions. Malformed proposal blocks are not persisted.
+- `approve_proposal` requires `confirmed: true`, checks the proposal is still pending, then creates the actual task and schedules its Knock reminder in the same database operation. Reject marks only the proposal rejected. Repeated approval is rejected because the proposal is no longer pending.
+- Existing manual task creation remains available and still asks for confirmation. Task edits/deletion/completion continue to require explicit confirmation.
+
+### Serein assessment and optional bridge
+- Reviewed `Yinglianchun/Serein` at the public `main` revision inspected on 2026-11-28. The repository declares MIT License and Python >=3.11; its documented one-click routes use Docker Compose or Python + Node.js 22.12+. It is a separate personal memory service, not a drop-in memory database for Mobicus.
+- Serein offers Scene and Event memories, original-message evidence, mixed semantic/lexical retrieval with reranking, preference notes, Arc/narrative grouping, MCP tools, a bearer-authenticated HTTP API, and a host Hook endpoint. Its own README explicitly cautions that automatic summaries can be imperfect and should be checked against source messages.
+- Added optional Mobicus connection settings at `/api/mobicus/serein-memory`. The UI stores the Serein root URL and Gateway Key; GET only returns `has_key`, never the secret. Remote endpoints must use HTTPS; plain HTTP is accepted only for localhost/loopback.
+- When enabled and configured, Mobicus calls Serein `POST /api/hook/recall` before each model turn, appends returned context as untrusted reference material to the existing prompt, and sends the prior five successful-turn delivered-ID sets to Serein for cooldown. Failed recall fails open and does not stop the Mobicus chat.
+- Only after a completed assistant response, Mobicus submits the user and assistant text to Serein `POST /api/ingest-raw` with stable source event IDs. System prompts, tool internals and failed/incomplete turns are not synchronized. Existing Mobicus memories remain intact and are still queried; Serein is additive.
+- Serein has its own SQLite database and derived indexes. Do not merge its database with Mobicus `memory.db`. Configure Serein with its own embedding and reranker models, build its index, and keep its Gateway Key on the server. The Serein Hook response reports `injected: false`; Mobicus is responsible for inserting the returned context, which this bridge does.
+- Existing Mobicus chat history is not backfilled automatically. Serein supports explicit conversation-file import and a separate `/api/ingest-raw` endpoint; a controlled historical import still needs to be planned and previewed.
+- No Serein instance has been installed or deployed, and no live API key has been entered. The bridge is optional and disabled by default. Do not enable it until a Serein instance is installed, indexed and tested.
+
+### Verification status
+- Source-level checks confirmed proposal schema/actions, confirmation guard, chat proposal marker parser, and optional Serein settings/recall/ingest code are present on `mio-ios-redesign`.
+- Python compile, JavaScript parse, SQLite migration, mocked HTTP integration, Serein live endpoint, browser, push and iPhone tests have not yet been run. Production remains untouched.
