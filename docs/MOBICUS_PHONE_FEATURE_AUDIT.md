@@ -85,6 +85,6 @@ Implement contact/character profiles and per-role settings additively, after rev
 - Added administrator-only `GET/POST /api/device-permissions` routes protected by the existing admin session and Origin checks.
 - Added independent `ask`, `always`, and `never` preferences for location, haptics, microphone, notifications, audio, Bluetooth, alarms, app usage and screen state.
 - All settings default to `ask`; reset returns every capability to `ask`.
-- The web device adapter checks policy before its location/haptics fallback. `ask` prompts for each call; `never` rejects; `always` skips the Mobicus prompt for that capability.
+- The web device adapter checks policy before location, haptics, microphone, notifications, same-origin audio playback and optional Web Bluetooth BLE discovery. `ask` prompts for each call; `never` rejects; `always` skips the Mobicus prompt for that capability.
 - This is not yet AI-to-device execution. The model tool declarations, native iOS enforcement and Android MacroDroid bridge remain unimplemented.
 - Existing MCP approval remains separate; device permission choices do not grant arbitrary MCP access.
