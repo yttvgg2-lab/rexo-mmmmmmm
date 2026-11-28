@@ -1,10 +1,11 @@
 # Mobicus — Mio-inspired iOS UI redesign
 
 ## Safety baseline
-- Production baseline at start: `main` (commit recorded in the operator's pre-redesign backup).
+- Production baseline for the current release candidate: `ffd12cea76b61fbfa13b0bf07053f81bb78d4929` (the deployed release commit).
 - Server backup: `/opt/starhub-lite/backups/pre-mio-ios-20261128-120701`.
 - The backup contains app.py, static/app.html, static/sw.js, static/manifest.webmanifest, a SQLite online backup, and Git state.
-- All redesign work is isolated on branch `mio-ios-redesign`; do not deploy it to production until each phase is reviewed and tested.
+- Current production-safe redesign branch: `feature/mobicus-mio-ui-production-base`, created directly from the deployed release commit above. The earlier `feature/mobicus-mio-ui-redesign` branch was based on stale history and must not be used as a deployment source.
+- Do not deploy this branch to production until full browser acceptance and an explicit rollout confirmation.
 
 ## Non-negotiable compatibility constraints
 - Do not replace or migrate the Python backend, SQLite schema/data, provider configuration, AI Gateway/failover, MCP transport/approval, or administrator authentication/authorization.
@@ -43,6 +44,17 @@ Use MioWatery as a visual/interaction reference only: iOS-like typography, soft 
 ## Licensing
 MioWatery is distributed under PolyForm Noncommercial 1.0.0. This project uses it as a reference for design direction. Any direct reuse or adaptation of Mio source code must remain within the license terms and retain the required notice/license; commercial use requires separate permission from the copyright holder.
 
+
+
+
+## Current production-safe UI redesign progress (2026-11-29)
+
+- The production-base branch contains the redesigned frontend only, plus a narrowly scoped static CSS MIME correction in `app.py`, frontend smoke tests, release notes and a code-only ZIP builder.
+- Dashboard groups retain all 19 existing destinations, including Daily English, Companion, Podcast, Archive, Training Slip and Device Hub.
+- The chat sidebar uses the existing `/api/roles` and `/api/conversations` contracts to present one primary chat window per character. Active branches remain visible when in use; all branches remain accessible in the full conversation index.
+- The existing Mio stylesheet is consolidated in `static/mio-ios.css`; `app.html` references its bumped cache version. The CSS endpoint now returns `text/css; charset=utf-8`.
+- CI has passed for the previous checkpoint. Further frontend work and real-device browser acceptance remain required before release.
+- A code-only deployment ZIP builder and conditional GitHub Actions artifact upload are being prepared. The final ZIP must be built from the final tested commit and excludes databases, uploads, secrets and runtime state.
 
 ## iPhone and voice integration milestone (in progress)
 
