@@ -232,7 +232,11 @@ def main() -> int:
                 assert mobile["safeAreaHeight"] >= 32 and "0.96" in mobile["safeAreaBackground"], (
                     f"Mobile safe area should hide content below the dock: {mobile}"
                 )
-                page.locator("#home").evaluate("(e) => { e.scrollTop = 0; }")
+                page.locator("#home").evaluate(
+                    "(e) => { const old=e.style.scrollBehavior; e.style.scrollBehavior='auto'; e.scrollTop=0; e.style.scrollBehavior=old; }"
+                )
+                page.wait_for_function("document.querySelector('#home').scrollTop === 0", timeout=3000)
+                page.wait_for_timeout(120)
                 page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=False)
                 results.append({"viewport": "mobile-390px", "sheet_layer_order": layer_order, **mobile})
                 browser.close()
