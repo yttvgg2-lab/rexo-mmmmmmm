@@ -1035,7 +1035,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     <div class="sheet-body">
       <div id="modelList"><div class="empty">載入中…</div></div>
       <label style="margin-top:14px">自訂模型名</label>
-      <input type="text" id="customModel" placeholder="例如 deepseek-reasoner">
+      <input type="text" id="customModel" placeholder="例如 gemini-2.5-flash">
       <button class="btn ghost" id="useCustomModel">用呢個</button>
       <label style="margin-top:18px">推理強度</label>
       <div class="seg" id="reasonSeg">
@@ -1045,7 +1045,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
         <button data-reason="unlimited">不設限</button>
       </div>
       <p class="hint" style="text-align:left;margin-top:10px">
-        供應商同 Key 喺「設定」改；呢度只揀模型名。
+        供應商同 Key 喺「設定」改；建議以 Gemini 為主要聊天模型，DeepSeek 只作故障備援。呢度只揀模型名。
       </p>
     </div>
   </section>
@@ -1120,12 +1120,12 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <input type="text" id="cfgVision" placeholder="留空＝同上面一樣" autocomplete="off" spellcheck="false">
       <div class="mem" style="margin-top:16px">
         <strong>Gateway 自動故障切換</strong>
-        <p class="hint">主要供應商暫時無法服務時，才按順序嘗試備援；不會改動主要供應商。先在上方逐一選擇其他供應商，填入各自 API Key、模型和 API Base 並儲存；未填 Key 的備援會自動略過。</p>
+        <p class="hint">Google Gemini 為主要聊天模型；Gemini 暫時無法服務時，先嘗試 DeepSeek，再按順序嘗試其他備援；不會改動主要供應商。先在上方逐一選擇其他供應商，填入各自 API Key、模型和 API Base 並儲存；未填 Key 的備援會自動略過。</p>
         <label style="display:flex;align-items:center;gap:8px;margin:10px 0">
           <input type="checkbox" id="gatewayEnabled" checked style="width:auto"> 啟用自動故障切換
         </label>
         <label>備援供應商順序（由左至右，逗號分隔）</label>
-        <input type="text" id="gatewayFallbacks" placeholder="openai,anthropic,gemini" autocomplete="off" spellcheck="false">
+        <input type="text" id="gatewayFallbacks" placeholder="deepseek,openai,anthropic" autocomplete="off" spellcheck="false">
         <p class="hint">可用名稱：openai、deepseek、anthropic、gemini；主要供應商會自動排除。</p>
         <button class="btn ghost" id="saveGateway" type="button">儲存 Gateway 設定</button>
         <div class="result" id="gatewayStatus"></div>
@@ -1498,7 +1498,7 @@ async function refreshConfig(){
     $('#modelLine').textContent = c.has_key ? (c.provider + ' · ' + c.model) : '未填 API Key';
     const dot = $('#dot');
     if (dot) dot.classList.toggle('on', !!c.has_key);
-    $('#cfgProvider').value = c.provider || 'deepseek';
+    $('#cfgProvider').value = c.provider || 'gemini';
     $('#cfgBase').value = c.api_base || '';
     $('#cfgModel').value = c.model || '';
     $('#cfgVision').value = c.vision_model || '';
