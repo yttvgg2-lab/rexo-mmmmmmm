@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 import mobicus_podcast
 
 
@@ -34,8 +35,25 @@ class PodcastTests(unittest.TestCase):
         c=sqlite3.connect(self.path); c.row_factory=sqlite3.Row; return c
     def post(self, body):
         h=Handler(body)
-        mobicus_podcast.handle_post(h,"/api/mobicus/podcast",self.db)
+        with patch.object(mobicus_podcast,"_local_today",return_value="2026-11-28"):
+            mobicus_podcast.handle_post(h,"/api/mobicus/podcast",self.db)
         return h.response
+
+    def test_rejects_client_supplied_date_outside_configured_local_day(self):
+        result=self.post({"action":"start","local_date":"2026-11-29","episode_id":1})
+        self.assertEqual(result[0],409)
+        self.assertEqual(result[1]["local_date"],"2026-11-28")
+
+    def test_progress_requires_started_episode(self):
+        result=self.post({"action":"progress","local_date":"2026-11-28","episode_id":1,
+                          "position_seconds":10,"duration_seconds":900})
+        self.assertEqual(result[0],409)
+
+    def test_progress_rejects_non_finite_values(self):
+        self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
+        result=self.post({"action":"progress","local_date":"2026-11-28","episode_id":1,
+                          "position_seconds":"nan","duration_seconds":900})
+        self.assertEqual(result[0],400)
 
     def test_start_and_resume_progress(self):
         self.assertEqual(self.post({"action":"start","local_date":"2026-11-28","episode_id":1})[0],200)
