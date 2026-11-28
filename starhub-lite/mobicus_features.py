@@ -113,6 +113,10 @@ def process_due_knock_pushes(db):
     con = db()
     try:
         now = time.time()
+        con.execute(
+            "UPDATE mobicus_knock_events SET status='delivered',delivered_at=COALESCE(delivered_at,?) "
+            "WHERE status='pending' AND due_at IS NOT NULL AND due_at<=?", (now, now))
+        con.commit()
         rows = con.execute(
             "SELECT id,event_type,title,payload FROM mobicus_knock_events "
             "WHERE status='delivered' AND (due_at IS NULL OR due_at<=?) "
@@ -486,10 +490,22 @@ def handle_post(handler, path, db):
                 if field not in ("english_completed","planning_started","evening_reviewed"):
                     return handler._json({"error": "進度欄位無效"}, 400)
                 value = 1 if body.get("value") else 0
+                review_at = body.get("review_at")
+                try:
+                    review_at = float(review_at) if review_at not in (None, "") else None
+                except (TypeError, ValueError):
+                    return handler._json({"error": "晚間回顧時間無效"}, 400)
                 con.execute(
-                    "INSERT INTO mobicus_daily_sessions(session_date,"+field+") VALUES(?,?) "
+                    "INSERT INTO mobicus_daily_sessions(session_date,"+field+",review_at) VALUES(?,?,?) "
                     "ON CONFLICT(session_date) DO UPDATE SET "+field+"=excluded."+field+
-                    ",updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')", (day,value))
+                    ",review_at=COALESCE(excluded.review_at,mobicus_daily_sessions.review_at),"
+                    "updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')", (day,value,review_at))
+                if field == "planning_started" and value and review_at and review_at > time.time():
+                    con.execute(
+                        "INSERT OR IGNORE INTO mobicus_knock_events(event_key,event_type,title,payload,due_at) "
+                        "VALUES(?,?,?,?,?)",
+                        ("daily-evening-review-"+day,"evening_review","晚間回顧時間",
+                         json.dumps({"task_date":day},ensure_ascii=False),review_at))
                 con.commit()
                 return handler._json({"ok": True})
             return handler._json({"error": "未知的每日規劃操作"}, 400)
