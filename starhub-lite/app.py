@@ -1937,7 +1937,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(os.path.join(STATIC_DIR, "app.html"), "text/html; charset=utf-8")
         if p == "/guide.html":
             return self._file(os.path.join(STATIC_DIR, "guide.html"), "text/html; charset=utf-8")
-        if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js"):
+        if p in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js", "/mobicus-device.js", "/mio-ios.css"):
             ctype = ("application/manifest+json" if p.endswith("webmanifest") else
                      "application/javascript; charset=utf-8" if p.endswith(".js") else "image/png")
             return self._file(os.path.join(STATIC_DIR, p.lstrip("/")), ctype)
