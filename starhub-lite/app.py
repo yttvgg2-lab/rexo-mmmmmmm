@@ -1933,7 +1933,7 @@ def _serein_open(request, base_url, path, timeout):
         raise ValueError("Serein endpoint is not allowlisted")
     if not _serein_base_url_allowed(base_url):
         raise ValueError("Serein endpoint is not an approved Tailscale address")
-    opener = urllib.request.build_opener(_SereinNoRedirect())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SereinNoRedirect())
     return opener.open(request, timeout=timeout)
 
 
