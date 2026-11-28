@@ -1,7 +1,10 @@
 """Focused tests for Mobicus Serein credential storage and endpoint validation."""
 import os
+import sqlite3
 import unittest
+from unittest.mock import patch
 
+import app
 import mobicus_features
 
 
@@ -47,6 +50,25 @@ class SereinSecurityTests(unittest.TestCase):
         os.environ["SESSION_SECRET"] = "short"
         with self.assertRaises(ValueError):
             mobicus_features.encrypt_serein_gateway_key("test-gateway-token-value-123456")
+
+    def test_serein_transcript_and_recall_are_blocked_until_scope_authorization_is_ready(self):
+        self.assertFalse(app.SEREIN_TRANSCRIPT_SYNC_READY)
+        config = {
+            "enabled": True,
+            "base_url": "https://mobicus-serein-hk.tailf12a45.ts.net",
+            "gateway_key": "test-gateway-token-value-123456",
+        }
+        con = sqlite3.connect(":memory:")
+        try:
+            with patch.object(app, "_serein_config_from_db", return_value=config), \
+                 patch.object(app, "_serein_post", side_effect=AssertionError("Serein must remain blocked")):
+                context, recalled_ids, returned_config = app._serein_recall(con, "private query", 42)
+                self.assertEqual(context, "")
+                self.assertEqual(recalled_ids, [])
+                self.assertIs(returned_config, config)
+                app._serein_ingest(config, 42, 1, 2, "private user text", "private assistant text", "now")
+        finally:
+            con.close()
 
 
 if __name__ == "__main__":
