@@ -1259,10 +1259,10 @@ def memory_clues(con, user_text, limit=36, role_id="*"):
     text = unicodedata.normalize("NFKC", user_text or "")
     clues = []
     def add(value):
-        value = (value or "").strip().strip("，。！？!?；;：:、()（）[]【】\\"'「」『』")
+        value = (value or "").strip().strip("，。！？!?；;：:、()（）[]【】\"'「」『』")
         if 2 <= len(value) <= 48 and value not in clues:
             clues.append(value)
-    for pattern in (r"《([^》]{2,48})》", r"[「『\\"']([^」』\\"']{2,48})[」』\\"']"):
+    for pattern in (r"《([^》]{2,48})》", r"[「『\"']([^」』\"']{2,48})[」』\"']"):
         for value in re.findall(pattern, text):
             add(value)
     for value in re.findall(r"[A-Za-z][A-Za-z0-9_.-]{1,40}", text):
