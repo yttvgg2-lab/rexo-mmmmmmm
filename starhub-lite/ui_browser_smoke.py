@@ -191,6 +191,13 @@ def main() -> int:
                     viewportHeight: window.innerHeight,
                     documentWidth: document.documentElement.scrollWidth,
                     homeScrollTop: document.querySelector('#home').scrollTop,
+                    homeRect: (()=>{const r=document.querySelector('#home').getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}})(),
+                    homeClientHeight: document.querySelector('#home').clientHeight,
+                    homeScrollHeight: document.querySelector('#home').scrollHeight,
+                    appGridHeight: document.querySelector('#appGrid').getBoundingClientRect().height,
+                    featureTitleHeight: document.querySelector('.home-section-title').getBoundingClientRect().height,
+                    featureGridHeight: document.querySelector('.home-feature-grid').getBoundingClientRect().height,
+                    phoneHeight: document.querySelector('.phone').getBoundingClientRect().height,
                     homeDock: !!document.querySelector('.home-dock'),
                     dockPosition: getComputedStyle(document.querySelector('.home-dock')).position,
                     appGroups: document.querySelectorAll('#appGrid .app-group').length,
@@ -204,6 +211,10 @@ def main() -> int:
                 )
                 assert mobile["homeDock"] and mobile["appGroups"] == 4
                 assert mobile["homeScrollTop"] > 0, f"Mobile dashboard should be scrollable: {mobile}"
+                assert mobile["homeRect"]["height"] >= mobile["viewportHeight"] - 60, (
+                    f"Home dashboard should fill the phone viewport: {mobile}"
+                )
+                assert mobile["featureGridHeight"] > 0, f"Home feature cards should remain in layout: {mobile}"
                 assert mobile["dockPosition"] == "fixed", f"Mobile dock should stay fixed while scrolling: {mobile}"
                 assert mobile["viewportHeight"] - 60 <= mobile["dockBottom"] <= mobile["viewportHeight"] + 1, (
                     f"Mobile dock should remain at the viewport bottom: {mobile}"
