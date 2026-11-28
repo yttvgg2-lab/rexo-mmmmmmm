@@ -4150,46 +4150,21 @@ def main():
                     push_sender=mobicus_messaging.send_push_notifications)
                 if scheduled.get("status") == "delivered":
                     log(f"Mobicus scheduled character interaction: {scheduled}")
-                compacted = mobicus_compaction.process_compaction_tick(db, llm_chat)
-                if compacted.get('status') in ('segment_created','day_completed'):
-                    log(f"Mobicus memory compaction: {compacted}")
-                if sent:
-                    log(f"Mobicus Knock follow-ups delivered={sent}")
-                if (os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
-                        and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
-                        and os.environ.get("MOBICUS_VAPID_SUBJECT")):
-                    for event in mobicus_features.process_due_knock_pushes(db):
-                        event_title = str(event.get("title") or "你有一則提醒到期")[:120]
-                        event_type = str(event.get("event_type") or "reminder")
-                        event_body = ("現在是晚間回顧時間，打開 Mobicus 整理今天的進度。"
-                                      if event_type == "evening_review" else
-                                      "任務提醒時間到了，打開 Mobicus 查看今日計劃。"
-                                      if event_type == "daily_task" else
-                                      "提醒時間到了，打開 Mobicus 查看。")
-                        result = mobicus_messaging.send_push_notifications(
-                            db, "Mobicus · " + event_title, event_body,
-                            "/", "mobicus-knock-" + str(event["id"]))
-                        if not result.get("disabled"):
-                            mobicus_features.mark_knock_push_sent(db, event["id"])
-                    for item in process_due_clock_pushes():
-                        result = mobicus_messaging.send_push_notifications(
-                            db, "Mobicus 時間提醒", "你的鬧鐘或計時器已到期，打開 Mobicus 查看。",
-                            "/", "mobicus-clock-" + str(item["id"]))
-                        if not result.get("disabled"):
-                            mark_clock_push_sent(item["id"])
-            except Exception as exc:
-                log(f"Mobicus follow-up worker error: {exc}")
-            time.sleep(15)
-
-    threading.Thread(target=followup_worker, name="mobicus-followups", daemon=True).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        print("\nbye", flush=True)
-
-
-if __name__ == "__main__":
-    main()                    finally:
+                def generate_scheduled_character_message(schedule):
+                    schedule_con = db()
+                    try:
+                        instruction = (schedule.get("instruction") or
+                                       "自然地向使用者打個招呼，或接續最近對話中值得跟進的內容。")
+                        memories = recall(schedule_con, instruction)
+                        msgs, _, _, _ = compose_prompt(
+                            schedule_con, int(schedule["conversation_id"]), instruction,
+                            memories, tools_text="", thought_marker="", attachments=[])
+                        msgs[0]["content"] += (
+                            "\n\n[scheduled_proactive_message] 你現在是角色主動發起一則短訊息。"
+                            "請保持角色個性，只根據現有對話和記憶，不要虛構使用者近況、"
+                            "不要聲稱你在背景持續思考或做過事情。不要呼叫工具，不要輸出隱藏推理、"
+                            "thought 標記或 mobicus_thoughts 區塊。若沒有自然合適的內容，只回覆空字串。")
+                    finally:
                         schedule_con.close()
                     reply = llm_chat(msgs, temperature=0.8, max_tokens=220)
                     clean, _ = split_thought(reply)
