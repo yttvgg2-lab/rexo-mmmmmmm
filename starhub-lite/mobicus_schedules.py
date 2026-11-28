@@ -101,8 +101,15 @@ def handle_post(handler,path,db):
                 return handler._json({"error":"Schedule time falls inside quiet hours"},400)
             if not con.execute("SELECT 1 FROM roles WHERE id=? AND active=1",(role_id,)).fetchone():
                 return handler._json({"error":"Character not found"},404)
-            if not con.execute("SELECT 1 FROM conversations WHERE id=?",(conversation_id,)).fetchone():
+            conversation=con.execute("SELECT role_id FROM conversations WHERE id=?",(conversation_id,)).fetchone()
+            if not conversation:
                 return handler._json({"error":"Conversation not found"},404)
+            conversation_role=conversation["role_id"]
+            if conversation_role is None:
+                first_role=con.execute("SELECT id FROM roles WHERE active=1 ORDER BY id LIMIT 1").fetchone()
+                conversation_role=first_role["id"] if first_role else None
+            if conversation_role != role_id:
+                return handler._json({"error":"Choose a conversation that belongs to this character"},400)
             days=body.get("weekdays",[0,1,2,3,4,5,6])
             if not isinstance(days,list) or not days:
                 return handler._json({"error":"Choose at least one weekday"},400)
@@ -223,7 +230,8 @@ def process_due_schedules(db,generate_message,record_event=None,push_sender=None
                     record_event(con,item,message_id,local_date)
                 con.commit()
                 if push_sender:
-                    push_sender(db,"Mobicus · "+item["title"],content[:180],"/","mobicus-schedule-"+str(item["id"]))
+                    try: push_sender(db,"Mobicus · "+item["title"],content[:180],"/","mobicus-schedule-"+str(item["id"]))
+                    except Exception: pass
                 return {"status":"delivered","schedule_id":item["id"],"message_id":message_id,
                         "local_date":local_date}
             except Exception as exc:
