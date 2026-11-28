@@ -458,9 +458,10 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 - 可設定角色聯絡排程、星期及時區。
 - 支援 Quiet Hours 與近期使用者活動時暫緩。
 - 背景工作程序負責檢查到期排程及處理記憶彙總。
-- 可記錄排程執行狀態，並接續通知流程。
+- AI 生成前先以 `schedule_id + local_date` 建立唯一 processing claim，避免多個 worker 重複生成／發送同一天的角色訊息。
+- Worker 中斷留下的 processing claim 超過 10 分鐘會被重新接管；失敗的執行可在下一輪重試。
 
-**尚待驗收**：服務重啟後補跑與防重複發送、跨時區測試、推送失敗重試、iOS Web Push 實機驗收，以及角色主動訊息的完整 UI 設定流程。
+**尚待驗收**：真實服務重啟情境與多程序併發壓力測試、跨時區測試、推送失敗重試、iOS Web Push 實機驗收，以及角色主動訊息的完整 UI 設定流程。
 
 ### 其他 Release 1 基礎
 
