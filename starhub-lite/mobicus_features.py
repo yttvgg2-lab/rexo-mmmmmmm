@@ -67,6 +67,74 @@ def _valid_serein_base_url(value):
 
 def init_db(con):
     con.executescript("""
+
+    CREATE TABLE IF NOT EXISTS mobicus_persona_masks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      bio TEXT NOT NULL DEFAULT '',
+      personality TEXT NOT NULL DEFAULT '',
+      style_rules TEXT NOT NULL DEFAULT '',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_persona_masks_status
+      ON mobicus_persona_masks(status,is_default,id);
+    CREATE TABLE IF NOT EXISTS mobicus_relationship_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      role_id INTEGER NOT NULL,
+      event_type TEXT NOT NULL DEFAULT 'moment',
+      title TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      event_date TEXT NOT NULL,
+      media_ref TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_relationship_events
+      ON mobicus_relationship_events(role_id,event_date,id);
+    CREATE TABLE IF NOT EXISTS mobicus_pending_thoughts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      role_id INTEGER,
+      conversation_id INTEGER,
+      title TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      due_at REAL,
+      source_message_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+      completed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_pending_thoughts
+      ON mobicus_pending_thoughts(status,due_at,updated_at);
+    CREATE TABLE IF NOT EXISTS mobicus_daily_experiences (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      experience_date TEXT NOT NULL,
+      role_id INTEGER,
+      conversation_id INTEGER,
+      segment_no INTEGER NOT NULL DEFAULT 1,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      source_start_msg_id INTEGER,
+      source_end_msg_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_daily_experiences
+      ON mobicus_daily_experiences(experience_date,role_id,conversation_id,segment_no);
+    CREATE TABLE IF NOT EXISTS mobicus_life_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'system',
+      occurred_at REAL NOT NULL,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_life_log
+      ON mobicus_life_log(occurred_at DESC,id DESC);
+
     CREATE TABLE IF NOT EXISTS mobicus_groups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
@@ -425,6 +493,55 @@ def handle_get(handler, path, db):
             return handler._json({"goals": dict(row) if row else {}})
         finally:
             con.close()
+
+    if path == "/api/mobicus/companion":
+        q = parse_qs(urlparse(handler.path).query)
+        try:
+            role_id = int((q.get("role_id") or [""])[0]) if (q.get("role_id") or [""])[0] else None
+        except (TypeError, ValueError):
+            return handler._json({"error": "角色 ID 無效"}, 400)
+        try:
+            day = _date((q.get("date") or [date.today().isoformat()])[0])
+        except ValueError as exc:
+            return handler._json({"error": str(exc)}, 400)
+        con = db()
+        try:
+            if role_id is not None and not con.execute("SELECT 1 FROM roles WHERE id=?", (role_id,)).fetchone():
+                return handler._json({"error": "角色不存在"}, 404)
+            masks = [dict(x) for x in con.execute(
+                "SELECT * FROM mobicus_persona_masks WHERE status='active' ORDER BY is_default DESC,id").fetchall()]
+            rel_sql = "SELECT * FROM mobicus_relationship_events"
+            rel_args = ()
+            if role_id is not None:
+                rel_sql += " WHERE role_id=?"
+                rel_args = (role_id,)
+            rel_sql += " ORDER BY event_date DESC,id DESC LIMIT 100"
+            relationships = [dict(x) for x in con.execute(rel_sql, rel_args).fetchall()]
+            thought_sql = "SELECT * FROM mobicus_pending_thoughts WHERE status='open'"
+            thought_args = []
+            if role_id is not None:
+                thought_sql += " AND (role_id=? OR role_id IS NULL)"
+                thought_args.append(role_id)
+            thought_sql += " ORDER BY COALESCE(due_at,9e99),updated_at DESC,id DESC LIMIT 100"
+            pending = [dict(x) for x in con.execute(thought_sql, thought_args).fetchall()]
+            exp_sql = "SELECT * FROM mobicus_daily_experiences WHERE experience_date=?"
+            exp_args = [day]
+            if role_id is not None:
+                exp_sql += " AND (role_id=? OR role_id IS NULL)"
+                exp_args.append(role_id)
+            exp_sql += " ORDER BY segment_no,id"
+            experiences = [dict(x) for x in con.execute(exp_sql, exp_args).fetchall()]
+            life = [dict(x) for x in con.execute(
+                "SELECT * FROM mobicus_life_log ORDER BY occurred_at DESC,id DESC LIMIT 50").fetchall()]
+            for item in life:
+                try: item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
+                except Exception: item["metadata"] = {}
+            return handler._json({"date": day, "persona_masks": masks,
+                                  "relationships": relationships, "pending_thoughts": pending,
+                                  "daily_experiences": experiences, "life_log": life})
+        finally:
+            con.close()
+
     return False
 
 
@@ -535,7 +652,7 @@ def handle_post(handler, path, db):
                         "ON CONFLICT(k) DO UPDATE SET v=excluded.v", ("1" if enabled else "0",))
             if key:
                 con.execute("INSERT INTO settings(k,v) VALUES('serein_memory_gateway_key',?) "
-                            "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (key,))
+                            "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (encrypted_key,))
             if body.get("clear_key") is True:
                 con.execute("DELETE FROM settings WHERE k='serein_memory_gateway_key'")
             con.commit()
@@ -849,5 +966,177 @@ def handle_post(handler, path, db):
             return handler._json({"ok": True})
         finally:
             con.close()
+
+
+    if path == "/api/mobicus/persona-masks":
+        body = _json_body(handler)
+        action = str(body.get("action") or "create")
+        con = db()
+        try:
+            if action == "delete":
+                if body.get("confirmed") is not True:
+                    return handler._json({"error": "刪除身份面具前必須取得確認"}, 403)
+                try: mask_id = int(body.get("id"))
+                except (TypeError, ValueError): return handler._json({"error": "身份面具 ID 無效"}, 400)
+                cur = con.execute("UPDATE mobicus_persona_masks SET status='archived',updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=? AND status='active'", (mask_id,))
+                con.commit()
+                return handler._json({"ok": cur.rowcount > 0}, 200 if cur.rowcount else 404)
+            name = str(body.get("name") or "").strip()[:100]
+            if not name:
+                return handler._json({"error": "身份名稱不可留空"}, 400)
+            bio = str(body.get("bio") or "").strip()[:2000]
+            personality = str(body.get("personality") or "").strip()[:4000]
+            style_rules = str(body.get("style_rules") or "").strip()[:4000]
+            is_default = 1 if body.get("is_default") is True else 0
+            if action == "update":
+                try: mask_id = int(body.get("id"))
+                except (TypeError, ValueError): return handler._json({"error": "身份面具 ID 無效"}, 400)
+                row = con.execute("SELECT id FROM mobicus_persona_masks WHERE id=? AND status='active'", (mask_id,)).fetchone()
+                if not row: return handler._json({"error": "身份面具不存在"}, 404)
+                if is_default:
+                    con.execute("UPDATE mobicus_persona_masks SET is_default=0")
+                con.execute("UPDATE mobicus_persona_masks SET name=?,bio=?,personality=?,style_rules=?,is_default=?,updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                            (name,bio,personality,style_rules,is_default,mask_id))
+                con.commit()
+                return handler._json({"ok": True, "id": mask_id})
+            if action != "create":
+                return handler._json({"error": "身份面具操作無效"}, 400)
+            if is_default:
+                con.execute("UPDATE mobicus_persona_masks SET is_default=0")
+            cur = con.execute("INSERT INTO mobicus_persona_masks(name,bio,personality,style_rules,is_default) VALUES(?,?,?,?,?)",
+                              (name,bio,personality,style_rules,is_default))
+            con.commit()
+            return handler._json({"ok": True, "id": cur.lastrowid}, 201)
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/relationships":
+        body = _json_body(handler)
+        action = str(body.get("action") or "create")
+        con = db()
+        try:
+            if action == "delete":
+                if body.get("confirmed") is not True:
+                    return handler._json({"error": "刪除關係紀錄前必須取得確認"}, 403)
+                try: event_id = int(body.get("id"))
+                except (TypeError, ValueError): return handler._json({"error": "紀錄 ID 無效"}, 400)
+                cur = con.execute("DELETE FROM mobicus_relationship_events WHERE id=?", (event_id,))
+                con.commit()
+                return handler._json({"ok": cur.rowcount > 0}, 200 if cur.rowcount else 404)
+            try: role_id = int(body.get("role_id"))
+            except (TypeError, ValueError): return handler._json({"error": "角色 ID 無效"}, 400)
+            if not con.execute("SELECT 1 FROM roles WHERE id=?", (role_id,)).fetchone():
+                return handler._json({"error": "角色不存在"}, 404)
+            event_type = str(body.get("event_type") or "moment")
+            if event_type not in ("first_meeting","anniversary","shared_moment","photo","note"):
+                return handler._json({"error": "關係事件類型無效"}, 400)
+            title = str(body.get("title") or "").strip()[:160]
+            detail = str(body.get("detail") or "").strip()[:4000]
+            try: event_date = _date(body.get("event_date"))
+            except ValueError as exc: return handler._json({"error": str(exc)}, 400)
+            media_ref = str(body.get("media_ref") or "").strip()[:500]
+            if not title: return handler._json({"error": "紀錄標題不可留空"}, 400)
+            cur = con.execute("INSERT INTO mobicus_relationship_events(role_id,event_type,title,detail,event_date,media_ref) VALUES(?,?,?,?,?,?)",
+                              (role_id,event_type,title,detail,event_date,media_ref))
+            con.commit()
+            return handler._json({"ok": True, "id": cur.lastrowid}, 201)
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/pending-thoughts":
+        body = _json_body(handler)
+        action = str(body.get("action") or "create")
+        con = db()
+        try:
+            if action == "create":
+                title = str(body.get("title") or "").strip()[:200]
+                detail = str(body.get("detail") or "").strip()[:4000]
+                if not title: return handler._json({"error": "待續想法標題不可留空"}, 400)
+                try:
+                    role_id = int(body["role_id"]) if body.get("role_id") not in (None,"") else None
+                    conversation_id = int(body["conversation_id"]) if body.get("conversation_id") not in (None,"") else None
+                    source_message_id = int(body["source_message_id"]) if body.get("source_message_id") not in (None,"") else None
+                    due_at = float(body["due_at"]) if body.get("due_at") not in (None,"") else None
+                except (TypeError, ValueError): return handler._json({"error": "待續想法關聯資料無效"}, 400)
+                if role_id is not None and not con.execute("SELECT 1 FROM roles WHERE id=?", (role_id,)).fetchone():
+                    return handler._json({"error": "角色不存在"}, 404)
+                if conversation_id is not None and not con.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
+                    return handler._json({"error": "對話不存在"}, 404)
+                if source_message_id is not None and not con.execute("SELECT 1 FROM messages WHERE id=? AND (? IS NULL OR conversation_id=?)",
+                                                                      (source_message_id,conversation_id,conversation_id)).fetchone():
+                    return handler._json({"error": "來源訊息不存在或不屬於指定對話"}, 404)
+                if due_at is not None and (not math.isfinite(due_at) or due_at < 0 or due_at > 4102444800):
+                    return handler._json({"error": "提醒時間無效"}, 400)
+                cur = con.execute("INSERT INTO mobicus_pending_thoughts(role_id,conversation_id,title,detail,due_at,source_message_id) VALUES(?,?,?,?,?,?)",
+                                  (role_id,conversation_id,title,detail,due_at,source_message_id))
+                con.commit()
+                return handler._json({"ok": True, "id": cur.lastrowid}, 201)
+            try: thought_id = int(body.get("id"))
+            except (TypeError, ValueError): return handler._json({"error": "待續想法 ID 無效"}, 400)
+            row = con.execute("SELECT * FROM mobicus_pending_thoughts WHERE id=?", (thought_id,)).fetchone()
+            if not row: return handler._json({"error": "待續想法不存在"}, 404)
+            if action == "update":
+                fields, values = [], []
+                if "title" in body:
+                    title = str(body.get("title") or "").strip()[:200]
+                    if not title: return handler._json({"error": "標題不可留空"}, 400)
+                    fields.append("title=?"); values.append(title)
+                if "detail" in body:
+                    fields.append("detail=?"); values.append(str(body.get("detail") or "").strip()[:4000])
+                if "due_at" in body:
+                    try: due = float(body["due_at"]) if body["due_at"] not in (None,"") else None
+                    except (TypeError,ValueError): return handler._json({"error": "提醒時間無效"}, 400)
+                    if due is not None and (not math.isfinite(due) or due < 0 or due > 4102444800):
+                        return handler._json({"error": "提醒時間無效"}, 400)
+                    fields.append("due_at=?"); values.append(due)
+                if not fields: return handler._json({"error": "沒有可更新欄位"}, 400)
+                fields.append("updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')")
+                con.execute("UPDATE mobicus_pending_thoughts SET "+",".join(fields)+" WHERE id=?",tuple(values)+(thought_id,))
+                con.commit()
+                return handler._json({"ok": True})
+            if action in ("complete","cancel"):
+                status = "completed" if action == "complete" else "cancelled"
+                con.execute("UPDATE mobicus_pending_thoughts SET status=?,completed_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                            (status,datetime_now_iso() if status == "completed" else None,thought_id))
+                con.commit()
+                return handler._json({"ok": True, "status": status})
+            return handler._json({"error": "待續想法操作無效"}, 400)
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/daily-experiences":
+        body = _json_body(handler)
+        try:
+            experience_date = _date(body.get("date"))
+            role_id = int(body["role_id"]) if body.get("role_id") not in (None,"") else None
+            conversation_id = int(body["conversation_id"]) if body.get("conversation_id") not in (None,"") else None
+            segment_no = int(body.get("segment_no") or 1)
+            source_start = int(body["source_start_msg_id"]) if body.get("source_start_msg_id") not in (None,"") else None
+            source_end = int(body["source_end_msg_id"]) if body.get("source_end_msg_id") not in (None,"") else None
+        except (TypeError, ValueError) as exc:
+            return handler._json({"error": "體驗紀錄日期或關聯 ID 無效"}, 400)
+        title = str(body.get("title") or "").strip()[:160]
+        summary = str(body.get("summary") or "").strip()[:12000]
+        if not title or not summary or segment_no < 1 or segment_no > 1000:
+            return handler._json({"error": "體驗標題、摘要或分段編號無效"}, 400)
+        if source_start is not None and source_end is not None and source_start > source_end:
+            return handler._json({"error": "來源訊息範圍無效"}, 400)
+        con = db()
+        try:
+            if role_id is not None and not con.execute("SELECT 1 FROM roles WHERE id=?", (role_id,)).fetchone():
+                return handler._json({"error": "角色不存在"}, 404)
+            if conversation_id is not None and not con.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
+                return handler._json({"error": "對話不存在"}, 404)
+            for mid in (source_start, source_end):
+                if mid is not None and not con.execute("SELECT 1 FROM messages WHERE id=? AND (? IS NULL OR conversation_id=?)",
+                                                        (mid,conversation_id,conversation_id)).fetchone():
+                    return handler._json({"error": "來源訊息不存在或不屬於指定對話"}, 404)
+            cur = con.execute("INSERT INTO mobicus_daily_experiences(experience_date,role_id,conversation_id,segment_no,title,summary,source_start_msg_id,source_end_msg_id) VALUES(?,?,?,?,?,?,?,?)",
+                              (experience_date,role_id,conversation_id,segment_no,title,summary,source_start,source_end))
+            con.commit()
+            return handler._json({"ok": True, "id": cur.lastrowid}, 201)
+        finally:
+            con.close()
+
 
     return False
