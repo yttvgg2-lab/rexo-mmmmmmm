@@ -24,7 +24,7 @@ EXCLUDED_DIRS = {
     "uploads", "backup", "backups", ".backups", "logs", "certs", "secrets", "dist", ".pytest_cache",
 }
 EXCLUDED_NAMES = {
-    ".env", "memory.db", "app.log", "debug.log", ".DS_Store",
+    ".env", "memory.db", "app.log", "debug.log", ".DS_Store", "ui_browser_smoke.py",
 }
 EXCLUDED_SUFFIXES = {
     ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3", ".log",
