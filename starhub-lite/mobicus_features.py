@@ -460,7 +460,7 @@ def handle_post(handler, path, db):
                 if action == "delete_task":
                     con.execute("DELETE FROM mobicus_daily_tasks WHERE id=?", (task_id,))
                     con.execute("UPDATE mobicus_knock_events SET status='dismissed' "
-                                "WHERE event_key LIKE ? AND status='pending'", (f"daily-task-{task_id}-%",))
+                                "WHERE event_key LIKE ? AND status IN ('pending','delivered') AND push_sent_at IS NULL", (f"daily-task-{task_id}-%",))
                 else:
                     allowed = {"title","description","priority","status","due_at","reminder_at"}
                     changes = {k:body[k] for k in allowed if k in body}
@@ -522,7 +522,7 @@ def handle_post(handler, path, db):
                          json.dumps({"task_date":day},ensure_ascii=False),review_at))
                 if field == "evening_reviewed" and value:
                     con.execute("UPDATE mobicus_knock_events SET status='dismissed' "
-                                "WHERE event_key=? AND status='pending'", ("daily-evening-review-"+day,))
+                                "WHERE event_key=? AND status IN ('pending','delivered') AND push_sent_at IS NULL", ("daily-evening-review-"+day,))
                 con.commit()
                 return handler._json({"ok": True})
             return handler._json({"error": "未知的每日規劃操作"}, 400)
