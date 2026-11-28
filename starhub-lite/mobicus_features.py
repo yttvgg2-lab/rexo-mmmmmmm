@@ -254,6 +254,24 @@ def init_db(con):
     con.commit()
 
 
+
+def record_life_event(con, event_type, title, detail="", source="system", metadata=None, occurred_at=None):
+    """Record a real backend event; never store model chain-of-thought or raw secrets."""
+    event_type = str(event_type or "system")[:60]
+    title = str(title or "系統活動")[:200]
+    detail = str(detail or "")[:2000]
+    source = str(source or "system")[:60]
+    stamp = float(occurred_at if occurred_at is not None else time.time())
+    if not math.isfinite(stamp) or stamp < 0:
+        raise ValueError("occurred_at must be a finite Unix timestamp")
+    payload = metadata if isinstance(metadata, dict) else {}
+    con.execute(
+        "INSERT INTO mobicus_life_log(event_type,title,detail,source,occurred_at,metadata_json) "
+        "VALUES(?,?,?,?,?,?)",
+        (event_type,title,detail,source,stamp,json.dumps(payload,ensure_ascii=False)[:8000]))
+    return con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+
+
 def process_due_knock_pushes(db):
     """Return due, delivered Knock events that have not yet been pushed."""
     con = db()
