@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/mobicus-serein-hardening
+      - feature/mobicus-mio-ui-production-base
   pull_request:
     branches:
       - main
