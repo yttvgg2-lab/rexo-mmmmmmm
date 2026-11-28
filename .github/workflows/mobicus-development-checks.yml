@@ -29,7 +29,7 @@ jobs:
           node-version: "22"
       - name: Compile Mobicus Python modules
         working-directory: starhub-lite
-        run: python -m py_compile app.py mobicus_features.py mobicus_messaging.py mobicus_podcast.py mobicus_compaction.py mobicus_schedules.py
+        run: python -m py_compile app.py mobicus_features.py mobicus_messaging.py mobicus_podcast.py mobicus_compaction.py mobicus_schedules.py mobicus_schedules.py
       - name: Check inline UI JavaScript syntax
         working-directory: starhub-lite
         run: python check_inline_js.py
