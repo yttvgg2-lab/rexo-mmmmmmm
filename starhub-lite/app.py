@@ -1947,6 +1947,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         if mobicus_messaging.handle_get(self, p, db) is not False:
             return
+        if p == "/api/device-permissions":
+            defaults = {"location":"ask","haptics":"ask","microphone":"ask","notifications":"ask",
+                        "audio":"ask","bluetooth":"ask","alarm":"ask","app_usage":"ask","screen_state":"ask"}
+            raw = get_setting("device_permissions", "")
+            try:
+                saved = json.loads(raw) if raw else {}
+                if isinstance(saved, dict):
+                    for key in defaults:
+                        if saved.get(key) in ("ask", "always", "never"):
+                            defaults[key] = saved[key]
+            except Exception:
+                pass
+            return self._json({"permissions": defaults})
         if p == "/api/tool-approvals":
             con = db()
             try:
@@ -2568,6 +2581,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         if mobicus_messaging.handle_post(self, p, db) is not False:
             return
+        if p == "/api/device-permissions":
+            body = self._body()
+            incoming = body.get("permissions")
+            allowed = {"location","haptics","microphone","notifications","audio","bluetooth","alarm","app_usage","screen_state"}
+            if not isinstance(incoming, dict) or set(incoming) - allowed:
+                return self._json({"ok":False,"error":"權限設定格式無效"},400)
+            if any(value not in ("ask","always","never") for value in incoming.values()):
+                return self._json({"ok":False,"error":"權限模式無效"},400)
+            current = {}
+            try:
+                current = json.loads(get_setting("device_permissions", "{}") or "{}")
+            except Exception:
+                current = {}
+            if not isinstance(current, dict):
+                current = {}
+            current.update(incoming)
+            set_setting("device_permissions", json.dumps(current, ensure_ascii=False))
+            return self._json({"ok":True,"permissions":current})
         if p == "/api/tool-approval":
             body = self._body()
             approval_id = str(body.get("approval_id") or "")
