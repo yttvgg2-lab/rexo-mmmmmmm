@@ -130,16 +130,16 @@ class Env:
             "GEMINI_API_KEY": "test-key",
             "MOCK_DELAY": "0",
         })
-        # Seed an isolated Gemini-primary test profile before app startup.
+        # Seed an isolated OpenAI-compatible mock profile before app startup.
         # This prevents CI runner secrets or production provider defaults from
         # being used by the mock integration tests.
         con = sqlite3.connect(os.path.join(self.dir, "memory.db"))
         con.execute("CREATE TABLE settings (k TEXT PRIMARY KEY, v TEXT)")
         con.executemany("INSERT INTO settings(k,v) VALUES(?,?)", [
-            ("provider", "gemini"),
+            ("provider", "openai"),
             ("api_base", f"http://127.0.0.1:{self.llm_port}/v1"),
             ("api_key", "test-key"),
-            ("gemini_api_key", "test-key"),
+            ("openai_api_key", "test-key"),
             ("model", "mock"),
             ("gateway_fallbacks", "[]"),
         ])
