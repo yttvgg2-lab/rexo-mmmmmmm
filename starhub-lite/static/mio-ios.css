@@ -1246,3 +1246,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   .phone.home-mode[data-wall="night"] #home .home-dock{background:rgba(27,31,47,.94)}
 }
 
+
+@media(max-width:700px){
+  .phone.home-mode:after{
+    content:"";position:fixed;left:0;right:0;bottom:0;
+    height:calc(32px + env(safe-area-inset-bottom));
+    background:rgba(244,245,249,.96);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    z-index:40;pointer-events:none
+  }
+  .phone.home-mode #home .home-dock{z-index:41}
+  .phone.home-mode[data-wall="night"]:after{background:rgba(27,31,47,.96)}
+}
+
