@@ -24,6 +24,8 @@ class PodcastTests(unittest.TestCase):
         self.tmp.close()
         self.path = self.tmp.name
         c = self.db()
+        c.execute("CREATE TABLE settings(k TEXT PRIMARY KEY,v TEXT)")
+        c.execute("INSERT INTO settings(k,v) VALUES('mobicus_timezone','Asia/Singapore')")
         mobicus_podcast.init_db(c)
         c.execute("INSERT INTO mobicus_podcast_channels(title) VALUES('English')")
         c.execute("INSERT INTO mobicus_podcast_episodes(channel_id,title,audio_url) VALUES(1,'IELTS','https://cdn.example.org/episode.mp3')")
@@ -38,6 +40,13 @@ class PodcastTests(unittest.TestCase):
         with patch.object(mobicus_podcast,"_local_today",return_value="2026-11-28"):
             mobicus_podcast.handle_post(h,"/api/mobicus/podcast",self.db)
         return h.response
+
+    def test_get_uses_server_configured_local_day_not_browser_query(self):
+        h=Handler(path="/api/mobicus/podcast?date=2026-11-27")
+        with patch.object(mobicus_podcast,"_local_today",return_value="2026-11-28"):
+            mobicus_podcast.handle_get(h,"/api/mobicus/podcast",self.db)
+        self.assertEqual(h.response[0],200)
+        self.assertEqual(h.response[1]["date"],"2026-11-28")
 
     def test_rejects_client_supplied_date_outside_configured_local_day(self):
         result=self.post({"action":"start","local_date":"2026-11-29","episode_id":1})
