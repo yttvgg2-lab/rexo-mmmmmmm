@@ -2849,7 +2849,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "enabled": enabled, "fallbacks": clean})
         if p == "/api/config":
             body = self._body()
-            provider = (body.get("provider") or get_setting("provider","deepseek")).lower()
+            provider = (body.get("provider") or get_setting("provider","gemini")).lower()
             if provider not in PROVIDER_DEFAULTS:
                 return self._json({"error":"unsupported_provider"},400)
             set_setting("provider",provider)
