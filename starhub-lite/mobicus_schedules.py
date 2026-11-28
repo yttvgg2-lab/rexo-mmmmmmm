@@ -2,7 +2,7 @@
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -183,14 +183,47 @@ def process_due_schedules(db,generate_message,record_event=None,push_sender=None
                             con.commit()
                             continue
                     except ValueError:pass
+                # Claim the schedule/date before calling the model. The unique key
+                # prevents two workers from generating and delivering the same event.
+                # A stale processing claim can be retried after a worker crash.
+                now_utc=now.astimezone(timezone.utc)
+                now_stamp=now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+                stale_before=(now_utc-timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
                 prior=con.execute(
-                    "SELECT status FROM mobicus_character_schedule_runs WHERE schedule_id=? AND local_date=?",
+                    "SELECT status,created_at FROM mobicus_character_schedule_runs WHERE schedule_id=? AND local_date=?",
                     (item["id"],local_date)).fetchone()
-                if prior and prior["status"] in ("delivered","skipped_active"):
+                if prior and prior["status"] in ("delivered","skipped_active","skipped_empty"):
                     con.execute("UPDATE mobicus_character_schedules SET last_run_local_date=? WHERE id=?",
                                 (local_date,item["id"]))
                     con.commit()
                     continue
+                if prior and prior["status"]=="processing":
+                    claimed=con.execute(
+                        "UPDATE mobicus_character_schedule_runs SET created_at=?,detail='Recovered stale worker claim' "
+                        "WHERE schedule_id=? AND local_date=? AND status='processing' AND created_at<?",
+                        (now_stamp,item["id"],local_date,stale_before))
+                    if claimed.rowcount!=1:
+                        con.commit()
+                        continue
+                elif prior and prior["status"]=="failed":
+                    claimed=con.execute(
+                        "UPDATE mobicus_character_schedule_runs SET status='processing',created_at=?,detail='' "
+                        "WHERE schedule_id=? AND local_date=? AND status='failed'",
+                        (now_stamp,item["id"],local_date))
+                    if claimed.rowcount!=1:
+                        con.commit()
+                        continue
+                elif not prior:
+                    claimed=con.execute(
+                        "INSERT OR IGNORE INTO mobicus_character_schedule_runs(schedule_id,local_date,status,created_at) "
+                        "VALUES(?,?,'processing',?)",(item["id"],local_date,now_stamp))
+                    if claimed.rowcount!=1:
+                        con.commit()
+                        continue
+                else:
+                    con.commit()
+                    continue
+                con.commit()
                 content=str(generate_message(item) or "").strip()
                 content=re.sub(r"\x60\x60\x60mobicus_thoughts[\s\S]*?\x60\x60\x60","",content,flags=re.I).strip()
                 content=re.sub(r"\[\[\s*THOUGHT\s*:.*?\]\]","",content,flags=re.I|re.S).strip()
