@@ -813,6 +813,8 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <label for="companionRole">角色</label><select id="companionRole"></select>
       <div class="home-section-title">Persona / Identity Masks</div>
       <div id="companionMaskList"><div class="empty">載入中…</div></div>
+      <label for="companionMaskSelect">目前對話使用的身份</label><select id="companionMaskSelect"><option value="">不套用身份面具</option></select>
+      <button class="btn ghost" id="companionMaskApply">套用到目前對話</button><div class="result" id="companionMaskApplyResult"></div>
       <label for="companionMaskName">身份名稱</label><input id="companionMaskName" type="text" maxlength="100" placeholder="例如：日常、學習、工作">
       <label for="companionMaskBio">簡介</label><textarea id="companionMaskBio" rows="2" maxlength="2000" placeholder="這個身份的背景與定位"></textarea>
       <label for="companionMaskPersonality">性格設定</label><textarea id="companionMaskPersonality" rows="2" maxlength="4000" placeholder="這個身份希望呈現的性格"></textarea>
@@ -3988,12 +3990,20 @@ async function openCompanionStudio(){
 async function loadCompanionStudio(){
   const roleId=document.querySelector('#companionRole').value;
   const date=companionLocalDate();
-  const url='/api/mobicus/companion?date='+encodeURIComponent(date)+(roleId?'&role_id='+encodeURIComponent(roleId):'');
+  const conversations=await fetch('/api/conversations',{cache:'no-store'}).then(r=>r.json());
+  const conversationId=Number(conversations.active||0);
+  const url='/api/mobicus/companion?date='+encodeURIComponent(date)+(roleId?'&role_id='+encodeURIComponent(roleId):'')+
+    (conversationId?'&conversation_id='+conversationId:'');
   const j=await fetch(url,{cache:'no-store'}).then(r=>r.json());
   if(!j || !Array.isArray(j.persona_masks))throw new Error(j.error||'載入 Companion 資料失敗');
   document.querySelector('#companionMaskList').innerHTML=j.persona_masks.length?j.persona_masks.map(x=>
     '<div class="mem"><p><strong>'+companionEscape(x.name)+'</strong> '+(x.is_default?'· 預設身份':'')+'</p>'+
     '<div class="hint" style="text-align:left">'+companionEscape(x.bio||'未設定簡介')+'</div></div>').join(''):'<div class="empty">尚未建立身份面具。</div>';
+  const maskSelect=document.querySelector('#companionMaskSelect');
+  maskSelect.innerHTML='<option value="">不套用身份面具</option>'+j.persona_masks.map(x=>
+    '<option value="'+Number(x.id)+'">'+companionEscape(x.name)+(x.is_default?' · 預設':'')+'</option>').join('');
+  maskSelect.value=j.selected_mask_id?String(j.selected_mask_id):'';
+  maskSelect.dataset.conversationId=String(conversationId||'');
   document.querySelector('#companionRelationshipList').innerHTML=j.relationships.length?j.relationships.map(x=>
     '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">'+companionEscape(x.event_type)+'</span></p>'+
     '<div class="hint" style="text-align:left">'+companionEscape(x.event_date)+' · '+companionEscape(x.detail)+'</div></div>').join(''):'<div class="empty">尚未有關係紀錄。</div>';
@@ -4006,6 +4016,17 @@ async function loadCompanionStudio(){
     '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong></p><div class="hint" style="text-align:left">'+companionEscape(x.detail)+' · '+new Date(Number(x.occurred_at)*1000).toLocaleString()+'</div></div>').join(''):'<div class="empty">目前沒有後端活動紀錄。</div>';
 }
 document.querySelector('#companionRole').addEventListener('change',()=>loadCompanionStudio().catch(e=>alert(e.message)));
+document.querySelector('#companionMaskApply').onclick=async()=>{
+  const out=document.querySelector('#companionMaskApplyResult');
+  const select=document.querySelector('#companionMaskSelect');
+  const conversationId=Number(select.dataset.conversationId||0);
+  if(!conversationId){out.className='result bad';out.textContent='找不到目前對話。';return;}
+  try{
+    await companionPost('/api/mobicus/persona-masks',{action:'select',conversation_id:conversationId,
+      id:select.value?Number(select.value):null});
+    out.className='result ok';out.textContent=select.value?'已套用身份面具到目前對話。':'已移除目前對話的身份面具。';
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
 document.querySelector('#companionMaskSave').onclick=async()=>{
   const out=document.querySelector('#companionMaskResult');
   try{
