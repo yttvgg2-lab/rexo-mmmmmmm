@@ -84,7 +84,7 @@ class CompactionTests(unittest.TestCase):
             mobicus_compaction.process_compaction_tick(self.db,failing_llm,now)
         con=self.db()
         job=con.execute("SELECT last_message_id,status FROM mobicus_compaction_jobs").fetchone()
-        day=con.execute("SELECT status,last_error FROM mobicus_compaction_days").fetchone()
+        day=con.execute("SELECT status,last_error FROM mobicus_compaction_days WHERE local_date='2026-11-28'").fetchone()
         self.assertEqual(job["last_message_id"],0)
         self.assertEqual(job["status"],"open")
         self.assertIn("temporary model outage",day["last_error"])
