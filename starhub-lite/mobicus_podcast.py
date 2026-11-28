@@ -4,6 +4,7 @@ Playback stays in the browser (HTMLAudioElement); this module stores channels,
 episodes, progress and daily completion. It never fetches user-supplied URLs.
 """
 import ipaddress
+import math
 import re
 import sqlite3
 from urllib.parse import urlparse
@@ -219,9 +220,13 @@ def handle_post(handler, path, db):
                     duration = float(body.get("duration_seconds") or episode["duration_seconds"] or 0)
                 except (TypeError, ValueError):
                     return handler._json({"error": "Playback completion position is required"}, 400)
-                if (not (0 < duration <= 86400) or not (0 <= position <= 86400)
+                if (not math.isfinite(position) or not math.isfinite(duration)
+                        or not (0 < duration <= 86400) or not (0 <= position <= 86400)
                         or position < max(0, duration - 3)):
                     return handler._json({"error": "Episode must reach its end before it can be completed"}, 409)
+                if not existing or existing["episode_id"] != episode_id or existing["status"] != "in_progress":
+                    con.rollback()
+                    return handler._json({"error": "Start today's selected episode before completing it"}, 409)
                 con.execute(
                     "INSERT INTO mobicus_podcast_daily(local_date,episode_id,status,position_seconds,duration_seconds,completed_at) "
                     "VALUES(?,?,'completed',?,?,strftime('%Y-%m-%dT%H:%M:%SZ','now')) "
