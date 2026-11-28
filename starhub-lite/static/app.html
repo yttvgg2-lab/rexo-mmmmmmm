@@ -792,6 +792,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <label for="dailyTaskDue">期限（選填）</label><input id="dailyTaskDue" type="datetime-local">
       <button class="btn" id="dailyTaskCreate">確認並建立任務</button><div class="result" id="dailyTaskResult"></div>
       <div class="home-section-title">今日任務</div><div id="dailyTaskList"><div class="empty">載入中…</div></div>
+      <div class="home-section-title">待你批准的 AI 任務草案</div><div id="dailyProposalList"><div class="empty">目前沒有待批准草案。</div></div>
       <div class="home-section-title">Evening Review</div>
       <p style="font-size:13px;line-height:1.6;color:var(--muted)">晚間提醒會引導你回顧已完成、未完成及明日待辦。提醒送達依賴 Mobicus 伺服器推送及裝置通知權限。</p>
       <button class="btn ghost" id="dailyEveningReview">開始晚間回顧</button>
@@ -3693,7 +3694,8 @@ async function send(){
         if (evt.type === 'done'){
           terminalEvent = true;
           userMeta.textContent = '已送達';
-          const finalReply = (typeof evt.reply === 'string' ? evt.reply : acc).trim();
+          let finalReply = (typeof evt.reply === 'string' ? evt.reply : acc).trim();
+          finalReply = await handleDailyTaskProposal(finalReply, body);
           bubble.textContent = finalReply || '（這次沒有文字回覆）';
           const modelMeta = el('div', 'meta', (evt.model || 'AI') + (evt.tokens ? ' · ' + evt.tokens + ' tokens' : ''));
           body.appendChild(modelMeta);
@@ -3926,7 +3928,8 @@ async function loadDailyPlan(){
   const box=document.querySelector('#dailyTaskList');
   try{
     const j=await fetch('/api/mobicus/daily?date='+encodeURIComponent(day),{cache:'no-store'}).then(r=>r.json());
-    dailyPlanCache={date:day,tasks:j.tasks||[],session:j.session||{}};
+    dailyPlanCache={date:day,tasks:j.tasks||[],proposals:j.proposals||[],session:j.session||{}};
+    renderDailyProposals(dailyPlanCache.proposals);
     const done=!!dailyPlanCache.session.english_completed;
     const status=document.querySelector('#dailyEnglishStatus');
     status.className='result '+(done?'ok':'');
@@ -3961,6 +3964,70 @@ async function loadDailyPlan(){
     if(!box.children.length)box.appendChild(el('div','empty','今日尚未建立任務。'));
   }catch(e){box.textContent='每日規劃載入失敗：'+e.message;}
 }
+function dailyEpoch(value){
+  if(value===null||value===undefined||value==='')return null;
+  if(typeof value==='number')return Number.isFinite(value)?value:null;
+  const ms=Date.parse(String(value));return Number.isFinite(ms)?ms/1000:null;
+}
+function proposalCard(p){
+  const card=el('div','clock-item');
+  const details=el('div');
+  details.appendChild(el('div',null,(p.priority==='high'?'🔴 ':p.priority==='low'?'⚪ ':'🟡 ')+p.title));
+  if(p.description)details.appendChild(el('small',null,p.description));
+  const due=p.due_at?'期限：'+new Date(p.due_at*1000).toLocaleString():'未設定期限';
+  details.appendChild(el('small',null,due+' · 提醒：'+(p.reminder_at?new Date(p.reminder_at*1000).toLocaleString():p.due_at?'期限前 30 分鐘':'待你指定')));
+  card.appendChild(details);
+  const actions=el('div','srv-actions');
+  const approve=el('button','mini','批准並建立');
+  approve.onclick=async()=>{
+    if(!confirm('確認批准並建立任務「'+p.title+'」？批准後才會寫入任務清單及安排提醒。'))return;
+    approve.disabled=true;
+    try{await dailyPost({action:'approve_proposal',id:p.id,confirmed:true});await loadDailyPlan();card.remove();addNote('已批准並建立任務：「'+p.title+'」。');}
+    catch(e){approve.disabled=false;alert(e.message);}
+  };
+  const reject=el('button','mini danger','拒絕');
+  reject.onclick=async()=>{
+    if(!confirm('確認拒絕這項任務草案？不會建立任務。'))return;
+    reject.disabled=true;
+    try{await dailyPost({action:'reject_proposal',id:p.id,confirmed:true});await loadDailyPlan();card.remove();}
+    catch(e){reject.disabled=false;alert(e.message);}
+  };
+  actions.append(approve,reject);card.appendChild(actions);return card;
+}
+function renderDailyProposals(proposals){
+  const box=document.querySelector('#dailyProposalList');if(!box)return;
+  box.innerHTML='';
+  (proposals||[]).forEach(p=>box.appendChild(proposalCard(p)));
+  if(!box.children.length)box.appendChild(el('div','empty','目前沒有待批准草案。'));
+}
+async function handleDailyTaskProposal(reply,targetBody){
+  const match=reply.match(/\x60{3}mobicus_tasks\s*([\s\S]*?)\x60{3}/i);
+  if(!match)return reply;
+  let items;
+  try{
+    items=JSON.parse(match[1]);
+    if(!Array.isArray(items)||!items.length||items.length>12)throw new Error('草案必須為 1 至 12 項');
+    items=items.map(x=>({
+      title:String(x.title||'').trim(),description:String(x.description||''),
+      priority:['high','normal','low'].includes(x.priority)?x.priority:'normal',
+      due_at:dailyEpoch(x.due_at),reminder_at:dailyEpoch(x.reminder_at)
+    }));
+    if(items.some(x=>!x.title))throw new Error('有任務草案缺少名稱');
+  }catch(e){addNote('AI 任務草案格式無法解析，請讓 AI 重新整理：'+e.message);return reply;}
+  try{
+    const result=await dailyPost({action:'propose_tasks',items});
+    const fresh=await fetch('/api/mobicus/daily?date='+encodeURIComponent(dailyPlanCache.date||localIsoDay()),{cache:'no-store'}).then(r=>r.json());
+    dailyPlanCache.proposals=fresh.proposals||[];renderDailyProposals(dailyPlanCache.proposals);
+    const section=el('div','daily-proposal-chat');
+    section.appendChild(el('div','meta','AI 任務草案 · '+result.proposal_ids.length+' 項，尚未建立'));
+    result.proposal_ids.forEach(id=>{
+      const p=dailyPlanCache.proposals.find(x=>x.id===id);
+      if(p)section.appendChild(proposalCard(p));
+    });
+    targetBody.appendChild(section);
+    return reply.replace(match[0],'').trim();
+  }catch(e){addNote('儲存 AI 任務草案失敗：'+e.message);return reply;}
+}
 function dailyReviewTimestamp(){
   const d=new Date();d.setHours(20,30,0,0);
   if(d.getTime()<=Date.now())d.setTime(Date.now()+15*60*1000);
@@ -3987,7 +4054,7 @@ document.querySelector('#dailyEnglishDone').onclick=async()=>{
 };
 async function startDailyPlanningChat(){
   closeSheet('dailyEnglishSheet');scrim.classList.remove('show');showView('chat');
-  const promptText='我已完成今天的 Daily English。請開始今天的 Daily Planning 對話：先自然地問我今天需要處理甚麼、有哪些期限或已延期事項；一次問一個問題。收到我的回答後，幫我整理優先次序、拆分下一步及建議時間。先提出任務草案，不要自行建立、修改、延期、刪除或標記完成任何任務；必須先讓我確認。完成規劃後，幫我安排適應性提醒及晚間回顧。';
+  const promptText='我已完成今天的 Daily English。請開始今天的 Daily Planning 對話：先自然地問我今天需要處理甚麼、有哪些期限或已延期事項；一次問一個問題。收到我的回答後，幫我整理優先次序、拆分下一步及建議時間。先提出任務草案，不要自行建立、修改、延期、刪除或標記完成任何任務；必須先讓我確認。當資料足夠並完成摘要時，除正常文字總結外，額外輸出一個且只有一個 \x60\x60\x60mobicus_tasks JSON 區塊，內容為 JSON 陣列；每項欄位為 title、description、priority(high/normal/low)、due_at(ISO 8601 含時區或 null)、reminder_at(ISO 8601 含時區或 null)。只列出我在對話中提及或明確同意的工作，不要猜測期限；沒有期限用 null。此區塊只建立待批准草案，不代表批准。完成規劃後，安排適應性提醒及晚間回顧。';
   input.value=promptText;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
   await send();
 }
