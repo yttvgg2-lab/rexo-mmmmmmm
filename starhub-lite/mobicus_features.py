@@ -561,14 +561,23 @@ def handle_get(handler, path, db):
             relationships = [dict(x) for x in con.execute(rel_sql, rel_args).fetchall()]
             thought_sql = "SELECT * FROM mobicus_pending_thoughts WHERE status='open'"
             thought_args = []
+            thought_scope = []
             if role_id is not None:
-                thought_sql += " AND (role_id=? OR role_id IS NULL)"
+                thought_scope.append("(role_id=? OR role_id IS NULL)")
                 thought_args.append(role_id)
+            if conversation_id is not None:
+                thought_scope.append("(conversation_id=? OR conversation_id IS NULL)")
+                thought_args.append(conversation_id)
+            if thought_scope:
+                thought_sql += " AND (" + " OR ".join(thought_scope) + ")"
             thought_sql += " ORDER BY COALESCE(due_at,9e99),updated_at DESC,id DESC LIMIT 100"
             pending = [dict(x) for x in con.execute(thought_sql, thought_args).fetchall()]
             proposal_sql = "SELECT * FROM mobicus_pending_thought_proposals WHERE status='pending'"
             proposal_args = []
-            if role_id is not None:
+            if conversation_id is not None:
+                proposal_sql += " AND conversation_id=?"
+                proposal_args.append(conversation_id)
+            elif role_id is not None:
                 proposal_sql += " AND (role_id=? OR role_id IS NULL)"
                 proposal_args.append(role_id)
             proposal_sql += " ORDER BY id DESC LIMIT 50"
