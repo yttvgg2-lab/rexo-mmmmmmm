@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Isolated desktop/mobile browser smoke test for the Mobicus frontend."""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent
+TEST_PASSWORD = "Mobicus-CI-Only-Password-2026!"
+TEST_SESSION_SECRET = "mobicus-ci-session-secret-only-0123456789abcdef0123456789abcdef"
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def wait_for_server(base: str, process: subprocess.Popen, log_path: Path) -> None:
+    deadline = time.time() + 45
+    last_error = None
+    while time.time() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"Mob icus test server exited ({process.returncode}):\n"
+                + log_path.read_text(encoding="utf-8", errors="replace")[-6000:]
+            )
+        try:
+            with urllib.request.urlopen(base + "/api/health", timeout=2) as response:
+                if response.status == 200:
+                    return
+        except Exception as exc:
+            last_error = exc
+            time.sleep(0.4)
+    raise RuntimeError(f"Mob icus test server did not become healthy: {last_error}")
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory(prefix="mobicus-ui-browser-") as tmp:
+        tmp_path = Path(tmp)
+        data_dir = tmp_path / "data"
+        data_dir.mkdir()
+        log_path = tmp_path / "server.log"
+        port = free_port()
+        base = f"http://127.0.0.1:{port}"
+        env = os.environ.copy()
+        env.update({
+            "DATA_DIR": str(data_dir),
+            "APP_ENV": "development",
+            "ADMIN_PASSWORD": TEST_PASSWORD,
+            "SESSION_SECRET": TEST_SESSION_SECRET,
+            "PYTHONUNBUFFERED": "1",
+        })
+        with log_path.open("w", encoding="utf-8") as log:
+            process = subprocess.Popen(
+                [sys.executable, "app.py", "--port", str(port)],
+                cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+            )
+        try:
+            wait_for_server(base, process, log_path)
+            results = []
+            errors = []
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.goto(base + "/", wait_until="domcontentloaded", timeout=20000)
+                page.locator("#adminPassword").fill(TEST_PASSWORD)
+                page.locator("#adminLoginSubmit").click()
+                page.locator("#home").wait_for(state="visible", timeout=15000)
+                page.wait_for_timeout(700)
+
+                css_response = page.request.get(base + "/mio-ios.css?v=3")
+                assert css_response.status == 200, f"Mio CSS HTTP {css_response.status}"
+                assert css_response.headers.get("content-type", "").lower().startswith("text/css"), (
+                    "Mio CSS returned an incorrect Content-Type"
+                )
+                assert page.locator("#appGrid .app-group").count() == 4
+                assert page.locator("#appGrid .appicon").count() >= 16
+                assert page.locator(".home-quick-chat").count() == 1
+                assert page.locator(".home-dock button").count() == 4
+                assert page.evaluate(
+                    "[...document.styleSheets].some(s => (s.href || '').includes('mio-ios.css'))"
+                )
+                results.append({
+                    "viewport": "desktop",
+                    "app_groups": page.locator("#appGrid .app-group").count(),
+                    "app_icons": page.locator("#appGrid .appicon").count(),
+                    "dock_buttons": page.locator(".home-dock button").count(),
+                    "css_mime": css_response.headers.get("content-type"),
+                })
+
+                # Verify the existing navigation handler still opens real feature sheets.
+                for destination, sheet_id in (
+                    ("roles", "rolesSheet"),
+                    ("podcast", "podcastSheet"),
+                    ("memory", "memoryCenterSheet"),
+                    ("daily", "dailyEnglishSheet"),
+                    ("groups", "mobicusGroupsSheet"),
+                ):
+                    page.locator(f'#appGrid [data-go="{destination}"]').click()
+                    page.locator(f"#{sheet_id}").wait_for(state="visible", timeout=8000)
+                    page.locator(f'#{sheet_id} [data-close="{sheet_id}"]').click()
+                    page.wait_for_timeout(120)
+                results.append({"feature_sheets": "roles, podcast, memory, daily, groups: PASS"})
+
+                page.locator(".home-quick-chat").click()
+                page.locator("#feed").wait_for(state="visible", timeout=8000)
+                results.append({
+                    "chat_workspace": "PASS",
+                    "desktop_sidebar_visible": page.locator("#imessageSidebar").is_visible(),
+                })
+
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.locator("#homeBtn").click()
+                page.locator("#home").wait_for(state="visible", timeout=8000)
+                mobile = page.evaluate("""() => ({
+                    viewport: window.innerWidth,
+                    documentWidth: document.documentElement.scrollWidth,
+                    homeDock: !!document.querySelector('.home-dock'),
+                    appGroups: document.querySelectorAll('#appGrid .app-group').length,
+                    dockBottom: document.querySelector('.home-dock').getBoundingClientRect().bottom
+                })""")
+                assert mobile["documentWidth"] <= mobile["viewport"] + 1, (
+                    f"Mobile horizontal overflow: {mobile}"
+                )
+                assert mobile["homeDock"] and mobile["appGroups"] == 4
+                results.append({"viewport": "mobile-390px", **mobile})
+                browser.close()
+
+            if errors:
+                raise AssertionError("Browser JavaScript errors: " + " | ".join(errors[:10]))
+            print(json.dumps({"status": "PASS", "results": results, "page_errors": errors}, ensure_ascii=False))
+            return 0
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
