@@ -65,3 +65,13 @@ MioWatery is distributed under PolyForm Noncommercial 1.0.0. This project uses i
 - If Gemini has no API key but Gateway failover is enabled, the router skips Gemini and can use a configured DeepSeek fallback instead of failing immediately.
 - If Gemini returns a non-retryable error (for example an invalid API key or unsupported model), the current retry policy does not switch providers; retryable service/network failures do.
 - Gemini and DeepSeek API credentials remain server-side.
+
+
+## Model Center and Gemini-first Gateway hardening
+
+- Gemini remains the default primary provider and `gemini-2.5-flash` the default model.
+- When Gateway failover is enabled, a missing Gemini API key is now treated as a skipped primary candidate rather than aborting before backup providers are tried.
+- The connection test reports the provider and model that actually returned the response, not merely the configured primary.
+- The Model sheet now shows provider readiness (configured key yes/no), primary/backup role, configured model, failover state, and fallback order. API keys are never returned to the browser.
+- MiniMax Speech 2.8 HD/Turbo remains a separate server-side TTS provider; its API key is stored server-side and only a configured/not-configured status is exposed.
+- Static checks confirm the new API fields and UI hooks are present. Full Python runtime, provider API, browser, and device tests remain pending.
