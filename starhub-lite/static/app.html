@@ -871,6 +871,11 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <label for="companionThoughtDetail">補充內容</label><textarea id="companionThoughtDetail" rows="2" maxlength="4000"></textarea>
       <button class="btn" id="companionThoughtSave">新增待續話題</button><div class="result" id="companionThoughtResult"></div>
 
+      <div class="home-section-title">Automatic Memory Compression</div>
+      <p class="hint" style="text-align:left">每累積 20 則訊息整理一段經驗；每天凌晨 4:00（下方時區）彙整前一天。模型只讀取可見聊天訊息，不會讀取隱藏推理。</p>
+      <label for="compactionTimezone">時區（IANA）</label><input id="compactionTimezone" value="Asia/Singapore" placeholder="Asia/Singapore">
+      <label for="compactionModel">整理模型（可留空，使用主要模型）</label><input id="compactionModel" maxlength="120" placeholder="例如：低成本模型名稱">
+      <button class="btn ghost" id="compactionSave">儲存記憶整理設定</button><div class="result" id="compactionStatus"></div>
       <div class="home-section-title">Daily Experiences · 每日經驗</div>
       <div id="companionExperienceList"><div class="empty">目前沒有經驗摘要。</div></div>
       <div class="home-section-title">A Day in the Life · 系統活動紀錄</div>
@@ -4009,6 +4014,28 @@ async function companionPost(path,body){
   const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');return j;
 }
+
+async function loadCompactionSettings(){
+  const out=$('#compactionStatus');
+  try{
+    const j=await fetch('/api/mobicus/memory-compaction',{cache:'no-store'}).then(r=>r.json());
+    $('#compactionTimezone').value=j.timezone||'Asia/Singapore';
+    $('#compactionModel').value=j.model||'';
+    out.className='result';
+    out.textContent='目前時區：'+j.timezone+' · 每日 04:00 彙整 · 每段 '+j.chunk_size+' 則訊息。最近狀態：'+
+      ((j.days||[]).slice(0,2).map(x=>x.local_date+' '+x.status).join('；')||'尚未開始');
+  }catch(e){out.className='result bad';out.textContent='載入記憶整理設定失敗：'+e.message;}
+}
+$('#compactionSave').addEventListener('click',async()=>{
+  const out=$('#compactionStatus');
+  try{
+    const r=await fetch('/api/mobicus/memory-compaction',{method:'POST',headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',body:JSON.stringify({timezone:$('#compactionTimezone').value.trim(),model:$('#compactionModel').value.trim()})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'儲存失敗');
+    out.className='result ok';out.textContent='已保存。每日 04:00 將按 '+j.timezone+' 整理前一天。';
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+
 async function openCompanionStudio(){
   openSheet('companionStudioSheet');
   const date=document.querySelector('#companionEventDate');
@@ -4019,6 +4046,7 @@ async function openCompanionStudio(){
     select.innerHTML=(roles.roles||[]).map(r=>'<option value="'+Number(r.id)+'">'+companionEscape(r.name)+'</option>').join('');
     if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
     await loadCompanionStudio();
+    await loadCompactionSettings();
   }catch(e){document.querySelector('#companionMaskResult').className='result bad';document.querySelector('#companionMaskResult').textContent=e.message;}
 }
 async function loadCompanionStudio(){
