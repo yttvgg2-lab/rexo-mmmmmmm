@@ -96,3 +96,11 @@ Implement contact/character profiles and per-role settings additively, after rev
 - First fallback: DeepSeek; subsequent fallback providers: OpenAI, Anthropic.
 - Legacy DeepSeek-primary installations migrate to Gemini while preserving provider-specific keys and settings.
 - An unconfigured Gemini key is skipped when Gateway fallback is enabled, allowing a configured DeepSeek backup to serve the request.
+
+
+## Model Center status update
+
+- Model picker includes provider readiness, primary/backup designation, configured model, and failover state.
+- API keys are represented only as configured/not configured; secret values are not exposed.
+- Gateway test response identifies the actual provider/model used after failover.
+- Missing primary Gemini credentials no longer prevent the Gateway from attempting configured backups when failover is enabled.
