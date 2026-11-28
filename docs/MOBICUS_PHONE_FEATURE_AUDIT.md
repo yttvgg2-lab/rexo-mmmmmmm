@@ -88,3 +88,11 @@ Implement contact/character profiles and per-role settings additively, after rev
 - The web device adapter checks policy before location, haptics, microphone, notifications, same-origin audio playback and optional Web Bluetooth BLE discovery. `ask` prompts for each call; `never` rejects; `always` skips the Mobicus prompt for that capability.
 - This is not yet AI-to-device execution. The model tool declarations, native iOS enforcement and Android MacroDroid bridge remain unimplemented.
 - Existing MCP approval remains separate; device permission choices do not grant arbitrary MCP access.
+
+
+## AI Gateway preference
+
+- Primary chat provider: Google Gemini (`gemini-2.5-flash` default).
+- First fallback: DeepSeek; subsequent fallback providers: OpenAI, Anthropic.
+- Legacy DeepSeek-primary installations migrate to Gemini while preserving provider-specific keys and settings.
+- An unconfigured Gemini key is skipped when Gateway fallback is enabled, allowing a configured DeepSeek backup to serve the request.
