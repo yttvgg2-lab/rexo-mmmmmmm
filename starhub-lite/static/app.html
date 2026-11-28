@@ -1099,6 +1099,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   #companionStudioSheet .mem{background:#242832;border-color:#414958;color:#e8ebf3}
 }
 
+
+.im-avatar{overflow:hidden}
+.im-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.im-conv-preview{line-height:1.35}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
@@ -1107,8 +1112,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   <div id="netbar" hidden>連唔到電腦上嘅 app · 檢查 app.py 仲開住、同一個 Wi-Fi</div>
 <aside class="imessage-sidebar" id="imessageSidebar" aria-label="對話列表">
 <div class="im-sidebar-top"><div class="im-sidebar-title">訊息</div><button class="im-new" id="imNewChat" title="新增對話">✎</button></div>
-<label class="im-search"><span>⌕</span><input id="imSearch" type="search" placeholder="搜尋"></label>
-<div class="im-sidebar-section">對話</div><div class="im-conversation-list" id="imConversationList"><div class="im-empty">載入對話中…</div></div>
+<label class="im-search"><span>⌕</span><input id="imSearch" type="search" placeholder="搜尋角色或對話"></label>
+<div class="im-sidebar-section">角色與對話</div><div class="im-conversation-list" id="imConversationList"><div class="im-empty">載入對話中…</div></div>
 <div class="im-sidebar-bottom"><button id="imAllChats">全部對話</button><button id="imMore">更多功能</button><button id="imEditor">✦ 外觀編輯</button></div></aside>
 
   <header>
