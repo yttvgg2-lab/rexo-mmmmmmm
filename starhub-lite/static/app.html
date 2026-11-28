@@ -993,6 +993,62 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   #home .home-dock{margin-top:30px}
 }
 
+
+/* Feature panels: role picker, settings, MCP and Memory Center */
+.sheet-head{
+  position:sticky;top:0;z-index:2;
+  background:rgba(250,251,253,.94)!important;
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)
+}
+.sheet .srow[data-menu]{cursor:pointer;border-radius:12px;padding:13px 10px;margin:1px -8px;border-bottom:1px solid rgba(40,50,70,.055)}
+.sheet .srow[data-menu]:active,.sheet .srow[data-menu]:hover{background:#f0f6ff}
+.sheet .srow[data-menu] .go{font-size:21px;color:#a3adbd}
+.sheet .rolegrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sheet .rolecard{
+  padding:16px 12px 13px!important;border-radius:20px!important;
+  background:linear-gradient(155deg,#fff,#f9faff)!important;
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease
+}
+.sheet .rolecard:active{transform:scale(.98)}
+.sheet .rolecard.on{
+  border-color:#9bcaff!important;background:linear-gradient(155deg,#f4f9ff,#eaf4ff)!important;
+  box-shadow:0 0 0 2px rgba(10,132,255,.1),0 8px 18px rgba(10,90,170,.07)!important
+}
+.sheet .rolecard .rav{
+  width:54px;height:54px;border-radius:19px;
+  box-shadow:0 5px 13px rgba(45,60,95,.13),inset 0 1px 0 rgba(255,255,255,.35)
+}
+.sheet .rolecard .rn{font-size:13px;font-weight:750;color:#303747}
+.sheet .rolecard .rt{color:#858d9c}
+.sheet .rolecard .redit{width:27px;height:27px;border-radius:9px;background:#f1f4f8;color:#6e7a8d}
+#memoryCenterSheet .mc-tabs{position:sticky;top:0;z-index:1;padding:8px 0;background:rgba(255,255,255,.94);backdrop-filter:blur(14px)}
+#memoryCenterSheet .mc-tabs button{
+  min-height:38px;padding:8px 10px;border-radius:12px;
+  background:#f5f6f9;border-color:transparent;color:#70798a;font-weight:600
+}
+#memoryCenterSheet .mc-tabs button.on{
+  background:#eaf4ff;border-color:#c6e1ff;color:#0878e8
+}
+#memoryCenterSheet .mc-investigation{border-radius:18px;background:linear-gradient(155deg,#fff,#fafbfe)}
+#memoryCenterSheet .mc-evidence{border-radius:0 12px 12px 0}
+#cfgSheet .mem{padding:15px;border:1px solid var(--mio-line);border-radius:17px;background:#f9faff}
+#cfgSheet .hint{text-align:left;line-height:1.65}
+#cfgSheet label{font-weight:620;color:#70798a}
+#cfgSheet input[type=checkbox]{accent-color:#0a84ff}
+#cfgSheet .btn{min-height:42px}
+#layoutSheet .seg button{min-height:40px}
+#mcpSheet .srv{border-radius:17px;background:linear-gradient(155deg,#fff,#fafbfe)}
+#mcpSheet .srv-actions .mini{border-radius:10px}
+#archiveSheet .archive-tile{border-radius:14px}
+#archiveSheet .archive-memory{border-radius:16px;background:#fafbfe}
+#trainingSheet .slip,#hubSheet .hub-card{border-radius:18px;background:linear-gradient(155deg,#fff,#fafbfe)}
+#momentsSheet .moment,.moment-card{border-radius:18px}
+@media(max-width:700px){
+  .sheet.tall{height:94%;max-height:94%;border-radius:25px 25px 0 0!important}
+  .sheet .rolegrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #memoryCenterSheet .mc-tabs{margin-top:4px}
+}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
