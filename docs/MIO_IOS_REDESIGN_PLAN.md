@@ -19,9 +19,21 @@ Use MioWatery as a visual/interaction reference only: iOS-like typography, soft 
 1. **Foundation (implemented):** dedicated redesign branch, scoped stylesheet, shared visual tokens and responsive shell; no application logic or backend APIs changed.
 2. **Dashboard and navigation (implemented):** refined home screen, app launcher, responsive grid, home cards, and wallpaper-aware light/dark presentation. Existing destinations and click handlers are unchanged.
 3. **Chat workspace (visual layer implemented):** aligned persisted message rows and live streaming rows, distinct user/assistant bubble styling, avatars, metadata, attachment presentation, and responsive composer. Existing send/history/streaming handlers are unchanged.
-4. **Settings and control center:** group provider, Gateway, MCP, account/security, notifications, and appearance settings; preserve existing save/test actions and approval semantics.
-5. **Feature surfaces:** refine roles, memory, moments, archive, focus, clock, groups, and other tools in consistent iOS sheets/cards.
-6. **Verification and rollout:** static syntax checks, frontend smoke tests, API health, auth boundary checks, provider/Gateway/MCP regression tests, then a controlled production pull.
+4. **Settings and control center (visual layer implemented):** refine provider, Gateway, MCP, diagnostics, role editor, and one-time tool approval surfaces; preserve existing save/test actions and approval semantics.
+5. **Role-based phone architecture (planned):** contacts, custom avatars/profiles, player identity masks, one-to-one and group conversations, per-character API profiles, backgrounds, context limits, persona/core settings, long-term memory, and voice/sticker configuration. First inventory existing tables and endpoints; additive migrations only, with old databases treating absent optional tables as empty.
+6. **Advanced chat (planned):** message quote/edit/recall/delete/forward/translate actions; character inner-thought panel; WeChat/SMS presentation modes; image and audio messages; safe directive parser for `[語音:文本]` and `[表情:表情名]`; compatible chat API adapters. Never execute model-emitted directives as arbitrary code or tools.
+7. **Phone apps and personal data (planned):** diary, anniversaries, reading, ledger, local music, pet companion, configurable context windows, worldbook/presets/style rules, memory search, URL-based sticker import, widgets, and theme editor. Keep existing server-backed conversations and memories authoritative.
+8. **Device and delivery capabilities (planned):** Web Push, permission-gated geolocation/vibration/audio, Web Bluetooth where supported, and a documented optional native bridge for system alarm/background/device APIs that browsers cannot expose.
+9. **Backup and recovery (planned):** versioned export/import, schema compatibility checks, preflight validation, safe restore workflow, and automatic retention; never replace the live DB without explicit confirmation and a verified backup.
+10. **Verification and rollout:** static syntax checks, frontend smoke tests, API health, auth boundary checks, provider/Gateway/MCP regression tests, migration/backup restore tests, then a controlled production pull.
+
+## Reference repositories and implementation boundaries
+- Aery: conversational contacts, character identity, group chat, message actions, translation, inner thoughts, call UI, and compatible chat APIs.
+- Poemnarapk: device capability concepts; web implementation must remain within browser permission/security limits, with optional native bridge for privileged features.
+- small-cloud: media directives, time/context awareness, persona and memory layers, dual chat presentation, sticker/voice/image message concepts.
+- missy-phone-source, OpenPhone, Aru-kit: phone-shell and app interaction inspiration only; review each repository's license and restrictions before considering any source reuse.
+- lovephone-studio: theme editor, widgets, offline theme packages, local media, and backup/restore concepts.
+- Implement original Mobicus code against its existing backend and database. Do not transplant third-party source code or copy assets without confirming license permissions.
 
 ## Rollback
 - Keep the production `main` branch unchanged during the redesign.
