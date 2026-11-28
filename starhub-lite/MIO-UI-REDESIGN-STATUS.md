@@ -39,6 +39,7 @@
 - The sidebar role directory is read from the existing `GET /api/roles` endpoint; role chat selection continues to use the existing conversation IDs.
 - The production-only external device script reference remains present.
 - JavaScript comparison against the production baseline confirms only the intended dashboard greeting and role-aware conversation-list changes were made.
+- Added frontend smoke checks to `selftest.py` for the Mio style layer, grouped dashboard, all navigation handlers, retained feature shortcuts, role-aware chat mapping, duplicate IDs and guide theme. The inserted Python test function passed a syntax check.
 - No duplicate HTML IDs detected.
 - Every dashboard `data-go` destination is handled by the existing navigation handler.
 - The production baseline comparison reports only `starhub-lite/static/app.html` modified (no backend, database, Gateway or MCP files changed).
