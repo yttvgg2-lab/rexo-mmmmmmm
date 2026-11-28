@@ -21,7 +21,54 @@ a{color:var(--blue)}code{background:#f0f2f7;padding:2px 5px;border-radius:5px;ov
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:30px}
 @media(max-width:600px){header h1{font-size:27px}.panel,.toc{padding:15px}}
-</style></head>
+</style><style id="mio-guide-theme">
+:root{--ink:#202432;--muted:#727d91;--line:rgba(45,57,80,.09);--blue:#0a84ff;--pale:#edf5ff;--green:#eaf7ef;--amber:#fff5df}
+html{scroll-behavior:smooth}
+body{
+  background:
+    radial-gradient(ellipse at 8% 0%,rgba(219,229,255,.55),transparent 38%),
+    radial-gradient(ellipse at 94% 100%,rgba(244,224,239,.36),transparent 40%),
+    #f4f6fa;
+  color:#252b39
+}
+header{
+  max-width:none;margin:0;padding:clamp(34px,7vw,68px) max(20px,calc((100% - 980px)/2));
+  background:linear-gradient(125deg,rgba(228,239,255,.94),rgba(248,237,250,.88));
+  border-bottom:1px solid rgba(255,255,255,.8)
+}
+header h1{font-size:clamp(28px,5vw,40px);letter-spacing:-.045em;font-weight:780}
+header p{max-width:720px;line-height:1.7}
+main{max-width:1020px;padding:26px 18px 70px}
+.toc,.panel{
+  border:1px solid rgba(255,255,255,.88);border-radius:22px;
+  box-shadow:0 9px 28px rgba(35,48,76,.065),inset 0 1px 0 rgba(255,255,255,.8);
+  background:rgba(255,255,255,.82);backdrop-filter:blur(14px)
+}
+.toc{position:sticky;top:10px;z-index:2}
+h2{font-size:21px;letter-spacing:-.025em}
+h3{font-size:15px;letter-spacing:-.01em}
+p,li{line-height:1.75;color:#4b5568}
+a{color:#0878e8;text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:#f0f5fc;border-radius:7px}
+.step,.node{border-radius:15px}
+.step{background:#f9fbff;border-color:#e6edf7}
+.node{background:#eef5ff;border-color:#d8e8ff}
+.node.yes{background:#edf8f1;border-color:#d4eddd}
+.node.no{background:#fff6e8;border-color:#f3e4c6}
+.note{border-radius:15px;background:#eef5ff}
+.note.warn{background:#fff6e8}
+table{border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+th{background:#f4f7fc;color:#59667c}
+td,th{border-bottom:1px solid var(--line)}
+footer{color:#9299a8}
+@media(max-width:600px){
+  header{padding:34px 18px}
+  .toc{position:static}
+  .panel,.toc{border-radius:18px}
+}
+</style>
+</head>
 <body>
 <header><h1>Mobicus 使用教程</h1><p>從第一次接入 AI Provider，到日常聊天、工具批准、MCP 與記憶管理。</p><p class="muted">私人管理員工作空間 · 逐次工具批准 · 你的資料由自己的伺服器保存</p></header>
 <main>
