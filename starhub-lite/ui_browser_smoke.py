@@ -96,6 +96,13 @@ def main() -> int:
                     "(els) => els.filter(e => e.scrollWidth > e.clientWidth + 2).length"
                 )
                 assert desktop_labels == 0, f"Desktop app labels overflow: {desktop_labels}"
+                desktop_dock = page.locator(".home-dock").evaluate(
+                    "(e) => ({width:e.getBoundingClientRect().width,background:getComputedStyle(e).backgroundColor,appWidth:document.querySelector('#appGrid').getBoundingClientRect().width})"
+                )
+                assert desktop_dock["width"] >= desktop_dock["appWidth"] * .85, (
+                    f"Desktop dock should cover the launcher width: {desktop_dock}"
+                )
+                assert "0.94" in desktop_dock["background"], f"Desktop dock should be opaque: {desktop_dock}"
                 assert page.evaluate(
                     "[...document.styleSheets].some(s => (s.href || '').includes('mio-ios.css'))"
                 )
@@ -109,6 +116,7 @@ def main() -> int:
                     "dock_buttons": page.locator(".home-dock button").count(),
                     "css_mime": css_response.headers.get("content-type"),
                     "label_overflow": desktop_labels,
+                    "dock": desktop_dock,
                 })
 
                 # Verify the existing navigation handler still opens real feature sheets.
