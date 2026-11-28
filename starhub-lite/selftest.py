@@ -195,7 +195,14 @@ def test_frontend():
                 "groups", "moments", "voice", "focus", "clock", "knock",
                 "meals", "mcp", "cfg", "archive", "training", "hub")
     missing_features = [x for x in required if f'data-go="{x}"' not in source]
-    check("Frontend: Mio visual foundation present", 'id="mio-ui-foundation"' in source)
+    css_path = os.path.join(ROOT, "static", "mio-ios.css")
+    try:
+        with open(css_path, encoding="utf-8") as fh:
+            mio_css = fh.read()
+    except OSError:
+        mio_css = ""
+    check("Frontend: consolidated Mio stylesheet linked",
+          'href="/mio-ios.css?v=3"' in source and ".home-dock" in mio_css and "Dashboard v2" in mio_css)
     check("Frontend: grouped dashboard and home dock present",
           'id="appGrid"' in source and 'class="home-dock"' in source and 'class="home-quick-chat"' in source)
     check("Frontend: all dashboard destinations have handlers", not missing, missing)
@@ -212,6 +219,17 @@ def test_frontend():
     except OSError:
         guide_ok = False
     check("Frontend: user guide theme present", guide_ok)
+
+
+def test_mio_css_asset(env):
+    try:
+        with urllib.request.urlopen(env.base + "/mio-ios.css", timeout=5) as response:
+            content_type = response.headers.get("Content-Type", "")
+            body = response.read(2048).decode("utf-8", "replace")
+        check("Mio CSS static asset uses text/css MIME", content_type.lower().startswith("text/css"), content_type)
+        check("Mio CSS static asset is served", "--mio-blue" in body, body[:120])
+    except Exception as exc:
+        check("Mio CSS static asset is served", False, exc)
 
 
 def test_chat_and_memory(env):
@@ -1092,6 +1110,8 @@ def main():
             except OSError as exc:
                 print("無法讀取 app.log：", exc)
             return 1
+        print("⓪.5 Mio CSS 靜態檔案")
+        test_mio_css_asset(env)
         print("① 聊天 / 記憶")
         test_chat_and_memory(env)
         print("② 雙方思考")
