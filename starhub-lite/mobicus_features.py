@@ -67,6 +67,21 @@ def init_db(con):
     );
     CREATE INDEX IF NOT EXISTS idx_mobicus_daily_tasks_date
       ON mobicus_daily_tasks(task_date,status,due_at);
+    CREATE TABLE IF NOT EXISTS mobicus_daily_task_proposals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      task_date TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      priority TEXT NOT NULL DEFAULT 'normal',
+      due_at REAL,
+      reminder_at REAL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      task_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+      decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_daily_task_proposals
+      ON mobicus_daily_task_proposals(task_date,status,id);
     CREATE TABLE IF NOT EXISTS mobicus_daily_sessions (
       session_date TEXT PRIMARY KEY,
       english_completed INTEGER NOT NULL DEFAULT 0,
@@ -236,9 +251,12 @@ def handle_get(handler, path, db):
                 "SELECT * FROM mobicus_daily_tasks WHERE task_date=? ORDER BY "
                 "CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, "
                 "COALESCE(due_at, 9e99),id", (day,)).fetchall()]
+            proposals = [dict(x) for x in con.execute(
+                "SELECT * FROM mobicus_daily_task_proposals WHERE task_date=? AND status='pending' ORDER BY id",
+                (day,)).fetchall()]
             session = con.execute(
                 "SELECT * FROM mobicus_daily_sessions WHERE session_date=?", (day,)).fetchone()
-            return handler._json({"date": day, "tasks": tasks,
+            return handler._json({"date": day, "tasks": tasks, "proposals": proposals,
                                   "session": dict(session) if session else {
                                       "session_date": day, "english_completed": 0,
                                       "planning_started": 0, "evening_reviewed": 0}})
@@ -420,6 +438,71 @@ def handle_post(handler, path, db):
             return handler._json({"error": str(exc)}, 400)
         con = db()
         try:
+            if action == "propose_tasks":
+                items = body.get("items")
+                if not isinstance(items, list) or not items or len(items) > 12:
+                    return handler._json({"error": "任務草案必須是 1 至 12 項"}, 400)
+                created = []
+                for item in items:
+                    if not isinstance(item, dict):
+                        return handler._json({"error": "任務草案格式無效"}, 400)
+                    title = str(item.get("title") or "").strip()[:200]
+                    if not title:
+                        return handler._json({"error": "任務草案名稱不可留空"}, 400)
+                    description = str(item.get("description") or "").strip()[:3000]
+                    priority = item.get("priority", "normal")
+                    if priority not in ("high", "normal", "low"):
+                        return handler._json({"error": "任務草案優先次序無效"}, 400)
+                    try:
+                        due_at = float(item["due_at"]) if item.get("due_at") not in (None, "") else None
+                        reminder_at = float(item["reminder_at"]) if item.get("reminder_at") not in (None, "") else None
+                    except (TypeError, ValueError):
+                        return handler._json({"error": "任務草案時間格式無效"}, 400)
+                    if reminder_at is None and due_at is not None:
+                        reminder_at = due_at - 1800
+                    cur = con.execute(
+                        "INSERT INTO mobicus_daily_task_proposals(task_date,title,description,priority,due_at,reminder_at) "
+                        "VALUES(?,?,?,?,?,?)", (day,title,description,priority,due_at,reminder_at))
+                    created.append(cur.lastrowid)
+                con.commit()
+                return handler._json({"ok": True, "proposal_ids": created}, 201)
+            if action in ("approve_proposal", "reject_proposal"):
+                if body.get("confirmed") is not True:
+                    return handler._json({"error": "處理任務草案前必須取得你的確認"}, 403)
+                try:
+                    proposal_id = int(body.get("id"))
+                except (TypeError, ValueError):
+                    return handler._json({"error": "草案 ID 無效"}, 400)
+                proposal = con.execute(
+                    "SELECT * FROM mobicus_daily_task_proposals WHERE id=? AND task_date=? AND status='pending'",
+                    (proposal_id,day)).fetchone()
+                if not proposal:
+                    return handler._json({"error": "草案不存在或已處理"}, 404)
+                if action == "reject_proposal":
+                    con.execute("UPDATE mobicus_daily_task_proposals SET status='rejected',decided_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                                (proposal_id,))
+                    con.commit()
+                    return handler._json({"ok": True, "status": "rejected"})
+                cur = con.execute(
+                    "INSERT INTO mobicus_daily_tasks(task_date,title,description,priority,due_at,reminder_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (day,proposal["title"],proposal["description"],proposal["priority"],
+                     proposal["due_at"],proposal["reminder_at"]))
+                task_id = cur.lastrowid
+                if proposal["reminder_at"] is not None and proposal["reminder_at"] > time.time():
+                    con.execute(
+                        "INSERT OR IGNORE INTO mobicus_knock_events(event_key,event_type,title,payload,due_at) "
+                        "VALUES(?,?,?,?,?)",
+                        (f"daily-task-{task_id}-{int(proposal['reminder_at'])}","daily_task",
+                         "任務提醒："+proposal["title"],
+                         json.dumps({"task_id":task_id,"task_date":day},ensure_ascii=False),
+                         proposal["reminder_at"]))
+                con.execute(
+                    "UPDATE mobicus_daily_task_proposals SET status='approved',task_id=?,"
+                    "decided_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                    (task_id,proposal_id))
+                con.commit()
+                return handler._json({"ok": True, "status": "approved", "task_id": task_id}, 201)
             if action == "create_task":
                 title = str(body.get("title") or "").strip()[:200]
                 if not title:
