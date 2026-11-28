@@ -420,3 +420,64 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 ```
 
 **注意**：這次改善了暫時性 API 讀取失敗及網絡恢復行為，但若仍然頻繁斷線，應查看 VPS systemd 日誌、瀏覽器 Network/Console 及反向代理記錄；不能單憑前端改善就保證所有卡頓已解決。
+
+## Mobicus Release 1 — 新功能開發狀態
+
+> **開發分支說明（2026-11-28）**：以下記錄目前開發分支的功能基礎與驗收限制。此段不代表功能已部署到正式網站。正式發布前仍須完成資料庫遷移演練、備份／回復測試及桌面與 iPhone 實機驗收。
+
+### Podcast
+
+目前開發分支包含 Podcast 頻道／單集管理與每日播放紀錄的後端基礎：
+
+- 可建立自訂頻道及加入單集音訊來源。
+- 每日播放紀錄支援開始、保存進度及繼續播放。
+- 每個本地日期只允許完成一集；完成後當日不能再完成第二集。
+- 完成請求必須提供接近音訊結尾的播放位置；日期由伺服器按設定時區判定，不能只靠瀏覽器傳入日期。
+- 播放進度必須屬於當日已開始的同一集；拒絕非有限數值及越界數值。
+- 播放器不應自動播放下一集。
+
+**尚待驗收／擴充**：iPhone Safari 背景播放與 Lock Screen 控制、RSS 自動匯入、AI 推薦、Apple Podcasts catalog 連結，以及 IELTS 內容推薦。外部 Apple Podcasts 播放無法可靠回報 Mobicus 的完成狀態，因此不能用它作為每日完成鎖定的唯一依據。
+
+### Automatic Memory Compression
+
+目前開發分支包含 experience 分段、每日彙總及對話上下文整合的後端基礎：
+
+- 將累積對話整理成可回顧的 experience segments。
+- 以排程彙總前一日經驗，預設每日凌晨 4 時執行。
+- 將昨日摘要與今日經驗提供給後續對話使用。
+- 記錄實際處理的對話事件；不把模型隱藏的 Chain of Thought 當成可保存記憶。
+
+**尚待驗收**：重啟後補跑、重複執行冪等性、時區／夏令時間邊界、摘要失敗重試、低成本模型實際呼叫，以及正式資料庫遷移測試。
+
+### Scheduled Character Interactions
+
+目前開發分支包含角色排程與背景處理的後端基礎：
+
+- 可設定角色聯絡排程、星期及時區。
+- 支援 Quiet Hours 與近期使用者活動時暫緩。
+- 背景工作程序負責檢查到期排程及處理記憶彙總。
+- 可記錄排程執行狀態，並接續通知流程。
+
+**尚待驗收**：服務重啟後補跑與防重複發送、跨時區測試、推送失敗重試、iOS Web Push 實機驗收，以及角色主動訊息的完整 UI 設定流程。
+
+### 其他 Release 1 基礎
+
+- **Companion Studio**：Persona Masks、關係事件、Pending Thoughts、Daily Experiences 及 Life Log 的基礎。
+- **Serein security**：Gateway key 加密儲存、嚴格 URL／網路目的地限制及安全測試。
+- **Messaging foundation**：訊息紀錄與搜尋相關基礎、Push endpoint 驗證及回歸測試。
+- **Gateway reliability**：認證錯誤（HTTP 401／403）不再當成可切換供應商的暫時性錯誤。
+
+### Release 驗收狀態
+
+| 項目 | 狀態 |
+|---|---|
+| 開發分支自動化測試 | 已通過目前已執行的 CI；每次更新仍須重新檢查 |
+| Podcast 後端限制與測試 | 已加入；仍需端到端及 iPhone 驗收 |
+| Memory Compression 排程 | 有後端基礎；仍需冪等性、重啟及時區測試 |
+| Scheduled Interactions | 有後端基礎；仍需重複發送、Push 及實機測試 |
+| Production database migration | 未完成 |
+| Production backup／rollback rehearsal | 未完成 |
+| Desktop／iPhone acceptance | 未完成 |
+| Production deployment | 未發布；須經獨立發布批准 |
+
+> **安全提醒**：開發分支的功能、測試結果及 README 說明，不代表正式網站已更新。不要把未驗收的開發分支直接部署到 production。
