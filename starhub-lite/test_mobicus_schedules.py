@@ -68,6 +68,37 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(c.execute("SELECT COUNT(*) n FROM messages WHERE role='assistant'").fetchone()["n"],0)
         self.assertEqual(c.execute("SELECT status FROM mobicus_character_schedule_runs").fetchone()["status"],"skipped_active")
         c.close()
+    def test_fresh_processing_claim_prevents_duplicate_delivery(self):
+        self.create()
+        c=self.db()
+        c.execute("INSERT INTO mobicus_character_schedule_runs(schedule_id,local_date,status,created_at) "
+                  "VALUES(1,'2026-11-28','processing','2026-11-28T01:00:00Z')")
+        c.commit();c.close()
+        now=datetime(2026,11,28,9,5,tzinfo=ZoneInfo("Asia/Singapore"))
+        generated=[]
+        result=mobicus_schedules.process_due_schedules(
+            self.db,lambda schedule:generated.append("called") or "Hello",now=now)
+        self.assertEqual(result["status"],"idle")
+        self.assertEqual(generated,[])
+        c=self.db()
+        self.assertEqual(c.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"],0)
+        c.close()
+
+    def test_stale_processing_claim_is_recovered_after_worker_restart(self):
+        self.create()
+        c=self.db()
+        c.execute("INSERT INTO mobicus_character_schedule_runs(schedule_id,local_date,status,created_at) "
+                  "VALUES(1,'2026-11-28','processing','2026-11-28T00:00:00Z')")
+        c.commit();c.close()
+        now=datetime(2026,11,28,9,5,tzinfo=ZoneInfo("Asia/Singapore"))
+        result=mobicus_schedules.process_due_schedules(
+            self.db,lambda schedule:"角色在工作程序重啟後補發訊息。",now=now)
+        self.assertEqual(result["status"],"delivered")
+        c=self.db()
+        self.assertEqual(c.execute("SELECT COUNT(*) n FROM messages WHERE role='assistant'").fetchone()["n"],1)
+        self.assertEqual(c.execute("SELECT status FROM mobicus_character_schedule_runs").fetchone()["status"],"delivered")
+        c.close()
+
     def test_disabled_schedule_does_not_send(self):
         self.create()
         h=Handler({"action":"toggle","id":1})
