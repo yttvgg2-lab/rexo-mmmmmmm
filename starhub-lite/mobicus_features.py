@@ -53,6 +53,28 @@ def init_db(con):
     );
     CREATE INDEX IF NOT EXISTS idx_mobicus_knock_due
       ON mobicus_knock_events(status, due_at);
+    CREATE TABLE IF NOT EXISTS mobicus_daily_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      task_date TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      priority TEXT NOT NULL DEFAULT 'normal',
+      status TEXT NOT NULL DEFAULT 'open',
+      due_at REAL,
+      reminder_at REAL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_daily_tasks_date
+      ON mobicus_daily_tasks(task_date,status,due_at);
+    CREATE TABLE IF NOT EXISTS mobicus_daily_sessions (
+      session_date TEXT PRIMARY KEY,
+      english_completed INTEGER NOT NULL DEFAULT 0,
+      planning_started INTEGER NOT NULL DEFAULT 0,
+      evening_reviewed INTEGER NOT NULL DEFAULT 0,
+      review_at REAL,
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
     CREATE TABLE IF NOT EXISTS mobicus_meals (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       meal_date TEXT NOT NULL,
@@ -195,6 +217,27 @@ def handle_get(handler, path, db):
         try:
             result = _group_payload(con, int(match.group(1)))
             return handler._json({"group": result} if result else {"error": "group not found"}, 200 if result else 404)
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/daily":
+        q = parse_qs(urlparse(handler.path).query)
+        try:
+            day = _date((q.get("date") or [date.today().isoformat()])[0])
+        except ValueError as exc:
+            return handler._json({"error": str(exc)}, 400)
+        con = db()
+        try:
+            tasks = [dict(x) for x in con.execute(
+                "SELECT * FROM mobicus_daily_tasks WHERE task_date=? ORDER BY "
+                "CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, "
+                "COALESCE(due_at, 9e99),id", (day,)).fetchall()]
+            session = con.execute(
+                "SELECT * FROM mobicus_daily_sessions WHERE session_date=?", (day,)).fetchone()
+            return handler._json({"date": day, "tasks": tasks,
+                                  "session": dict(session) if session else {
+                                      "session_date": day, "english_completed": 0,
+                                      "planning_started": 0, "evening_reviewed": 0}})
         finally:
             con.close()
 
@@ -361,6 +404,95 @@ def handle_post(handler, path, db):
             return handler._json({"ok": True, "message": dict(row)}, 201)
         except (TypeError, ValueError):
             return handler._json({"error": "role_id 無效"}, 400)
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/daily":
+        body = _json_body(handler)
+        action = str(body.get("action") or "")
+        try:
+            day = _date(body.get("date"))
+        except ValueError as exc:
+            return handler._json({"error": str(exc)}, 400)
+        con = db()
+        try:
+            if action == "create_task":
+                title = str(body.get("title") or "").strip()[:200]
+                if not title:
+                    return handler._json({"error": "任務名稱不可留空"}, 400)
+                description = str(body.get("description") or "").strip()[:3000]
+                priority = body.get("priority") if body.get("priority") in ("high", "normal", "low") else "normal"
+                try:
+                    due_at = float(body["due_at"]) if body.get("due_at") not in (None, "") else None
+                    reminder_at = float(body["reminder_at"]) if body.get("reminder_at") not in (None, "") else None
+                except (TypeError, ValueError):
+                    return handler._json({"error": "時間格式無效"}, 400)
+                if reminder_at is None and due_at is not None:
+                    reminder_at = due_at - 1800
+                cur = con.execute(
+                    "INSERT INTO mobicus_daily_tasks(task_date,title,description,priority,due_at,reminder_at) "
+                    "VALUES(?,?,?,?,?,?)", (day,title,description,priority,due_at,reminder_at))
+                task_id = cur.lastrowid
+                if reminder_at is not None and reminder_at > time.time():
+                    con.execute(
+                        "INSERT OR IGNORE INTO mobicus_knock_events(event_key,event_type,title,payload,due_at) "
+                        "VALUES(?,?,?,?,?)",
+                        (f"daily-task-{task_id}-{int(reminder_at)}","daily_task",
+                         "任務提醒："+title,json.dumps({"task_id":task_id,"task_date":day},ensure_ascii=False),
+                         reminder_at))
+                con.commit()
+                return handler._json({"ok": True, "id": task_id}, 201)
+            if action in ("update_task", "delete_task"):
+                if body.get("confirmed") is not True:
+                    return handler._json({"error": "修改任務前必須取得使用者確認"}, 403)
+                try:
+                    task_id = int(body.get("id"))
+                except (TypeError, ValueError):
+                    return handler._json({"error": "任務 ID 無效"}, 400)
+                row = con.execute("SELECT * FROM mobicus_daily_tasks WHERE id=? AND task_date=?",
+                                  (task_id,day)).fetchone()
+                if not row:
+                    return handler._json({"error": "找不到任務"}, 404)
+                if action == "delete_task":
+                    con.execute("DELETE FROM mobicus_daily_tasks WHERE id=?", (task_id,))
+                    con.execute("UPDATE mobicus_knock_events SET status='dismissed' "
+                                "WHERE event_key LIKE ? AND status='pending'", (f"daily-task-{task_id}-%",))
+                else:
+                    allowed = {"title","description","priority","status","due_at","reminder_at"}
+                    changes = {k:body[k] for k in allowed if k in body}
+                    if not changes:
+                        return handler._json({"error": "沒有可更新的欄位"}, 400)
+                    if "title" in changes:
+                        changes["title"] = str(changes["title"]).strip()[:200]
+                        if not changes["title"]:
+                            return handler._json({"error": "任務名稱不可留空"}, 400)
+                    if "description" in changes: changes["description"] = str(changes["description"])[:3000]
+                    if "priority" in changes and changes["priority"] not in ("high","normal","low"):
+                        return handler._json({"error": "優先次序無效"}, 400)
+                    if "status" in changes and changes["status"] not in ("open","done","postponed"):
+                        return handler._json({"error": "任務狀態無效"}, 400)
+                    for key in ("due_at","reminder_at"):
+                        if key in changes and changes[key] not in (None,""):
+                            try: changes[key] = float(changes[key])
+                            except (TypeError,ValueError): return handler._json({"error":"時間格式無效"},400)
+                    sql = ",".join(k+"=?" for k in changes)
+                    con.execute("UPDATE mobicus_daily_tasks SET "+sql+
+                                ",updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
+                                tuple(changes.values())+(task_id,))
+                con.commit()
+                return handler._json({"ok": True})
+            if action == "session":
+                field = body.get("field")
+                if field not in ("english_completed","planning_started","evening_reviewed"):
+                    return handler._json({"error": "進度欄位無效"}, 400)
+                value = 1 if body.get("value") else 0
+                con.execute(
+                    "INSERT INTO mobicus_daily_sessions(session_date,"+field+") VALUES(?,?) "
+                    "ON CONFLICT(session_date) DO UPDATE SET "+field+"=excluded."+field+
+                    ",updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')", (day,value))
+                con.commit()
+                return handler._json({"ok": True})
+            return handler._json({"error": "未知的每日規劃操作"}, 400)
         finally:
             con.close()
 
