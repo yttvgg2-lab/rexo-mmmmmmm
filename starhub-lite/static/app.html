@@ -2528,7 +2528,7 @@ $('#testCfg').onclick = async () => {
     const j = await (await fetch('/api/test', {method:'POST'})).json();
     if (j.ok){
       r.className = 'result ok';
-      r.textContent = `通了 · ${j.latency_ms}ms · ${j.model}\n回覆樣本：${j.sample || '（空）'}`;
+      r.textContent = `通了 · ${j.latency_ms}ms · 實際供應商：${j.provider || j.requested_provider} · ${j.model}\n回覆樣本：${j.sample || '（空）'}`;
       const dot = $('#dot');
       if (dot) dot.classList.add('on');
     }else{
