@@ -21,7 +21,7 @@ BASELINE = "ffd12cea76b61fbfa13b0bf07053f81bb78d4929"
 
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "__pycache__", "node_modules",
-    "uploads", "backup", "backups", ".backups", "logs", "certs", "dist", ".pytest_cache",
+    "uploads", "backup", "backups", ".backups", "logs", "certs", "secrets", "dist", ".pytest_cache",
 }
 EXCLUDED_NAMES = {
     ".env", "memory.db", "app.log", "debug.log", ".DS_Store",
@@ -29,7 +29,7 @@ EXCLUDED_NAMES = {
 EXCLUDED_SUFFIXES = {
     ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3", ".log",
     ".pem", ".key", ".crt", ".p12", ".pfx", ".asc", ".gpg",
-    ".token", ".secret", ".zip",
+    ".token", ".secret", ".bak", ".backup", ".dump", ".tar", ".gz", ".tgz", ".zip",
 }
 
 
