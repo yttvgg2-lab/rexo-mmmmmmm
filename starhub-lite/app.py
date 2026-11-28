@@ -341,6 +341,9 @@ def init_db():
                     ((gemini_base["v"] if gemini_base and gemini_base["v"] else PROVIDER_DEFAULTS["gemini"][0]),))
         con.execute("INSERT INTO settings(k,v) VALUES('model',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
                     ((gemini_model["v"] if gemini_model and gemini_model["v"] else PROVIDER_DEFAULTS["gemini"][1]),))
+        con.execute("INSERT INTO settings(k,v) VALUES('gateway_fallbacks',?) "
+                    "ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                    (json.dumps(["deepseek", "openai", "anthropic"]),))
     if not con.execute("SELECT 1 FROM settings WHERE k='gateway_fallbacks'").fetchone():
         con.execute("INSERT INTO settings(k,v) VALUES('gateway_fallbacks',?)",
                     (json.dumps(["deepseek", "openai", "anthropic"]),))
@@ -1109,8 +1112,6 @@ def llm_chat(messages, temperature=0.8, max_tokens=None, model=None):
     for index, provider in enumerate(candidates):
         current = primary if provider == primary_provider else provider_cfg(provider, primary_provider)
         if not current["api_key"]:
-            if index == 0:
-                raise LLMError(f"尚未設定 {provider} API Key：請到設定填入")
             gateway_log(primary_provider, provider, model or current["model"], "skipped", "未設定 API Key")
             continue
         selected_model = model if provider == primary_provider and model else current["model"]
