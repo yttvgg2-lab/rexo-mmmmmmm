@@ -148,6 +148,7 @@ def main() -> int:
                 page.locator("#home").wait_for(state="visible", timeout=8000)
                 mobile = page.evaluate("""() => ({
                     viewport: window.innerWidth,
+                    viewportHeight: window.innerHeight,
                     documentWidth: document.documentElement.scrollWidth,
                     homeDock: !!document.querySelector('.home-dock'),
                     appGroups: document.querySelectorAll('#appGrid .app-group').length,
@@ -158,7 +159,7 @@ def main() -> int:
                     f"Mobile horizontal overflow: {mobile}"
                 )
                 assert mobile["homeDock"] and mobile["appGroups"] == 4
-                assert mobile["viewport"] - 60 <= mobile["dockBottom"] <= mobile["viewport"] + 1, (
+                assert mobile["viewportHeight"] - 60 <= mobile["dockBottom"] <= mobile["viewportHeight"] + 1, (
                     f"Mobile dock should remain at the viewport bottom: {mobile}"
                 )
                 assert "0.94" in mobile["dockBackground"], f"Mobile dock should obscure scrolling content: {mobile['dockBackground']}"
