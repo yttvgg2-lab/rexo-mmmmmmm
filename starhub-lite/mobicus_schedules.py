@@ -236,6 +236,7 @@ def process_due_schedules(db,generate_message,record_event=None,push_sender=None
                         "local_date":local_date}
             except Exception as exc:
                 try:
+                    con.rollback()
                     if local:
                         local_date=local.date().isoformat()
                     else:
