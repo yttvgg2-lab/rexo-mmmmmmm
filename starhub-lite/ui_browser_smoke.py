@@ -126,6 +126,17 @@ def main() -> int:
                     ("memory", "memoryCenterSheet"),
                     ("daily", "dailyEnglishSheet"),
                     ("groups", "mobicusGroupsSheet"),
+                    ("clock", "clockSheet"),
+                    ("knock", "mobicusKnockSheet"),
+                    ("meals", "mobicusMealsSheet"),
+                    ("companion", "companionStudioSheet"),
+                    ("lore", "loreSheet"),
+                    ("moments", "momentsSheet"),
+                    ("mcp", "mcpSheet"),
+                    ("cfg", "cfgSheet"),
+                    ("archive", "archiveSheet"),
+                    ("training", "trainingSheet"),
+                    ("hub", "hubSheet"),
                 ):
                     page.locator(f'#appGrid [data-go="{destination}"]').click()
                     page.locator(f"#{sheet_id}").wait_for(state="visible", timeout=8000)
@@ -134,7 +145,7 @@ def main() -> int:
                         "(id) => getComputedStyle(document.getElementById(id)).visibility === 'hidden'",
                         arg=sheet_id, timeout=3000
                     )
-                results.append({"feature_sheets": "roles, podcast, memory, daily, groups: PASS"})
+                results.append({"feature_sheets": "16 dashboard sheets: PASS"})
 
                 page.locator(".home-quick-chat").click()
                 page.locator("#feed").wait_for(state="visible", timeout=8000)
