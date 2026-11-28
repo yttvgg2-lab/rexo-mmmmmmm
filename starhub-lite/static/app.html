@@ -871,6 +871,16 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <label for="companionThoughtDetail">補充內容</label><textarea id="companionThoughtDetail" rows="2" maxlength="4000"></textarea>
       <button class="btn" id="companionThoughtSave">新增待續話題</button><div class="result" id="companionThoughtResult"></div>
 
+      <div class="home-section-title">Scheduled Character Interactions</div>
+      <p class="hint" style="text-align:left">角色可按指定時間主動發送一則短訊息。若你在排程前 15 分鐘內已發訊息，該次會跳過，避免打斷正在進行的聊天。安靜時段預設 22:00–08:00。</p>
+      <div id="characterScheduleList"><div class="empty">載入排程中…</div></div>
+      <label for="characterScheduleTitle">排程名稱</label><input id="characterScheduleTitle" maxlength="120" placeholder="例如：Morning check-in">
+      <label for="characterScheduleTime">發送時間</label><input id="characterScheduleTime" type="time" value="09:00">
+      <label for="characterScheduleTimezone">時區（IANA）</label><input id="characterScheduleTimezone" value="Asia/Singapore" placeholder="Asia/Singapore">
+      <label for="characterScheduleDays">星期（0=日、1=一…6=六；逗號分隔）</label><input id="characterScheduleDays" value="0,1,2,3,4,5,6">
+      <div class="row"><div style="flex:1"><label for="characterQuietStart">安靜開始</label><input id="characterQuietStart" type="time" value="22:00"></div><div style="flex:1"><label for="characterQuietEnd">安靜結束</label><input id="characterQuietEnd" type="time" value="08:00"></div></div>
+      <label for="characterScheduleInstruction">互動方向</label><textarea id="characterScheduleInstruction" rows="2" maxlength="1500" placeholder="例如：早上溫柔問候，並自然跟進昨天未完成的學習計畫。"></textarea>
+      <button class="btn" id="characterScheduleCreate">建立主動互動排程</button><div class="result" id="characterScheduleStatus"></div>
       <div class="home-section-title">Automatic Memory Compression</div>
       <p class="hint" style="text-align:left">每累積 20 則訊息整理一段經驗；每天凌晨 4:00（下方時區）彙整前一天。模型只讀取可見聊天訊息，不會讀取隱藏推理。</p>
       <label for="compactionTimezone">時區（IANA）</label><input id="compactionTimezone" value="Asia/Singapore" placeholder="Asia/Singapore">
@@ -4015,6 +4025,48 @@ async function companionPost(path,body){
   const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');return j;
 }
 
+
+async function loadCharacterSchedules(){
+  const out=$('#characterScheduleList');if(!out)return;
+  try{
+    const j=await fetch('/api/mobicus/character-schedules',{cache:'no-store'}).then(r=>r.json());
+    out.innerHTML=(j.schedules||[]).length?j.schedules.map(x=>
+      '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> · '+companionEscape(x.role_name||'角色')+
+      '</p><div class="hint" style="text-align:left">'+companionEscape(x.time_local)+' · '+companionEscape(x.timezone)+
+      ' · '+(x.enabled?'已啟用':'已暫停')+' · '+companionEscape((x.weekdays||[]).join(','))+'</div>'+
+      '<button class="mini" data-schedule-toggle="'+x.id+'">'+(x.enabled?'暫停':'啟用')+'</button> '+
+      '<button class="mini danger" data-schedule-delete="'+x.id+'">刪除</button></div>').join('')
+      :'<div class="empty">尚未建立角色主動互動排程。</div>';
+    out.querySelectorAll('[data-schedule-toggle]').forEach(b=>b.addEventListener('click',()=>changeCharacterSchedule('toggle',Number(b.dataset.scheduleToggle))));
+    out.querySelectorAll('[data-schedule-delete]').forEach(b=>b.addEventListener('click',()=>changeCharacterSchedule('delete',Number(b.dataset.scheduleDelete))));
+  }catch(e){out.innerHTML='<div class="empty">排程載入失敗：'+companionEscape(e.message)+'</div>';}
+}
+async function changeCharacterSchedule(action,id){
+  if(action==='delete'&&!confirm('確定刪除此排程？'))return;
+  try{
+    const r=await fetch('/api/mobicus/character-schedules',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,id})});const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');
+    await loadCharacterSchedules();
+  }catch(e){$('#characterScheduleStatus').className='result bad';$('#characterScheduleStatus').textContent=e.message;}
+}
+$('#characterScheduleCreate').addEventListener('click',async()=>{
+  const out=$('#characterScheduleStatus');
+  try{
+    const days=$('#characterScheduleDays').value.split(',').map(x=>Number(x.trim())).filter(Number.isInteger);
+    const roleId=Number($('#companionRole').value),conversationId=Number(window.mobicusActiveConversationId||0);
+    const payload={action:'create',role_id:roleId,conversation_id:conversationId,
+      title:$('#characterScheduleTitle').value,time_local:$('#characterScheduleTime').value,
+      timezone:$('#characterScheduleTimezone').value.trim(),weekdays:days,
+      quiet_start:$('#characterQuietStart').value,quiet_end:$('#characterQuietEnd').value,
+      instruction:$('#characterScheduleInstruction').value};
+    const r=await fetch('/api/mobicus/character-schedules',{method:'POST',headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',body:JSON.stringify(payload)});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'建立排程失敗');
+    out.className='result ok';out.textContent='已建立排程。到達時間後，Mobicus 會在背景執行。';
+    $('#characterScheduleTitle').value='';await loadCharacterSchedules();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+});
+
 async function loadCompactionSettings(){
   const out=$('#compactionStatus');
   try{
@@ -4046,7 +4098,7 @@ async function openCompanionStudio(){
     select.innerHTML=(roles.roles||[]).map(r=>'<option value="'+Number(r.id)+'">'+companionEscape(r.name)+'</option>').join('');
     if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
     await loadCompanionStudio();
-    await loadCompactionSettings();
+    await Promise.all([loadCompactionSettings(),loadCharacterSchedules()]);
   }catch(e){document.querySelector('#companionMaskResult').className='result bad';document.querySelector('#companionMaskResult').textContent=e.message;}
 }
 async function loadCompanionStudio(){
@@ -4156,6 +4208,7 @@ async function handlePendingThoughtProposal(reply,targetBody){
   try{
     const conversations=await fetch('/api/conversations',{cache:'no-store'}).then(r=>r.json());
     const conversationId=Number(conversations.active||0);
+    window.mobicusActiveConversationId=conversationId;
     if(!conversationId)throw new Error('找不到目前對話');
     const result=await companionPost('/api/mobicus/pending-thoughts',{action:'propose',conversation_id:conversationId,items});
     const section=el('div','daily-proposal-chat');
