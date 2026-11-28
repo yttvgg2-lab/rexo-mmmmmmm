@@ -40,6 +40,7 @@ import mobicus_features
 import mobicus_messaging
 import mobicus_podcast
 import mobicus_compaction
+import mobicus_schedules
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
@@ -355,6 +356,7 @@ def init_db():
     mobicus_messaging.init_db(con)
     mobicus_podcast.init_db(con)
     mobicus_compaction.init_db(con)
+    mobicus_schedules.init_db(con)
     # Optional FTS5 trigram index. Older SQLite builds must still start normally.
     fts_before = con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
@@ -2206,6 +2208,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if mobicus_compaction.handle_get(self, p, db) is not False:
             return
+        if mobicus_schedules.handle_get(self, p, db) is not False:
+            return
         if p == "/api/device-permissions":
             defaults = {"location":"ask","haptics":"ask","microphone":"ask","notifications":"ask",
                         "audio":"ask","bluetooth":"ask","alarm":"ask","app_usage":"ask","screen_state":"ask"}
@@ -2869,6 +2873,8 @@ class Handler(BaseHTTPRequestHandler):
         if mobicus_podcast.handle_post(self, p, db) is not False:
             return
         if mobicus_compaction.handle_post(self, p, db) is not False:
+            return
+        if mobicus_schedules.handle_post(self, p, db) is not False:
             return
         if p == "/api/device-permissions":
             body = self._body()
@@ -4111,6 +4117,39 @@ def main():
         while True:
             try:
                 sent = mobicus_messaging.process_due_followups(db)
+                def generate_scheduled_character_message(schedule):
+                    schedule_con = db()
+                    try:
+                        instruction = (schedule.get("instruction") or
+                                       "自然地向使用者打個招呼，或接續最近對話中值得跟進的內容。")
+                        memories = recall(schedule_con, instruction)
+                        msgs, _, _, _ = compose_prompt(
+                            schedule_con, int(schedule["conversation_id"]), instruction,
+                            memories, tools_text="", thought_marker="", attachments=[])
+                        msgs[0]["content"] += (
+                            "\\n\\n[scheduled_proactive_message] 你現在是角色主動發起一則短訊息。"
+                            "請保持角色個性，只根據現有對話和記憶，不要虛構使用者近況、"
+                            "不要聲稱你在背景持續思考或做過事情。不要呼叫工具，不要輸出隱藏推理、"
+                            "thought 標記或 mobicus_thoughts 區塊。若沒有自然合適的內容，只回覆空字串。")
+                    finally:
+                        schedule_con.close()
+                    reply = llm_chat(msgs, temperature=0.8, max_tokens=220)
+                    clean, _ = split_thought(reply)
+                    return clean
+
+                def record_scheduled_character_event(con, schedule, message_id, local_date):
+                    mobicus_features.record_life_event(
+                        con, "character_proactive_message", "角色主動發送訊息",
+                        schedule.get("title") or "排程互動", "scheduler",
+                        {"schedule_id": schedule["id"], "message_id": message_id,
+                         "local_date": local_date, "role_id": schedule["role_id"]})
+
+                scheduled = mobicus_schedules.process_due_schedules(
+                    db, generate_scheduled_character_message,
+                    record_event=record_scheduled_character_event,
+                    push_sender=mobicus_messaging.send_push_notifications)
+                if scheduled.get("status") == "delivered":
+                    log(f"Mobicus scheduled character interaction: {scheduled}")
                 compacted = mobicus_compaction.process_compaction_tick(db, llm_chat)
                 if compacted.get('status') in ('segment_created','day_completed'):
                     log(f"Mobicus memory compaction: {compacted}")
