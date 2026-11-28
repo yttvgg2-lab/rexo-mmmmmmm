@@ -24,7 +24,7 @@ jobs:
       - name: Install runtime dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
       - name: Compile Python files
-        run: python -m py_compile app.py mcp_client.py mobicus_features.py mobicus_messaging.py selftest.py build_deployment_zip.py release_migration_check.py test_release_migration_check.py dev/*.py
+        run: python -m py_compile app.py mcp_client.py mobicus_features.py mobicus_messaging.py selftest.py build_deployment_zip.py ui_browser_smoke.py release_migration_check.py test_release_migration_check.py dev/*.py
       - name: Check inline JavaScript
         run: |
           python - <<'PY'
@@ -44,6 +44,10 @@ jobs:
         run: node --check static/sw.js
       - name: Run application self-tests
         run: python selftest.py
+      - name: Install Playwright Chromium
+        run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - name: Run desktop and mobile browser smoke tests
+        run: python ui_browser_smoke.py
       - name: Build code-only production ZIP
         if: github.ref == 'refs/heads/feature/mobicus-mio-ui-production-base'
         run: python build_deployment_zip.py --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --output-dir ../dist
