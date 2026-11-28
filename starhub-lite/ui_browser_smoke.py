@@ -89,12 +89,15 @@ def main() -> int:
                 assert page.locator("#appGrid .appicon").count() >= 16
                 assert page.locator(".home-quick-chat").count() == 1
                 assert page.locator(".home-dock button").count() == 4
+                assert page.locator("#visualEditorSheet").evaluate(
+                    "(e) => getComputedStyle(e).visibility"
+                ) == "hidden", "Closed visual editor sheet should not peek into the viewport"
                 assert page.evaluate(
                     "[...document.styleSheets].some(s => (s.href || '').includes('mio-ios.css'))"
                 )
                 preview_dir = ROOT.parent / "dist" / "ui-preview"
                 preview_dir.mkdir(parents=True, exist_ok=True)
-                page.screenshot(path=str(preview_dir / "mobicus-desktop.png"), full_page=True)
+                page.screenshot(path=str(preview_dir / "mobicus-desktop.png"), full_page=False)
                 results.append({
                     "viewport": "desktop",
                     "app_groups": page.locator("#appGrid .app-group").count(),
@@ -114,7 +117,10 @@ def main() -> int:
                     page.locator(f'#appGrid [data-go="{destination}"]').click()
                     page.locator(f"#{sheet_id}").wait_for(state="visible", timeout=8000)
                     page.locator(f'#{sheet_id} [data-close="{sheet_id}"]').click()
-                    page.wait_for_timeout(120)
+                    page.wait_for_function(
+                        "(id) => getComputedStyle(document.getElementById(id)).visibility === 'hidden'",
+                        arg=sheet_id, timeout=3000
+                    )
                 results.append({"feature_sheets": "roles, podcast, memory, daily, groups: PASS"})
 
                 page.locator(".home-quick-chat").click()
@@ -138,7 +144,7 @@ def main() -> int:
                     f"Mobile horizontal overflow: {mobile}"
                 )
                 assert mobile["homeDock"] and mobile["appGroups"] == 4
-                page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=True)
+                page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=False)
                 results.append({"viewport": "mobile-390px", **mobile})
                 browser.close()
 
