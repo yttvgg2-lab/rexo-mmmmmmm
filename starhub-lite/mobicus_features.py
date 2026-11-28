@@ -67,6 +67,14 @@ def init_db(con):
     );
     CREATE INDEX IF NOT EXISTS idx_mobicus_daily_tasks_date
       ON mobicus_daily_tasks(task_date,status,due_at);
+    CREATE TABLE IF NOT EXISTS mobicus_serein_deliveries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL,
+      delivered_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_mobicus_serein_deliveries
+      ON mobicus_serein_deliveries(conversation_id,id DESC);
     CREATE TABLE IF NOT EXISTS mobicus_daily_task_proposals (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       task_date TEXT NOT NULL,
@@ -236,6 +244,17 @@ def handle_get(handler, path, db):
         try:
             result = _group_payload(con, int(match.group(1)))
             return handler._json({"group": result} if result else {"error": "group not found"}, 200 if result else 404)
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/serein-memory":
+        con = db()
+        try:
+            get = lambda key, default="": (con.execute(
+                "SELECT v FROM settings WHERE k=?", (key,)).fetchone() or {"v": default})["v"]
+            return handler._json({"enabled": get("serein_memory_enabled") == "1",
+                                  "base_url": get("serein_memory_base_url"),
+                                  "has_key": bool(get("serein_memory_gateway_key"))})
         finally:
             con.close()
 
@@ -426,6 +445,39 @@ def handle_post(handler, path, db):
             return handler._json({"ok": True, "message": dict(row)}, 201)
         except (TypeError, ValueError):
             return handler._json({"error": "role_id 無效"}, 400)
+        finally:
+            con.close()
+
+    if path == "/api/mobicus/serein-memory":
+        body = _json_body(handler)
+        enabled = body.get("enabled", False)
+        if not isinstance(enabled, bool):
+            return handler._json({"error": "enabled 必須為 true 或 false"}, 400)
+        base_url = str(body.get("base_url") or "").strip().rstrip("/")
+        if base_url:
+            parsed = urlparse(base_url)
+            local_http = parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost", "::1")
+            if (parsed.scheme != "https" and not local_http) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/"):
+                return handler._json({"error": "Serein 地址必須是 HTTPS 網址，或同一伺服器的 localhost HTTP；不可包含路徑或憑據"}, 400)
+        key = str(body.get("gateway_key") or "").strip()
+        if key and (len(key) < 16 or len(key) > 512 or any(ch.isspace() for ch in key)):
+            return handler._json({"error": "Serein Gateway Key 格式無效"}, 400)
+        con = db()
+        try:
+            if base_url:
+                con.execute("INSERT INTO settings(k,v) VALUES('serein_memory_base_url',?) "
+                            "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (base_url,))
+            con.execute("INSERT INTO settings(k,v) VALUES('serein_memory_enabled',?) "
+                        "ON CONFLICT(k) DO UPDATE SET v=excluded.v", ("1" if enabled else "0",))
+            if key:
+                con.execute("INSERT INTO settings(k,v) VALUES('serein_memory_gateway_key',?) "
+                            "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (key,))
+            if body.get("clear_key") is True:
+                con.execute("DELETE FROM settings WHERE k='serein_memory_gateway_key'")
+            con.commit()
+            has_key = bool(con.execute("SELECT 1 FROM settings WHERE k='serein_memory_gateway_key' AND v<>''").fetchone())
+            return handler._json({"ok": True, "enabled": enabled, "base_url": base_url,
+                                  "has_key": has_key})
         finally:
             con.close()
 
