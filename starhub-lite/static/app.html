@@ -3882,6 +3882,10 @@ function renderHome(){
   document.querySelector('#homeDate').textContent =
     `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
   const p = SH.prefs || {};
+  const hour = d.getHours();
+  const greeting = hour < 11 ? '早晨' : hour < 14 ? '午安' : hour < 19 ? '下午好' : hour < 23 ? '晚上好' : '夜深了';
+  const greet = document.querySelector('#homeGreet');
+  if (greet) greet.textContent = greeting + '。今天想先從哪裡開始？';
   document.querySelector('#homeName').innerHTML = (p.companion_name || '小機') + ' <span style="color:#c9c1d2">♡</span>';
   document.querySelector('#menuName').textContent = p.companion_name || '小機';
   document.querySelector('#homeDays').textContent = '第 ' + (SH.dayCount || 1) + ' 天';
