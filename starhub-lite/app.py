@@ -380,6 +380,15 @@ def init_db():
     have_c = {r["name"] for r in con.execute("PRAGMA table_info(conversations)")}
     if "role_id" not in have_c:
         con.execute("ALTER TABLE conversations ADD COLUMN role_id INTEGER")
+    # Additive role-profile migration: legacy roles keep their IDs and defaults.
+    role_cols = {r["name"] for r in con.execute("PRAGMA table_info(roles)")}
+    for col, ddl in (("avatar_url", "TEXT NOT NULL DEFAULT ''"),
+                     ("bio", "TEXT NOT NULL DEFAULT ''"),
+                     ("context_limit", "INTEGER NOT NULL DEFAULT 12"),
+                     ("core_setting", "TEXT NOT NULL DEFAULT ''"),
+                     ("long_term_memory", "TEXT NOT NULL DEFAULT ''")):
+        if col not in role_cols:
+            con.execute(f"ALTER TABLE roles ADD COLUMN {col} {ddl}")
     if not con.execute("SELECT COUNT(*) c FROM roles").fetchone()["c"]:
         con.execute("INSERT INTO roles(id,name,tag,persona,opening) VALUES(1,'小機','預設',NULL,NULL)")
     con.execute("INSERT OR IGNORE INTO conversations(id,title,role_id) VALUES(1,'第 1 天',1)")
@@ -1381,6 +1390,12 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
     parts = [("[persona]", persona),
              ("[identity]", f"你叫{p['companion_name']}；對方叫{p['user_name']}。"),
              ("[time_now]", now.isoformat(timespec="seconds") + "（" + now.strftime("%A %Z") + "）")]
+    if role and role.get("bio"):
+        parts.append(("[character_profile]", "角色簡介：\n" + role["bio"][:1200]))
+    if role and role.get("core_setting"):
+        parts.append(("[character_core]", "角色核心設定（保持一致）：\n" + role["core_setting"][:8000]))
+    if role and role.get("long_term_memory"):
+        parts.append(("[character_memory]", "角色長期記憶（作為背景，不要逐字背誦）：\n" + role["long_term_memory"][:8000]))
     if tools_text:
         parts.append(("[tools]", tools_text))
     world = world_block(con, user_text)
@@ -1400,9 +1415,15 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
     ctx = con.execute(
         "SELECT COALESCE(MAX(id),0) m FROM messages WHERE conversation_id=? AND context_start=1",
         (conv_id,)).fetchone()["m"]
+    context_limit = 12
+    if role:
+        try:
+            context_limit = max(2, min(60, int(role.get("context_limit") or 12)))
+        except (TypeError, ValueError):
+            context_limit = 12
     history = con.execute(
         "SELECT role, content, attachments FROM messages WHERE conversation_id=? AND archived=0 "
-        "AND id > ? ORDER BY id DESC LIMIT 12", (conv_id, ctx)).fetchall()[::-1]
+        "AND id > ? ORDER BY id DESC LIMIT ?", (conv_id, ctx, context_limit)).fetchall()[::-1]
     msgs = [{"role": "system", "content": system}]
     for h in history[:-1]:
         text = h["content"]
@@ -1965,7 +1986,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"entries": [dict(r) for r in rows]})
         if p == "/api/roles":
             con = db()
-            rows = con.execute("SELECT id,name,tag,persona,opening,color,active FROM roles WHERE active=1 ORDER BY id").fetchall()
+            rows = con.execute("SELECT * FROM roles WHERE active=1 ORDER BY id").fetchall()
             conv = con.execute("SELECT role_id FROM conversations WHERE id=?", (active_conv(),)).fetchone()
             con.close()
             return self._json({"roles": [dict(r) for r in rows],
@@ -3109,15 +3130,34 @@ class Handler(BaseHTTPRequestHandler):
             if not name:
                 return self._json({"ok": False, "error": "要填角色名"}, 400)
             con = db()
+            try:
+                context_limit = max(2, min(60, int(body.get("context_limit") or 12)))
+            except (TypeError, ValueError):
+                con.close()
+                return self._json({"ok": False, "error": "上下文輪數必須是 2 至 60 的整數"}, 400)
+            avatar_url = str(body.get("avatar_url") or "").strip()[:500]
+            if avatar_url and not (avatar_url.startswith("https://") or
+                                   re.fullmatch(r"/uploads/[A-Za-z0-9._-]+", avatar_url)):
+                con.close()
+                return self._json({"ok": False, "error": "頭像只接受 HTTPS 圖片網址或 Mobicus 上傳檔案"}, 400)
+            bio = str(body.get("bio") or "")[:1200]
+            core_setting = str(body.get("core_setting") or "")[:8000]
+            long_term_memory = str(body.get("long_term_memory") or "")[:8000]
+            tag = (body.get("tag") or "")[:20]
+            persona = body.get("persona") or ""
+            opening = body.get("opening") or ""
+            color = body.get("color") or "#6b5b95"
             if body.get("id"):
-                con.execute("UPDATE roles SET name=?, tag=?, persona=?, opening=?, color=? WHERE id=?",
-                            (name, (body.get("tag") or "")[:20], body.get("persona") or "",
-                             body.get("opening") or "", body.get("color") or "#6b5b95", body["id"]))
+                con.execute(
+                    "UPDATE roles SET name=?,tag=?,persona=?,opening=?,color=?,avatar_url=?,bio=?,context_limit=?,core_setting=?,long_term_memory=? WHERE id=?",
+                    (name, tag, persona, opening, color, avatar_url, bio, context_limit,
+                     core_setting, long_term_memory, body["id"]))
                 rid = body["id"]
             else:
-                cur = con.execute("INSERT INTO roles(name, tag, persona, opening, color) VALUES(?,?,?,?,?)",
-                                  (name, (body.get("tag") or "")[:20], body.get("persona") or "",
-                                   body.get("opening") or "", body.get("color") or "#6b5b95"))
+                cur = con.execute(
+                    "INSERT INTO roles(name,tag,persona,opening,color,avatar_url,bio,context_limit,core_setting,long_term_memory) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (name, tag, persona, opening, color, avatar_url, bio, context_limit,
+                     core_setting, long_term_memory))
                 rid = cur.lastrowid
             con.commit()
             con.close()
