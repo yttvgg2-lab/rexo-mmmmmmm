@@ -115,3 +115,14 @@ Implement contact/character profiles and per-role settings additively, after rev
 - A built-in `minimax_edit_voice` tool is present: it validates Voice ID/model/speed, requires the configured MiniMax API Key to exist, updates only Voice ID/model/speed, and is routed through the existing one-call approval flow. It cannot read or alter the API Key.
 - Website source editing remains a separate privileged workflow. AI may inspect/edit code only through explicitly connected repository/file tools; writes and deployments must require a per-operation approval and must not be inferred from an ordinary chat message.
 - Verification status for this chat patch: source-level checks confirm the delivery state, actual model label, error terminal handling and EOF history synchronization are present. Browser, real provider and production regression tests remain pending.
+
+
+## Nutrition photo capture and calendar update
+
+- Nutrition storage APIs already exist in `mobicus_features.py`; they are initialized through the main app and protected by the existing admin-session and same-origin POST checks. Do not duplicate these tables or endpoints.
+- The nutrition summary endpoint now returns per-day aggregates for a date range in addition to range totals and configured goals.
+- The meal sheet now includes a month calendar, day selection, daily calorie/protein/carbohydrate/fat totals, and comparisons against configured targets. Calendar markers indicate below-target, near-target (90–110%), or above-target calories; this is a descriptive tracking indicator, not a medical assessment.
+- Daily goals now include optional carbohydrate and fat targets as well as calories and protein.
+- A dedicated meal-camera shortcut is present in the chat composer. It invokes the rear-camera capture input, uploads the photo through the existing attachment flow, asks the configured multimodal chat model to estimate foods and portions, and requires user confirmation before saving.
+- Nutrition estimates from photos are approximate. The model should disclose uncertainty where weight, oil, sauce, ingredients or portion size cannot be determined visually.
+- Verification performed: source-level wiring checks confirmed feature DB initialization, authenticated API dispatch, daily aggregation response, calendar controls, macro comparisons, camera capture and confirmation-before-save flow. Real browser, vision-provider, database migration and iPhone camera tests remain pending.
