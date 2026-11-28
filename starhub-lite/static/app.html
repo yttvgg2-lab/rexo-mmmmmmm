@@ -673,6 +673,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="groups"><i style="background:#8b5cf6">👥</i><span>AI 群組</span></button>
       <button class="appicon" data-go="knock"><i style="background:#f59e0b">🔔</i><span>主動提醒</span></button>
       <button class="appicon" data-go="meals"><i style="background:#22c55e">🥗</i><span>飲食紀錄</span></button>
+      <button class="appicon" data-go="daily"><i style="background:#6366f1">🌤️</i><span>Daily English</span></button>
       <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
       <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
     </div>
@@ -774,6 +775,29 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
     </div>
   </section>
 
+  <section class="sheet tall" id="dailyEnglishSheet">
+    <div class="sheet-head"><h2>Daily English &amp; Planner</h2><div class="spacer"></div><button class="icon-btn" data-close="dailyEnglishSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">完成英語練習後，Mob icus 會接續今天的規劃對話。任務與進度按日期保存。</p>
+      <div class="home-section-title">Today's English</div>
+      <div id="dailyEnglishStatus" class="result"></div>
+      <button class="btn" id="dailyEnglishDone">標記今日英語練習完成，開始每日規劃</button>
+      <div class="home-section-title">Daily Planning · Adaptive</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">完成英語練習後，AI 會問你今天要處理甚麼，協助排序及拆分任務。先在對話中確認內容，再建立任務。</p>
+      <button class="btn ghost" id="dailyStartPlanning">開始／繼續今日規劃對話</button>
+      <div class="home-section-title">新增今日任務</div>
+      <label for="dailyTaskTitle">任務名稱</label><input id="dailyTaskTitle" type="text" maxlength="200" placeholder="例如：完成論文文獻分析">
+      <label for="dailyTaskDescription">補充內容（選填）</label><textarea id="dailyTaskDescription" rows="2" placeholder="期限、下一步或相關備註"></textarea>
+      <label for="dailyTaskPriority">優先次序</label><select id="dailyTaskPriority"><option value="high">高</option><option value="normal" selected>一般</option><option value="low">低</option></select>
+      <label for="dailyTaskDue">期限（選填）</label><input id="dailyTaskDue" type="datetime-local">
+      <button class="btn" id="dailyTaskCreate">確認並建立任務</button><div class="result" id="dailyTaskResult"></div>
+      <div class="home-section-title">今日任務</div><div id="dailyTaskList"><div class="empty">載入中…</div></div>
+      <div class="home-section-title">Evening Review</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">晚間提醒會引導你回顧已完成、未完成及明日待辦。提醒送達依賴 Mobicus 伺服器推送及裝置通知權限。</p>
+      <button class="btn ghost" id="dailyEveningReview">開始晚間回顧</button>
+      <div class="result" id="dailyReviewStatus"></div>
+    </div>
+  </section>
   <section class="sheet tall" id="mobicusMealsSheet">
     <div class="sheet-head"><h2>飲食與營養</h2><div class="spacer"></div><button class="icon-btn" data-close="mobicusMealsSheet">✕</button></div>
     <div class="sheet-body">
@@ -3891,6 +3915,99 @@ document.querySelector('#mgSend').onclick=async()=>{
   await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
 };
 
+async function openDailyEnglish(){
+  openSheet('dailyEnglishSheet');
+  await loadDailyPlan();
+}
+let dailyPlanCache={date:'',tasks:[],session:{}};
+function localIsoDay(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+async function loadDailyPlan(){
+  const day=localIsoDay();
+  const box=document.querySelector('#dailyTaskList');
+  try{
+    const j=await fetch('/api/mobicus/daily?date='+encodeURIComponent(day),{cache:'no-store'}).then(r=>r.json());
+    dailyPlanCache={date:day,tasks:j.tasks||[],session:j.session||{}};
+    const done=!!dailyPlanCache.session.english_completed;
+    const status=document.querySelector('#dailyEnglishStatus');
+    status.className='result '+(done?'ok':'');
+    status.textContent=done?'今日英語練習已標記完成。':'今日英語練習尚未完成。';
+    document.querySelector('#dailyEnglishDone').textContent=done?'今日英語練習已完成':'標記今日英語練習完成，開始每日規劃';
+    document.querySelector('#dailyEnglishDone').disabled=done;
+    box.innerHTML='';
+    dailyPlanCache.tasks.forEach(t=>{
+      const row=el('div','clock-item');
+      const left=el('div');
+      left.appendChild(el('div',null,(t.priority==='high'?'🔴 ':t.priority==='low'?'⚪ ':'🟡 ')+t.title));
+      const due=t.due_at?' · '+new Date(t.due_at*1000).toLocaleString():'';
+      left.appendChild(el('small',null,(t.status==='done'?'已完成':t.status==='postponed'?'已延期':'待處理')+due));
+      row.appendChild(left);
+      const actions=el('div','srv-actions');
+      const toggle=el('button','mini',t.status==='done'?'重新開啟':'完成');
+      toggle.onclick=()=>updateDailyTask(t,{status:t.status==='done'?'open':'done'},'要'+(t.status==='done'?'重新開啟':'標記完成')+'「'+t.title+'」嗎？');
+      const edit=el('button','mini','延期／修改');
+      edit.onclick=async()=>{
+        const title=prompt('任務名稱',t.title);if(title===null)return;
+        const ok=confirm('確認修改任務「'+t.title+'」？');if(!ok)return;
+        await updateDailyTask(t,{title},'');
+      };
+      const del=el('button','mini danger','刪除');
+      del.onclick=()=>deleteDailyTask(t);
+      actions.append(toggle,edit,del);row.appendChild(actions);box.appendChild(row);
+    });
+    if(!box.children.length)box.appendChild(el('div','empty','今日尚未建立任務。'));
+  }catch(e){box.textContent='每日規劃載入失敗：'+e.message;}
+}
+async function dailyPost(body){
+  const r=await fetch('/api/mobicus/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,date:dailyPlanCache.date||localIsoDay()})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');return j;
+}
+async function updateDailyTask(task,changes,question){
+  if(question&&!confirm(question))return;
+  try{await dailyPost({action:'update_task',id:task.id,confirmed:true,...changes});await loadDailyPlan();}
+  catch(e){alert(e.message);}
+}
+async function deleteDailyTask(task){
+  if(!confirm('確認刪除任務「'+task.title+'」？'))return;
+  try{await dailyPost({action:'delete_task',id:task.id,confirmed:true});await loadDailyPlan();}
+  catch(e){alert(e.message);}
+}
+document.querySelector('#dailyEnglishDone').onclick=async()=>{
+  if(!confirm('確認今日英語練習已完成，並開始每日規劃？'))return;
+  try{await dailyPost({action:'session',field:'english_completed',value:true});await dailyPost({action:'session',field:'planning_started',value:true});await loadDailyPlan();startDailyPlanningChat();}
+  catch(e){alert(e.message);}
+};
+function startDailyPlanningChat(){
+  closeSheet('dailyEnglishSheet');scrim.classList.remove('show');showView('chat');
+  const promptText='我已完成今天的 Daily English。請開始今天的 Daily Planning 對話：先自然地問我今天需要處理甚麼、有哪些期限或已延期事項；一次問一個問題。收到我的回答後，幫我整理優先次序、拆分下一步及建議時間。先提出任務草案，不要自行建立、修改、延期、刪除或標記完成任何任務；必須先讓我確認。完成規劃後，幫我安排適應性提醒及晚間回顧。';
+  input.value=promptText;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
+}
+document.querySelector('#dailyStartPlanning').onclick=startDailyPlanningChat;
+document.querySelector('#dailyTaskCreate').onclick=async()=>{
+  const title=document.querySelector('#dailyTaskTitle').value.trim();
+  if(!title){alert('請輸入任務名稱');return;}
+  if(!confirm('確認建立任務「'+title+'」？'))return;
+  const raw=document.querySelector('#dailyTaskDue').value;
+  const due_at=raw?new Date(raw).getTime()/1000:null;
+  const reminder_at=due_at?due_at-1800:null;
+  try{
+    await dailyPost({action:'create_task',title,description:document.querySelector('#dailyTaskDescription').value,
+      priority:document.querySelector('#dailyTaskPriority').value,due_at,reminder_at});
+    document.querySelector('#dailyTaskTitle').value='';document.querySelector('#dailyTaskDescription').value='';
+    document.querySelector('#dailyTaskDue').value='';
+    const out=document.querySelector('#dailyTaskResult');out.className='result ok';
+    out.textContent=due_at?'任務已建立；已按期限提前 30 分鐘安排提醒。':'任務已建立；AI 可在規劃對話中建議提醒時間。';
+    await loadDailyPlan();
+  }catch(e){const out=document.querySelector('#dailyTaskResult');out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#dailyEveningReview').onclick=async()=>{
+  if(!confirm('開始今日晚間回顧？'))return;
+  try{await dailyPost({action:'session',field:'evening_reviewed',value:true});await loadDailyPlan();
+    closeSheet('dailyEnglishSheet');scrim.classList.remove('show');showView('chat');
+    input.value='請帶我進行今天的晚間回顧。請逐項檢視今日任務：哪些已完成、哪些未完成、原因是甚麼、哪些需要我確認延期至明天。請先提出建議，不要自行修改任務。最後整理明日最重要的三件事。';
+    input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
+  }catch(e){alert(e.message);}
+};
+
 async function openMobicusKnock(){openSheet('mobicusKnockSheet');await loadMobicusKnock();}
 const knockNotified = new Set();
 async function pollMobicusKnock(){
@@ -4157,6 +4274,7 @@ function initStarHub(){
     if (go === 'groups'){ openMobicusGroups(); return; }
     if (go === 'knock'){ openMobicusKnock(); return; }
     if (go === 'meals'){ openMobicusMeals(); return; }
+    if (go === 'daily'){ openDailyEnglish(); return; }
     if (go === 'archive'){ openSheet('archiveSheet'); loadArchive(); return; }
     if (go === 'training'){ openSheet('trainingSheet'); loadTrainingSlips(); return; }
     if (go === 'hub'){ openSheet('hubSheet'); loadDeviceHub(); return; }
