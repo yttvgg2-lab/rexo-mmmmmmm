@@ -2047,15 +2047,25 @@ class Handler(BaseHTTPRequestHandler):
                                "active": active_conv()})
         if p == "/api/models":
             c = cfg()
-            presets = [
-                {"id": "gemini-2.5-flash", "name": "gemini-2.5-flash", "note": "Google Gemini · 快速通用（主力推薦）"},
-                {"id": "gemini-2.5-pro", "name": "gemini-2.5-pro", "note": "Google Gemini · 複雜推理"},
-                {"id": "gemini-2.0-flash", "name": "gemini-2.0-flash", "note": "Google Gemini · 備選"},
-                {"id": "deepseek-chat", "name": "deepseek-chat", "note": "DeepSeek · 第一備援"},
-                {"id": "deepseek-reasoner", "name": "deepseek-reasoner", "note": "DeepSeek · 推理備援"},
-                {"id": "gpt-4o-mini", "name": "gpt-4o-mini", "note": "OpenAI 細模型"},
-                {"id": "gpt-4o", "name": "gpt-4o", "note": "OpenAI 多模態"},
-            ]
+            model_presets = {
+                "gemini": [
+                    {"id": "gemini-2.5-flash", "name": "gemini-2.5-flash", "note": "Google Gemini · 快速通用（主力推薦）"},
+                    {"id": "gemini-2.5-pro", "name": "gemini-2.5-pro", "note": "Google Gemini · 複雜推理"},
+                    {"id": "gemini-2.0-flash", "name": "gemini-2.0-flash", "note": "Google Gemini · 備選"},
+                ],
+                "deepseek": [
+                    {"id": "deepseek-chat", "name": "deepseek-chat", "note": "DeepSeek · 備援通用"},
+                    {"id": "deepseek-reasoner", "name": "deepseek-reasoner", "note": "DeepSeek · 備援推理"},
+                ],
+                "openai": [
+                    {"id": "gpt-4o-mini", "name": "gpt-4o-mini", "note": "OpenAI · 輕量"},
+                    {"id": "gpt-4o", "name": "gpt-4o", "note": "OpenAI · 多模態"},
+                ],
+                "anthropic": [
+                    {"id": "claude-sonnet-4-5", "name": "claude-sonnet-4-5", "note": "Anthropic · Sonnet"},
+                ],
+            }
+            presets = model_presets.get(c["provider"], [])
             return self._json({"current": c["model"], "vision_model": c["vision_model"],
                                "presets": presets})
         if p == "/api/ledger":
