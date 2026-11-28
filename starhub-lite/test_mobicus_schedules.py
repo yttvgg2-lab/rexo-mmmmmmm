@@ -20,7 +20,8 @@ class ScheduleTests(unittest.TestCase):
         c=self.db()
         c.executescript("""
           CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT,active INTEGER DEFAULT 1);
-          CREATE TABLE conversations(id INTEGER PRIMARY KEY,title TEXT,updated_at TEXT);
+          CREATE TABLE conversations(id INTEGER PRIMARY KEY,title TEXT,updated_at TEXT,role_id INTEGER);
+          UPDATE conversations SET role_id=1 WHERE id=1;
           CREATE TABLE messages(id INTEGER PRIMARY KEY,conversation_id INTEGER,role TEXT,content TEXT,
             meta_json TEXT,created_at TEXT,archived INTEGER DEFAULT 0);
           CREATE TABLE mobicus_message_receipts(message_id INTEGER PRIMARY KEY,delivered_at REAL,read_at REAL);
