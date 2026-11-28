@@ -1147,7 +1147,24 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
         <p class="hint">你只需自行填入 API Key 和 Voice ID。儲存後，語音通話會優先使用此 MiniMax 音色。</p>
       </div>
       <div class="mem mio-service-card" style="margin-top:16px">
-        <strong>iPhone 接入與裝置權限</strong>
+        <div class="mem mio-service-card" id="mioDevicePermissions" style="margin-top:16px">
+        <strong>AI 手機功能授權</strong>
+        <p class="hint">每項能力獨立設定。始終允許只代表 Mobicus 可提出該項操作；iOS 系統權限仍由 iPhone 決定。高風險操作仍需再次確認。</p>
+        <div class="mio-permission-list">
+          <label>定位 <select data-device-permission="location"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>震動／觸覺 <select data-device-permission="haptics"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>麥克風 <select data-device-permission="microphone"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>通知 <select data-device-permission="notifications"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>音訊／本機播放 <select data-device-permission="audio"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>藍牙裝置 <select data-device-permission="bluetooth"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>系統鬧鐘 <select data-device-permission="alarm"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>App 使用情況 <select data-device-permission="app_usage"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+          <label>螢幕狀態 <select data-device-permission="screen_state"><option value="ask">每次詢問</option><option value="always">始終允許</option><option value="never">永不允許</option></select></label>
+        </div>
+        <div class="mio-tts-actions"><button class="btn" id="saveMioPermissions" type="button">儲存授權設定</button><button class="btn ghost" id="resetMioPermissions" type="button">全部改為每次詢問</button></div>
+        <div class="result" id="mioPermissionsStatus" aria-live="polite"></div>
+      </div>
+      <strong>iPhone 接入與裝置權限</strong>
         <p class="hint">iPhone：用 Safari 開啟 Mobicus → 分享 →「加入主畫面」→ 從主畫面圖示啟動。再按下方檢查能力及逐項授權。Web Push 需 iOS 16.4+ 主畫面 Web App 並允許通知；系統鬧鐘、可靠背景任務及完整藍牙控制需要原生 App 橋接。</p>
         <div id="mioDeviceStatus" class="hint" aria-live="polite">尚未檢查裝置能力。</div>
         <div class="mio-tts-actions"><button class="btn ghost" id="checkMioDevice" type="button">檢查 iPhone 能力</button><button class="btn ghost" id="requestMioLocation" type="button">測試定位授權</button><button class="btn ghost" id="testMioVibration" type="button">測試震動</button></div>
@@ -2405,6 +2422,28 @@ $('#testMioTts').onclick=async()=>{
   }catch(e){status.className='result bad';status.textContent='試聽失敗：'+e.message;}
   finally{btn.disabled=false;}
 };
+async function loadMioDevicePermissions(){
+  const status=$('#mioPermissionsStatus');
+  try{
+    const r=await fetch('/api/device-permissions',{cache:'no-store',credentials:'same-origin'}),j=await r.json();
+    document.querySelectorAll('[data-device-permission]').forEach(el=>{el.value=(j.permissions||{})[el.dataset.devicePermission]||'ask';});
+    status.className='result ok';status.textContent='授權設定已載入。';
+  }catch(e){status.className='result bad';status.textContent='讀取授權設定失敗：'+e.message;}
+}
+async function saveMioDevicePermissions(reset){
+  const status=$('#mioPermissionsStatus'),btn=$('#saveMioPermissions'),permissions={};
+  document.querySelectorAll('[data-device-permission]').forEach(el=>permissions[el.dataset.devicePermission]=reset?'ask':el.value);
+  btn.disabled=true;
+  try{
+    const r=await fetch('/api/device-permissions',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({permissions})});
+    const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'儲存失敗');
+    status.className='result ok';status.textContent='手機功能授權已儲存。';
+    if(window.MobicusDevice)await window.MobicusDevice.refreshPermissions();
+  }catch(e){status.className='result bad';status.textContent='儲存失敗：'+e.message;}
+  finally{btn.disabled=false;}
+}
+$('#saveMioPermissions').onclick=()=>saveMioDevicePermissions(false);
+$('#resetMioPermissions').onclick=()=>saveMioDevicePermissions(true);
 async function checkMioDevice(){
   const out=$('#mioDeviceStatus');
   const standalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
@@ -2434,7 +2473,7 @@ $('#testMioVibration').onclick=()=>{
   if(navigator.vibrate){navigator.vibrate([80,50,80]);$('#mioDeviceStatus').textContent='已向瀏覽器發出震動請求；若 iPhone 沒反應，代表目前 iOS 瀏覽器不支援此功能。';}
   else $('#mioDeviceStatus').textContent='目前瀏覽器不支援震動 API；需原生橋接。';
 };
-$('#cfgBtn').addEventListener('click',()=>{loadMiniMaxTtsSettings();checkMioDevice();});
+$('#cfgBtn').addEventListener('click',()=>{loadMiniMaxTtsSettings();loadMioDevicePermissions();checkMioDevice();});
 async function loadGatewaySettings(){
   const status = $('#gatewayStatus'), events = $('#gatewayEvents');
   try{
