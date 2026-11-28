@@ -1151,6 +1151,46 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   #feed .msg .av{width:28px;height:28px;flex-basis:28px;border-radius:10px}
 }
 
+
+/* Immersive voice and focus screens */
+.call{
+  background:
+    radial-gradient(95% 55% at 50% 0%,rgba(82,130,213,.42),transparent 70%),
+    radial-gradient(75% 45% at 90% 85%,rgba(116,91,178,.25),transparent 72%),
+    linear-gradient(160deg,#111a2c 0%,#171b31 54%,#201a31 100%)!important
+}
+.call .orb{
+  background:radial-gradient(circle at 32% 25%,#b8d9ff 0%,#5b9cff 35%,#6654ad 78%)!important;
+  box-shadow:0 0 0 1px rgba(255,255,255,.14),0 15px 50px rgba(63,125,220,.24)!important
+}
+.call .ctl{
+  border:1px solid rgba(255,255,255,.16);border-radius:17px;
+  background:rgba(255,255,255,.09);backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08)
+}
+.call .ctl.on{background:rgba(91,156,255,.88);border-color:rgba(160,202,255,.65);color:#fff}
+.call .ctl.hangup{background:#d84d5b;border-color:#d84d5b}
+.call .call-input input,.focus .focus-controls input,.focus .focus-start input{
+  border-radius:15px;border-color:rgba(255,255,255,.2);
+  background:rgba(255,255,255,.1);backdrop-filter:blur(14px)
+}
+.focus{
+  background:
+    radial-gradient(90% 50% at 80% 0%,rgba(83,119,195,.4),transparent 70%),
+    linear-gradient(160deg,#101827,#151b2d 55%,#1b1830)!important
+}
+.focus .focus-dim{
+  background:linear-gradient(180deg,rgba(10,18,32,.78),rgba(10,18,32,.12) 30%,rgba(10,18,32,.56) 65%,rgba(10,18,32,.94))!important
+}
+.focus .fchip{border-radius:999px;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.17)}
+.focus .fchip.hot{background:rgba(71,137,230,.48);border-color:rgba(131,184,255,.58)}
+.focus .focus-controls .ctl{border-radius:14px;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18)}
+.focus .focus-controls .ctl.hangup{background:#d84d5b;border-color:#d84d5b}
+.focus .focus-start .btn{border-radius:15px}
+@media(prefers-reduced-motion:reduce){
+  .call .orb.live{animation:none}
+}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
