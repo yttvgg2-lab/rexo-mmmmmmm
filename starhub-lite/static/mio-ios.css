@@ -1287,3 +1287,28 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 #home .home-feature-grid,
 #home .home-note{min-height:max-content}
 
+
+
+/* Phase 3 — keep the iOS home dock fully visible without covering app labels. */
+#home:not([hidden]){
+  padding-bottom:calc(116px + env(safe-area-inset-bottom))!important;
+}
+#home .home-dock{
+  position:fixed;
+  left:50%;
+  bottom:max(8px,env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  width:min(calc(100% - 32px),520px);
+  margin:0;
+  background:rgba(255,255,255,.94);
+  border-color:rgba(255,255,255,.9);
+  box-shadow:0 10px 30px rgba(45,57,88,.16),inset 0 1px 0 rgba(255,255,255,.92);
+}
+.phone.home-mode[data-wall="night"] #home .home-dock{
+  background:rgba(35,36,54,.94);
+  border-color:rgba(255,255,255,.2);
+}
+@media(min-width:701px){
+  #home:not([hidden]){padding-bottom:132px!important}
+  #home .home-dock{bottom:14px}
+}
