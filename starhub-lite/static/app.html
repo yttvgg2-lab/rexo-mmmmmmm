@@ -4187,7 +4187,7 @@ async function loadMobicusPodcast(){
     $('#podcastEpisodeChannel').innerHTML='<option value="">未分類</option>'+j.channels.map(x=>'<option value="'+x.id+'">'+podcastEsc(x.title)+'</option>').join('');
     list.innerHTML=j.episodes.length?j.episodes.map(x=>{
       const selected=daily&&Number(daily.episode_id)===Number(x.id);
-      const disabled=!!daily&&Number(daily.episode_id)!==Number(x.id)||daily?.status==='completed';
+      const disabled=daily?.status==='completed';
       return '<div class="mem"><p><strong>'+podcastEsc(x.title)+'</strong></p><div class="hint" style="text-align:left">'+podcastEsc(x.channel_title||'未分類')+' · '+podcastEsc(x.description||'')+'</div>'+
         '<button class="mini" data-podcast-play="'+x.id+'" '+(disabled?'disabled':'')+'>'+(selected?'繼續播放':'選擇並播放')+'</button>'+
         (x.external_url?'<a href="'+podcastEsc(x.external_url)+'" target="_blank" rel="noopener noreferrer" style="margin-left:10px">外部連結</a>':'')+'</div>';
