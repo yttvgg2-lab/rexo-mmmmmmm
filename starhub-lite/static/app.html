@@ -3957,6 +3957,11 @@ async function loadDailyPlan(){
     if(!box.children.length)box.appendChild(el('div','empty','今日尚未建立任務。'));
   }catch(e){box.textContent='每日規劃載入失敗：'+e.message;}
 }
+function dailyReviewTimestamp(){
+  const d=new Date();d.setHours(20,30,0,0);
+  if(d.getTime()<=Date.now())d.setTime(Date.now()+15*60*1000);
+  return d.getTime()/1000;
+}
 async function dailyPost(body){
   const r=await fetch('/api/mobicus/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,date:dailyPlanCache.date||localIsoDay()})});
   const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');return j;
@@ -3973,7 +3978,7 @@ async function deleteDailyTask(task){
 }
 document.querySelector('#dailyEnglishDone').onclick=async()=>{
   if(!confirm('確認今日英語練習已完成，並開始每日規劃？'))return;
-  try{await dailyPost({action:'session',field:'english_completed',value:true});await dailyPost({action:'session',field:'planning_started',value:true});await loadDailyPlan();startDailyPlanningChat();}
+  try{await dailyPost({action:'session',field:'english_completed',value:true});await dailyPost({action:'session',field:'planning_started',value:true,review_at:dailyReviewTimestamp()});await loadDailyPlan();startDailyPlanningChat();}
   catch(e){alert(e.message);}
 };
 function startDailyPlanningChat(){
@@ -3981,7 +3986,10 @@ function startDailyPlanningChat(){
   const promptText='我已完成今天的 Daily English。請開始今天的 Daily Planning 對話：先自然地問我今天需要處理甚麼、有哪些期限或已延期事項；一次問一個問題。收到我的回答後，幫我整理優先次序、拆分下一步及建議時間。先提出任務草案，不要自行建立、修改、延期、刪除或標記完成任何任務；必須先讓我確認。完成規劃後，幫我安排適應性提醒及晚間回顧。';
   input.value=promptText;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
 }
-document.querySelector('#dailyStartPlanning').onclick=startDailyPlanningChat;
+document.querySelector('#dailyStartPlanning').onclick=async()=>{
+  try{await dailyPost({action:'session',field:'planning_started',value:true,review_at:dailyReviewTimestamp()});startDailyPlanningChat();}
+  catch(e){alert(e.message);}
+};
 document.querySelector('#dailyTaskCreate').onclick=async()=>{
   const title=document.querySelector('#dailyTaskTitle').value.trim();
   if(!title){alert('請輸入任務名稱');return;}
