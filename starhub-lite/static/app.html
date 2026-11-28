@@ -674,6 +674,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <button class="appicon" data-go="knock"><i style="background:#f59e0b">🔔</i><span>主動提醒</span></button>
       <button class="appicon" data-go="meals"><i style="background:#22c55e">🥗</i><span>飲食紀錄</span></button>
       <button class="appicon" data-go="daily"><i style="background:#6366f1">🌤️</i><span>Daily English</span></button>
+      <button class="appicon" data-go="companion"><i style="background:#ec4899">💞</i><span>Companion</span></button>
       <button class="appicon" data-go="mcp"><i style="background:#94a3b8">🧰</i><span>工具</span></button>
       <button class="appicon" data-go="cfg"><i style="background:#d6d3d1">⚙</i><span>設定</span></button>
     </div>
@@ -803,6 +804,43 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <p style="font-size:13px;line-height:1.6;color:var(--muted)">晚間提醒會引導你回顧已完成、未完成及明日待辦。提醒送達依賴 Mobicus 伺服器推送及裝置通知權限。</p>
       <button class="btn ghost" id="dailyEveningReview">開始晚間回顧</button>
       <div class="result" id="dailyReviewStatus"></div>
+    </div>
+  </section>
+  <section class="sheet tall" id="companionStudioSheet">
+    <div class="sheet-head"><h2>Companion Studio</h2><div class="spacer"></div><button class="icon-btn" data-close="companionStudioSheet">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint" style="text-align:left">管理角色關係、身份面具與待續話題。這些紀錄保存在 Mobicus SQLite；目前不會自動推斷或代替你修改。</p>
+      <label for="companionRole">角色</label><select id="companionRole"></select>
+      <div class="home-section-title">Persona / Identity Masks</div>
+      <div id="companionMaskList"><div class="empty">載入中…</div></div>
+      <label for="companionMaskName">身份名稱</label><input id="companionMaskName" type="text" maxlength="100" placeholder="例如：日常、學習、工作">
+      <label for="companionMaskBio">簡介</label><textarea id="companionMaskBio" rows="2" maxlength="2000" placeholder="這個身份的背景與定位"></textarea>
+      <label for="companionMaskPersonality">性格設定</label><textarea id="companionMaskPersonality" rows="2" maxlength="4000" placeholder="這個身份希望呈現的性格"></textarea>
+      <label for="companionMaskStyle">對話風格規則</label><textarea id="companionMaskStyle" rows="2" maxlength="4000" placeholder="例如：清晰、溫柔、一次問一個問題"></textarea>
+      <label style="display:flex;align-items:center;gap:8px"><input id="companionMaskDefault" type="checkbox"> 設為預設身份</label>
+      <button class="btn" id="companionMaskSave">新增身份面具</button><div class="result" id="companionMaskResult"></div>
+
+      <div class="home-section-title">Relationship Timeline</div>
+      <div id="companionRelationshipList"><div class="empty">載入中…</div></div>
+      <label for="companionEventType">紀錄類型</label><select id="companionEventType"><option value="first_meeting">初次相遇</option><option value="anniversary">紀念日</option><option value="shared_moment">共同回憶</option><option value="photo">照片紀錄</option><option value="note">備註</option></select>
+      <label for="companionEventTitle">標題</label><input id="companionEventTitle" type="text" maxlength="160" placeholder="例如：第一次聊天">
+      <label for="companionEventDate">日期</label><input id="companionEventDate" type="date">
+      <label for="companionEventDetail">回憶內容</label><textarea id="companionEventDetail" rows="2" maxlength="4000" placeholder="記下這段回憶"></textarea>
+      <label for="companionEventMedia">媒體參照（選填）</label><input id="companionEventMedia" type="text" maxlength="500" placeholder="例如：/uploads/photo.jpg">
+      <button class="btn" id="companionEventSave">新增關係紀錄</button><div class="result" id="companionEventResult"></div>
+
+      <div class="home-section-title">Pending Thoughts · 待續話題</div>
+      <p style="font-size:12px;line-height:1.6;color:var(--muted)">先由你記錄未完成或稍後想繼續的話題。下一階段才會接入 AI 的安全提案流程。</p>
+      <div id="companionPendingList"><div class="empty">載入中…</div></div>
+      <label for="companionThoughtTitle">待續話題</label><input id="companionThoughtTitle" type="text" maxlength="200" placeholder="例如：下次繼續討論論文架構">
+      <label for="companionThoughtDetail">補充內容</label><textarea id="companionThoughtDetail" rows="2" maxlength="4000"></textarea>
+      <button class="btn" id="companionThoughtSave">新增待續話題</button><div class="result" id="companionThoughtResult"></div>
+
+      <div class="home-section-title">Daily Experiences · 每日經驗</div>
+      <div id="companionExperienceList"><div class="empty">目前沒有經驗摘要。</div></div>
+      <div class="home-section-title">A Day in the Life · 系統活動紀錄</div>
+      <p style="font-size:12px;line-height:1.6;color:var(--muted)">只會顯示實際記錄的後端事件，不代表 AI 在沒有被喚醒時持續思考。</p>
+      <div id="companionLifeLog"><div class="empty">目前沒有後端活動紀錄。</div></div>
     </div>
   </section>
   <section class="sheet tall" id="mobicusMealsSheet">
@@ -3923,6 +3961,93 @@ document.querySelector('#mgSend').onclick=async()=>{
   await openMobicusGroup(activeMobicusGroup);await loadMobicusGroups();
 };
 
+
+function companionEscape(value){
+  return String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function companionLocalDate(){
+  const d=new Date(), off=d.getTimezoneOffset();
+  return new Date(d.getTime()-off*60000).toISOString().slice(0,10);
+}
+async function companionPost(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'操作失敗');return j;
+}
+async function openCompanionStudio(){
+  openSheet('companionStudioSheet');
+  const date=document.querySelector('#companionEventDate');
+  if(!date.value)date.value=companionLocalDate();
+  try{
+    const roles=await fetch('/api/roles',{cache:'no-store'}).then(r=>r.json());
+    const select=document.querySelector('#companionRole'), previous=select.value;
+    select.innerHTML=(roles.roles||[]).map(r=>'<option value="'+Number(r.id)+'">'+companionEscape(r.name)+'</option>').join('');
+    if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
+    await loadCompanionStudio();
+  }catch(e){document.querySelector('#companionMaskResult').className='result bad';document.querySelector('#companionMaskResult').textContent=e.message;}
+}
+async function loadCompanionStudio(){
+  const roleId=document.querySelector('#companionRole').value;
+  const date=companionLocalDate();
+  const url='/api/mobicus/companion?date='+encodeURIComponent(date)+(roleId?'&role_id='+encodeURIComponent(roleId):'');
+  const j=await fetch(url,{cache:'no-store'}).then(r=>r.json());
+  if(!j || !Array.isArray(j.persona_masks))throw new Error(j.error||'載入 Companion 資料失敗');
+  document.querySelector('#companionMaskList').innerHTML=j.persona_masks.length?j.persona_masks.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.name)+'</strong> '+(x.is_default?'· 預設身份':'')+'</p>'+
+    '<div class="hint" style="text-align:left">'+companionEscape(x.bio||'未設定簡介')+'</div></div>').join(''):'<div class="empty">尚未建立身份面具。</div>';
+  document.querySelector('#companionRelationshipList').innerHTML=j.relationships.length?j.relationships.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">'+companionEscape(x.event_type)+'</span></p>'+
+    '<div class="hint" style="text-align:left">'+companionEscape(x.event_date)+' · '+companionEscape(x.detail)+'</div></div>').join(''):'<div class="empty">尚未有關係紀錄。</div>';
+  document.querySelector('#companionPendingList').innerHTML=j.pending_thoughts.length?j.pending_thoughts.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong></p><div class="hint" style="text-align:left">'+companionEscape(x.detail)+'</div>'+
+    '<button class="act" data-companion-complete="'+Number(x.id)+'">標記完成</button><button class="act danger" data-companion-cancel="'+Number(x.id)+'">取消</button></div>').join(''):'<div class="empty">目前沒有待續話題。</div>';
+  document.querySelector('#companionExperienceList').innerHTML=j.daily_experiences.length?j.daily_experiences.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">第 '+Number(x.segment_no)+' 段</span></p><p>'+companionEscape(x.summary)+'</p></div>').join(''):'<div class="empty">今日尚未產生每日經驗摘要；4 AM 自動整理尚未接入。</div>';
+  document.querySelector('#companionLifeLog').innerHTML=j.life_log.length?j.life_log.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong></p><div class="hint" style="text-align:left">'+companionEscape(x.detail)+' · '+new Date(Number(x.occurred_at)*1000).toLocaleString()+'</div></div>').join(''):'<div class="empty">目前沒有後端活動紀錄。</div>';
+}
+document.querySelector('#companionRole').addEventListener('change',()=>loadCompanionStudio().catch(e=>alert(e.message)));
+document.querySelector('#companionMaskSave').onclick=async()=>{
+  const out=document.querySelector('#companionMaskResult');
+  try{
+    await companionPost('/api/mobicus/persona-masks',{name:document.querySelector('#companionMaskName').value,
+      bio:document.querySelector('#companionMaskBio').value,personality:document.querySelector('#companionMaskPersonality').value,
+      style_rules:document.querySelector('#companionMaskStyle').value,is_default:document.querySelector('#companionMaskDefault').checked});
+    out.className='result ok';out.textContent='身份面具已保存。';
+    ['companionMaskName','companionMaskBio','companionMaskPersonality','companionMaskStyle'].forEach(id=>document.querySelector('#'+id).value='');
+    document.querySelector('#companionMaskDefault').checked=false;await loadCompanionStudio();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#companionEventSave').onclick=async()=>{
+  const out=document.querySelector('#companionEventResult');
+  try{
+    await companionPost('/api/mobicus/relationships',{role_id:Number(document.querySelector('#companionRole').value),
+      event_type:document.querySelector('#companionEventType').value,title:document.querySelector('#companionEventTitle').value,
+      event_date:document.querySelector('#companionEventDate').value,detail:document.querySelector('#companionEventDetail').value,
+      media_ref:document.querySelector('#companionEventMedia').value});
+    out.className='result ok';out.textContent='關係紀錄已保存。';
+    ['companionEventTitle','companionEventDetail','companionEventMedia'].forEach(id=>document.querySelector('#'+id).value='');
+    await loadCompanionStudio();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#companionThoughtSave').onclick=async()=>{
+  const out=document.querySelector('#companionThoughtResult');
+  try{
+    await companionPost('/api/mobicus/pending-thoughts',{title:document.querySelector('#companionThoughtTitle').value,
+      detail:document.querySelector('#companionThoughtDetail').value,role_id:Number(document.querySelector('#companionRole').value)});
+    out.className='result ok';out.textContent='待續話題已保存。';
+    document.querySelector('#companionThoughtTitle').value='';document.querySelector('#companionThoughtDetail').value='';
+    await loadCompanionStudio();
+  }catch(e){out.className='result bad';out.textContent=e.message;}
+};
+document.querySelector('#companionPendingList').addEventListener('click',async e=>{
+  const done=e.target.closest('[data-companion-complete]'),cancel=e.target.closest('[data-companion-cancel]');
+  const item=done||cancel;if(!item)return;
+  const action=done?'complete':'cancel';
+  if(!confirm(done?'將這個待續話題標記為完成？':'取消這個待續話題？'))return;
+  try{await companionPost('/api/mobicus/pending-thoughts',{action,id:Number(item.dataset[done?'companionComplete':'companionCancel'])});await loadCompanionStudio();}
+  catch(err){alert(err.message);}
+});
+
 async function openDailyEnglish(){
   openSheet('dailyEnglishSheet');
   await Promise.all([loadDailyPlan(),loadSereinMemorySettings()]);
@@ -4401,6 +4526,7 @@ function initStarHub(){
     if (go === 'knock'){ openMobicusKnock(); return; }
     if (go === 'meals'){ openMobicusMeals(); return; }
     if (go === 'daily'){ openDailyEnglish(); return; }
+    if (go === 'companion'){ openCompanionStudio(); return; }
     if (go === 'archive'){ openSheet('archiveSheet'); loadArchive(); return; }
     if (go === 'training'){ openSheet('trainingSheet'); loadTrainingSlips(); return; }
     if (go === 'hub'){ openSheet('hubSheet'); loadDeviceHub(); return; }
