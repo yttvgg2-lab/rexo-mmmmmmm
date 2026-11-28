@@ -1476,7 +1476,7 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
         parts.append(("[magnet_memory]", "跟這句有關的舊事（只是背景，別硬提，別翻舊帳）：\n" + "\n".join(memories)))
     experience_blocks = mobicus_compaction.context_experiences(con)
     if experience_blocks:
-        parts.append(("[daily_experiences]", "以下是昨日回顧及今日已整理經驗，只作背景參考：\\n" + "\\n\\n".join(experience_blocks)))
+        parts.append(("[daily_experiences]", "以下是昨日回顧及今日已整理經驗，只作背景參考：\n" + "\n\n".join(experience_blocks)))
     parts.append(("[style]", style + (" " + reasoning if reasoning else "")))
     if thought_marker:
         parts.append(("[human_thought]",
