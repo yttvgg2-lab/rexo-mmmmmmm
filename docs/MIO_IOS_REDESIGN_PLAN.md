@@ -42,3 +42,15 @@ Use MioWatery as a visual/interaction reference only: iOS-like typography, soft 
 
 ## Licensing
 MioWatery is distributed under PolyForm Noncommercial 1.0.0. This project uses it as a reference for design direction. Any direct reuse or adaptation of Mio source code must remain within the license terms and retain the required notice/license; commercial use requires separate permission from the copyright holder.
+
+
+## iPhone and voice integration milestone (in progress)
+
+- Added a MiniMax China-region Speech 2.8 HD/Turbo server adapter using `https://api.minimaxi.com/v1/t2a_v2`.
+- Added administrator settings for API Key, Voice ID, model and speed. The API Key is stored server-side and never returned to the browser.
+- Voice-call speech now prefers the configured MiniMax voice; browser speech fallback remains available when MiniMax has not been configured or the server TTS is unavailable.
+- Added a web/native device adapter with a deliberately small web fallback for explicit location and best-effort haptics.
+- Added an iPhone capability status card and location/vibration test buttons.
+- Updated the HTTP Permissions-Policy to permit same-origin geolocation; location is still requested only after an explicit user action.
+- Added a native bridge implementation contract. A signed Xcode iOS app target is not yet present; native AlarmKit, CoreBluetooth, local media and background capabilities are not active yet.
+- PWA remains the immediate iPhone installation route. Web Push is supported for Home Screen web apps on iOS/iPadOS 16.4+ when the user opts in.
