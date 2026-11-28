@@ -778,7 +778,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
   <section class="sheet tall" id="dailyEnglishSheet">
     <div class="sheet-head"><h2>Daily English &amp; Planner</h2><div class="spacer"></div><button class="icon-btn" data-close="dailyEnglishSheet">✕</button></div>
     <div class="sheet-body">
-      <p class="hint" style="text-align:left">完成英語練習後，Mob icus 會接續今天的規劃對話。任務與進度按日期保存。</p>
+      <p class="hint" style="text-align:left">完成英語練習後，Mobicus 會接續今天的規劃對話。任務與進度按日期保存。</p>
       <div class="home-section-title">Today's English</div>
       <div id="dailyEnglishStatus" class="result"></div>
       <button class="btn" id="dailyEnglishDone">標記今日英語練習完成，開始每日規劃</button>
@@ -3944,11 +3944,15 @@ async function loadDailyPlan(){
       const actions=el('div','srv-actions');
       const toggle=el('button','mini',t.status==='done'?'重新開啟':'完成');
       toggle.onclick=()=>updateDailyTask(t,{status:t.status==='done'?'open':'done'},'要'+(t.status==='done'?'重新開啟':'標記完成')+'「'+t.title+'」嗎？');
-      const edit=el('button','mini','延期／修改');
+      const edit=el('button','mini','修改／延期');
       edit.onclick=async()=>{
         const title=prompt('任務名稱',t.title);if(title===null)return;
-        const ok=confirm('確認修改任務「'+t.title+'」？');if(!ok)return;
-        await updateDailyTask(t,{title},'');
+        const dueDefault=t.due_at?(()=>{const d=new Date(t.due_at*1000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');})():'';
+        const dueText=prompt('期限（YYYY-MM-DDTHH:mm；留空代表不設期限）',dueDefault);if(dueText===null)return;
+        const due_at=dueText.trim()?new Date(dueText).getTime()/1000:null;
+        if(dueText.trim()&&!Number.isFinite(due_at)){alert('期限格式無效');return;}
+        if(!confirm('確認修改／延期任務「'+t.title+'」？'))return;
+        await updateDailyTask(t,{title,due_at,reminder_at:due_at===null?null:due_at-1800},'');
       };
       const del=el('button','mini danger','刪除');
       del.onclick=()=>deleteDailyTask(t);
