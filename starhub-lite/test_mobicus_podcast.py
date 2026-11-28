@@ -54,6 +54,16 @@ class PodcastTests(unittest.TestCase):
     def test_cannot_complete_different_episode_after_start(self):
         self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
         self.assertEqual(self.post({"action":"complete","local_date":"2026-11-28","episode_id":2})[0],409)
+
+    def test_cannot_mark_episode_complete_before_audio_ends(self):
+        self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
+        early=self.post({"action":"complete","local_date":"2026-11-28","episode_id":1,
+                         "position_seconds":120,"duration_seconds":900})
+        self.assertEqual(early[0],409)
+        self.assertIn("reach its end",early[1]["error"])
+        finished=self.post({"action":"complete","local_date":"2026-11-28","episode_id":1,
+                            "position_seconds":900,"duration_seconds":900})
+        self.assertEqual(finished[0],200)
     def test_url_validation_blocks_local_and_non_https(self):
         for url in ("http://example.org/a.mp3","https://localhost/a.mp3","https://127.0.0.1/a.mp3","https://example.org:8443/a.mp3"):
             self.assertFalse(mobicus_podcast._valid_https_url(url))
