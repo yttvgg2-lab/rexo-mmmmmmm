@@ -179,7 +179,9 @@ def main() -> int:
                     homeDock: !!document.querySelector('.home-dock'),
                     appGroups: document.querySelectorAll('#appGrid .app-group').length,
                     dockBottom: document.querySelector('.home-dock').getBoundingClientRect().bottom,
-                    dockBackground: getComputedStyle(document.querySelector('.home-dock')).backgroundColor
+                    dockBackground: getComputedStyle(document.querySelector('.home-dock')).backgroundColor,
+                    safeAreaHeight: parseFloat(getComputedStyle(document.querySelector('.phone'), '::after').height),
+                    safeAreaBackground: getComputedStyle(document.querySelector('.phone'), '::after').backgroundColor
                 })""")
                 assert mobile["documentWidth"] <= mobile["viewport"] + 1, (
                     f"Mobile horizontal overflow: {mobile}"
@@ -189,6 +191,9 @@ def main() -> int:
                     f"Mobile dock should remain at the viewport bottom: {mobile}"
                 )
                 assert "0.94" in mobile["dockBackground"], f"Mobile dock should obscure scrolling content: {mobile['dockBackground']}"
+                assert mobile["safeAreaHeight"] >= 32 and "0.96" in mobile["safeAreaBackground"], (
+                    f"Mobile safe area should hide content below the dock: {mobile}"
+                )
                 page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=False)
                 results.append({"viewport": "mobile-390px", **mobile})
                 browser.close()
