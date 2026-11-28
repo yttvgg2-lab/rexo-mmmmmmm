@@ -627,8 +627,9 @@ def test_admin_auth():
 
 
 def test_migration():
-    """舊 schema 升級：加欄但舊資料完整。"""
+    """舊 schema 升級：保留資料／設定，建立 Mobicus 新表，並可重複啟動。"""
     d = tempfile.mkdtemp(prefix="starhub-migrate-")
+    p = None
     try:
         for item in COPY:
             src = os.path.join(ROOT, item)
@@ -640,21 +641,66 @@ def test_migration():
         con = sqlite3.connect(os.path.join(d, "memory.db"))
         con.executescript("""CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT,
             role TEXT NOT NULL, content TEXT NOT NULL, thought TEXT, created_at TEXT);
-            INSERT INTO messages(role, content) VALUES('user','舊資料');""")
+            INSERT INTO messages(role, content) VALUES('user','舊資料');
+            CREATE TABLE settings(k TEXT PRIMARY KEY,v TEXT);
+            INSERT INTO settings(k,v) VALUES('mobicus_timezone','Asia/Singapore');
+            INSERT INTO settings(k,v) VALUES('mobicus_compaction_model','migration-test-model');""")
         con.commit()
         con.close()
         port = free_port()
         env = dict(os.environ)
-        p = start([sys.executable, "app.py", "--port", str(port)], d, env, "migrate.log")
+        command = [sys.executable, "app.py", "--port", str(port)]
+        p = start(command, d, env, "migrate.log")
         ok = wait_health(f"http://127.0.0.1:{port}", 20)
         con = sqlite3.connect(os.path.join(d, "memory.db"))
         cols = [r[1] for r in con.execute("PRAGMA table_info(messages)")]
-        row = con.execute("SELECT content, archived FROM messages WHERE id=1").fetchone()
+        row = con.execute("SELECT content, archived, conversation_id FROM messages WHERE id=1").fetchone()
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        timezone_row = con.execute("SELECT v FROM settings WHERE k='mobicus_timezone'").fetchone()
+        model_row = con.execute("SELECT v FROM settings WHERE k='mobicus_compaction_model'").fetchone()
         con.close()
-        p.terminate()
-        check("舊 DB 自動加欄", {"user_thought", "thought_seen_at", "client_turn_id", "archived"} <= set(cols), cols)
-        check("舊資料完整", row and row[0] == "舊資料", row)
+        if p:
+            p.terminate()
+            p.wait(timeout=10)
+            p = None
+        check("舊 DB 自動加欄", {"user_thought", "thought_seen_at", "client_turn_id", "archived",
+                                  "conversation_id"} <= set(cols), cols)
+        check("舊訊息內容與對話歸屬完整", row and row[0] == "舊資料" and row[2] == 1, row)
+        required_tables = {"mobicus_persona_masks", "mobicus_relationship_events",
+                           "mobicus_daily_experiences", "mobicus_life_log",
+                           "mobicus_podcast_channels", "mobicus_podcast_episodes",
+                           "mobicus_podcast_daily", "mobius_character_schedules",
+                           "mobicus_character_schedule_runs", "mobicus_compaction_jobs",
+                           "mobicus_compaction_days", "mobicus_message_receipts",
+                           "mobicus_followups", "mobicus_push_subscriptions"}
+        # Keep the expected schedule table name explicit and match the actual schema.
+        required_tables.discard("mobius_character_schedules")
+        required_tables.add("mobius_character_schedules")
+        check("Mob icus Release 1 新表已建立", required_tables <= tables,
+              sorted(required_tables - tables))
+        check("既有 Mobicus timezone 設定保留",
+              timezone_row and timezone_row[0] == "Asia/Singapore", timezone_row)
+        check("既有 compaction model 設定保留",
+              model_row and model_row[0] == "migration-test-model", model_row)
+
+        # A second clean process start must be idempotent and retain all rows/settings.
+        p = start(command, d, env, "migrate-restart.log")
+        restarted = wait_health(f"http://127.0.0.1:{port}", 20)
+        con = sqlite3.connect(os.path.join(d, "memory.db"))
+        count = con.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        settings_count = con.execute("SELECT COUNT(*) FROM settings WHERE k IN "
+                                     "('mobicus_timezone','mobicus_compaction_model')").fetchone()[0]
+        con.close()
+        check("Mob icus 遷移後可再次啟動", ok and restarted, {"first": ok, "restart": restarted})
+        check("重啟後舊訊息沒有重複或遺失", count == 1, count)
+        check("重啟後既有設定仍然保留", settings_count == 2, settings_count)
     finally:
+        if p:
+            p.terminate()
+            try:
+                p.wait(timeout=10)
+            except Exception:
+                p.kill()
         shutil.rmtree(d, ignore_errors=True)
 
 
