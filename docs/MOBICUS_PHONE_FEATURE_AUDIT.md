@@ -1,0 +1,71 @@
+# Mobicus phone feature audit — baseline and implementation order
+
+This audit is based on the current `mio-ios-redesign` source branch. It distinguishes existing server-backed features from missing product work. It is not a claim that every UI path has been browser-tested.
+
+## Compatibility rules
+
+- Keep the existing administrator-only authentication and origin checks on every new API.
+- Keep SQLite and existing conversation/message IDs as the source of truth.
+- Add tables/columns with idempotent migrations only. Older databases must continue to work when optional feature tables are empty or absent; migration code creates missing tables and uses guarded column checks.
+- Never store provider credentials in browser storage, theme packages, exports, or character profiles. API secrets remain server-side.
+- Model output may request a typed UI directive, but parsing/rendering must be allow-listed. A directive must never directly execute JavaScript, MCP, shell commands, device actions, or arbitrary URLs.
+- Third-party repositories are functional references, not source-code donors. Review each project's license and restrictions before any reuse of code or assets.
+
+## Existing capabilities found in source
+
+| Area | Existing implementation | Remaining gap |
+|---|---|---|
+| Roles | `roles` table and role editor/save/assign APIs; name, tag, persona, opening text, color | Avatar/media, richer profile fields, player masks, per-role API profile, background, context limit, voice/sticker configuration |
+| Conversations | Separate conversations, active conversation, rename/delete, role assignment | Contact-centric inbox and per-contact chat settings |
+| Messages | Text, uploads/attachments, quote/reply metadata, edit, soft-delete/archive, context start, branch, streaming | Recall semantics, forward, translate, richer action history, group attachment/actions, unified parser |
+| Group chat | `mobicus_groups`, members, messages; AI role rotation and @mention selection | User/contact participants, media, group-specific role controls and message operations |
+| Memory | Long-term memory entries/tags, search, Memory Center, documents/cards/investigations, diary entries | Per-character memory scoping and richer user-state/persona card controls |
+| Worldbook | `lore_entries`, keyword/recursive/constant prompt injection | Versioned presets and explicit style-rule management |
+| Time and focus | Clock items (alarm/timer/stopwatch), focus sessions and observations | Calendar/anniversary integration and reliable background alarm delivery |
+| Notifications | Web Push subscription endpoints and follow-up reminders | End-to-end browser/device validation and configurable event categories |
+| Device/tool access | MCP server management, one-time approval overlay, HTTPS/mic/voice diagnostics | Permission inventory, capability-specific UX, optional native bridge for APIs unavailable to browsers |
+| Settings/theme | Provider profiles, Gateway failover, MCP config, existing layout editor | Full phone theme studio, widgets, theme import/export |
+| Backup | Server-side SQLite database and uploads | Versioned user-triggered export/import, preflight validation, restore safeguards |
+
+## Delivery sequence
+
+### A. Contact and character profile foundation
+1. Extend role profiles additively: avatar reference, short bio, background/theme reference, context window, optional API profile ID, voice settings JSON, sticker-library reference, core setting and long-term memory reference.
+2. Add a contacts view over roles without duplicating role records.
+3. Add player identity/mask profiles as a separate user-owned table; selecting a mask changes prompt context, not account authentication.
+4. Add role-specific chat settings to conversations only where needed; existing conversations default to current global behaviour.
+
+### B. Message model and operations
+1. Add typed message metadata and operation audit records, retaining existing message IDs.
+2. Implement recall as a reversible/soft state with a clear time/permission policy; keep delete as archive where it is today.
+3. Implement forwarding by creating a new message that references the source, never moving or deleting the original.
+4. Implement translation as an explicit action and store the translation as derived metadata, not as a destructive overwrite.
+5. Reuse the current quote/reply path and improve its UI rather than replacing it.
+
+### C. Safe multimedia directives
+- Parse only the documented forms `[語音:文本]` and `[表情:表情名]` with length limits and allow-listed sticker IDs.
+- Render directives as structured message segments. TTS provider calls happen server-side through a configured adapter; the model cannot choose arbitrary endpoints or credentials.
+- Image understanding uses the existing upload path and configured vision-capable model. Keep upload size/type validation.
+- Add per-role voice and sticker settings only after the profile schema exists.
+
+### D. Memory, worldbook, presets
+- Add per-role scope to memory retrieval while preserving global memories.
+- Add versioned presets and style rules with explicit enable/priority controls.
+- Inject current time, role core setting, user identity mask, user state, selected worldbook entries, memory results, and recent conversation context in a deterministic prompt builder.
+- Context-window settings must be bounded server-side and must not silently discard stored messages.
+
+### E. Phone shell and optional capabilities
+- Add WeChat-like and SMS-like presentation modes as client presentation settings over the same conversation data.
+- Add theme studio, widgets, local audio playback, sticker URL import with URL/type/size validation, diary, anniversaries, reading and ledger surfaces.
+- Web Push remains the background-notification path for supported browsers. Geolocation, vibration, microphone, camera, and Web Bluetooth require feature detection and explicit user permission.
+- System alarm/background execution and deeper Bluetooth/device controls require a native companion bridge; do not claim web-only parity with Android system privileges.
+
+### F. Backup and recovery
+- Export a versioned archive with a manifest, SQLite snapshot, and selected user media; exclude secrets, session tokens, VAPID private keys, and environment variables.
+- Import must validate archive paths, sizes, schema version, hashes, and file types before any write.
+- Restore to a staging database first, run integrity checks, then require an explicit final confirmation and create a fresh pre-restore backup.
+- Missing optional tables in older backups are created empty by migrations.
+
+## First implementation milestone after this audit
+
+Implement contact/character profiles and per-role settings additively, after reviewing the current schema initializer and frontend role editor. Then implement the message-operation model. Do not begin destructive schema changes or deploy until migration tests pass against a copy of the existing SQLite backup.
