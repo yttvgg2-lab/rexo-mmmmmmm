@@ -29,6 +29,7 @@
 - Applied a consistent visual treatment to Podcast playback/episode cards, Companion Studio, Daily English & Planner, Serein settings, Archive, Training Slip and Device Hub.
 - Updated the standalone user guide to use the same visual language.
 - Refined the immersive voice-call and Focus screens.
+- Added a closed-sheet visibility guard so hidden panels do not peek into tall desktop viewports.
 - Applied the iOS visual system to Group Chat, Knock reminders, Nutrition, Moments, conversation search/index, attachment picker and diagnostics.
 - Updated the browser theme-color and PWA splash colors to the new iOS blue/soft-neutral palette.
 - Refined role selection, Memory Center tabs, MCP cards, settings forms and menu rows.
@@ -48,7 +49,7 @@
 - Every dashboard `data-go` destination is handled by the existing navigation handler.
 - The production baseline comparison reports only `starhub-lite/static/app.html` modified (no backend, database, Gateway or MCP files changed).
 
-These are static checks only. They do not replace browser testing or the project's full self-test.
+GitHub Actions now runs Playwright on desktop (1440px) and mobile (390px), verifies the dashboard, CSS MIME, core feature sheets and chat workspace, checks for horizontal overflow and JavaScript page errors, and uploads viewport screenshots. Real iPhone Safari and Android-device acceptance remain pending.
 
 A generated ZIP was extracted into an isolated local test directory. The app started on a temporary local port, `/api/health` returned HTTP 200, and `/mio-ios.css` returned HTTP 200 with `Content-Type: text/css; charset=utf-8`. Chromium automation in this environment was blocked by the browser's administrator policy (`ERR_BLOCKED_BY_ADMINISTRATOR`), so actual visual browser acceptance remains pending.
 
