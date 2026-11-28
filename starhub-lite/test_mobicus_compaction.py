@@ -63,7 +63,34 @@ class CompactionTests(unittest.TestCase):
         con=self.db()
         row=con.execute("SELECT content FROM memory_diary_entries WHERE entry_date='2026-11-28'").fetchone()
         self.assertIn("重要計畫",row["content"])
+        again=mobicus_compaction.process_compaction_tick(self.db,self.fake_llm,now)
+        self.assertEqual(again["status"],"idle")
+        con=self.db()
+        self.assertEqual(con.execute(
+            "SELECT COUNT(*) n FROM memory_diary_entries WHERE entry_date='2026-11-28' AND kind='daily_review'"
+        ).fetchone()["n"],1)
         con.close()
+
+    def test_failed_summary_retries_without_advancing_message_watermark(self):
+        self.insert_messages("2026-11-28",20)
+        now=datetime(2026,11,28,20,0,tzinfo=ZoneInfo("Asia/Singapore"))
+        def failing_llm(messages,**kwargs):
+            raise RuntimeError("temporary model outage")
+        with self.assertRaisesRegex(RuntimeError,"temporary model outage"):
+            mobicus_compaction.process_compaction_tick(self.db,failing_llm,now)
+        con=self.db()
+        job=con.execute("SELECT last_message_id,status FROM mobicus_compaction_jobs").fetchone()
+        day=con.execute("SELECT status,last_error FROM mobicus_compaction_days").fetchone()
+        self.assertEqual(job["last_message_id"],0)
+        self.assertEqual(job["status"],"open")
+        self.assertIn("temporary model outage",day["last_error"])
+        con.close()
+        result=mobicus_compaction.process_compaction_tick(self.db,self.fake_llm,now)
+        self.assertEqual(result["status"],"segment_created")
+        con=self.db()
+        self.assertEqual(con.execute("SELECT COUNT(*) n FROM mobicus_daily_experiences").fetchone()["n"],1)
+        con.close()
+
     def test_context_includes_yesterday_and_today(self):
         c=self.db()
         c.execute("INSERT INTO memory_diary_entries(entry_date,kind,content) VALUES('2026-11-27','daily_review','Yesterday summary')")
