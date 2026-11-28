@@ -4189,4 +4189,62 @@ def main():
 
 
 if __name__ == "__main__":
+    main()                    finally:
+                        schedule_con.close()
+                    reply = llm_chat(msgs, temperature=0.8, max_tokens=220)
+                    clean, _ = split_thought(reply)
+                    return clean
+
+                def record_scheduled_character_event(con, schedule, message_id, local_date):
+                    mobicus_features.record_life_event(
+                        con, "character_proactive_message", "角色主動發送訊息",
+                        schedule.get("title") or "排程互動", "scheduler",
+                        {"schedule_id": schedule["id"], "message_id": message_id,
+                         "local_date": local_date, "role_id": schedule["role_id"]})
+
+                scheduled = mobicus_schedules.process_due_schedules(
+                    db, generate_scheduled_character_message,
+                    record_event=record_scheduled_character_event,
+                    push_sender=mobicus_messaging.send_push_notifications)
+                if scheduled.get("status") == "delivered":
+                    log(f"Mobicus scheduled character interaction: {scheduled}")
+                compacted = mobicus_compaction.process_compaction_tick(db, llm_chat)
+                if compacted.get('status') in ('segment_created','day_completed'):
+                    log(f"Mobicus memory compaction: {compacted}")
+                if sent:
+                    log(f"Mobicus Knock follow-ups delivered={sent}")
+                if (os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
+                        and os.environ.get("MOBICUS_VAPID_PRIVATE_KEY")
+                        and os.environ.get("MOBICUS_VAPID_SUBJECT")):
+                    for event in mobicus_features.process_due_knock_pushes(db):
+                        event_title = str(event.get("title") or "你有一則提醒到期")[:120]
+                        event_type = str(event.get("event_type") or "reminder")
+                        event_body = ("現在是晚間回顧時間，打開 Mobicus 整理今天的進度。"
+                                      if event_type == "evening_review" else
+                                      "任務提醒時間到了，打開 Mobicus 查看今日計劃。"
+                                      if event_type == "daily_task" else
+                                      "提醒時間到了，打開 Mobicus 查看。")
+                        result = mobicus_messaging.send_push_notifications(
+                            db, "Mobicus · " + event_title, event_body,
+                            "/", "mobicus-knock-" + str(event["id"]))
+                        if not result.get("disabled"):
+                            mobicus_features.mark_knock_push_sent(db, event["id"])
+                    for item in process_due_clock_pushes():
+                        result = mobicus_messaging.send_push_notifications(
+                            db, "Mobicus 時間提醒", "你的鬧鐘或計時器已到期，打開 Mobicus 查看。",
+                            "/", "mobicus-clock-" + str(item["id"]))
+                        if not result.get("disabled"):
+                            mark_clock_push_sent(item["id"])
+            except Exception as exc:
+                log(f"Mobicus follow-up worker error: {exc}")
+            time.sleep(15)
+
+    threading.Thread(target=followup_worker, name="mobicus-followups", daemon=True).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\nbye", flush=True)
+
+
+if __name__ == "__main__":
     main()
