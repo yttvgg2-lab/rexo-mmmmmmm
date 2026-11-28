@@ -136,6 +136,24 @@ class CompanionFeatureTests(unittest.TestCase):
             self.assertEqual(mobicus_features.decrypt_serein_gateway_key(stored),
                              "test-gateway-key-value-long-enough")
 
+    def test_ai_pending_thought_proposal_requires_approval(self):
+        proposed = FakeHandler({"action":"propose","conversation_id":1,
+                                "items":[{"title":"Continue planning","detail":"Review the next steps"}]})
+        result = mobicus_features.handle_post(proposed, "/api/mobicus/pending-thoughts", self.db)
+        self.assertEqual(result[0], 201)
+        proposal_id = result[1]["proposal_ids"][0]
+        denied = FakeHandler({"action":"approve_proposal","id":proposal_id})
+        self.assertEqual(mobicus_features.handle_post(
+            denied, "/api/mobicus/pending-thoughts", self.db)[0], 403)
+        approved = FakeHandler({"action":"approve_proposal","id":proposal_id,"confirmed":True})
+        result = mobicus_features.handle_post(approved, "/api/mobicus/pending-thoughts", self.db)
+        self.assertEqual(result[1]["status"], "approved")
+        read = FakeHandler(path="/api/mobicus/companion?date=2026-11-28&conversation_id=1")
+        mobicus_features.handle_get(read, "/api/mobicus/companion", self.db)
+        self.assertEqual(len(read.response[1]["pending_thoughts"]), 1)
+        self.assertEqual(read.response[1]["pending_thoughts"][0]["title"], "Continue planning")
+        self.assertEqual(read.response[1]["pending_thought_proposals"], [])
+
     def test_life_log_records_actual_backend_events(self):
         con = self.connect()
         event_id = mobicus_features.record_life_event(
