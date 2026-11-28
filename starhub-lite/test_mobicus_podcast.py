@@ -73,5 +73,16 @@ class PodcastTests(unittest.TestCase):
         self.assertEqual(mobicus_podcast.handle_post(h,"/api/mobicus/podcast",self.db)[0],400)
 
 
+    def test_cannot_complete_without_starting_playback(self):
+        result=self.post({"action":"complete","local_date":"2026-11-28","episode_id":1,
+                          "position_seconds":900,"duration_seconds":900})
+        self.assertEqual(result[0],409)
+
+    def test_completion_requires_finite_duration(self):
+        self.post({"action":"start","local_date":"2026-11-28","episode_id":1})
+        result=self.post({"action":"complete","local_date":"2026-11-28","episode_id":1,
+                          "position_seconds":900,"duration_seconds":"nan"})
+        self.assertEqual(result[0],409)
+
 if __name__ == "__main__":
     unittest.main()
