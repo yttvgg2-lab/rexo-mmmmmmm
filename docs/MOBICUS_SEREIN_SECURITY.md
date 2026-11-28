@@ -20,7 +20,8 @@ configuration or deploying services.
 - Before sending a request, Mobicus resolves the hostname and requires every
   resolved address to be in the Tailscale IPv4 or IPv6 address range.
 - Serein requests use a redirect handler that refuses redirects, preventing the
-  Bearer token from being forwarded to another host.
+  Bearer token from being forwarded to another host. Environment-configured HTTP
+  proxies are disabled for this private-network connection.
 - Only the existing capabilities, recall-hook, and raw-ingestion endpoints are
   allowed by the Serein request helper.
 - Existing admin-session and Origin checks remain in place.
