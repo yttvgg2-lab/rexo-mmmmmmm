@@ -203,6 +203,8 @@ def test_frontend():
         mio_css = ""
     check("Frontend: consolidated Mio stylesheet linked",
           'href="/mio-ios.css?v=3"' in source and ".home-dock" in mio_css and "Dashboard v2" in mio_css)
+    check("Frontend: Mio stylesheet braces balanced",
+          mio_css.count("{") == mio_css.count("}"))
     check("Frontend: grouped dashboard and home dock present",
           'id="appGrid"' in source and 'class="home-dock"' in source and 'class="home-quick-chat"' in source)
     check("Frontend: all dashboard destinations have handlers", not missing, missing)
