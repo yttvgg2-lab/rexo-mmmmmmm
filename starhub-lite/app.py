@@ -1420,6 +1420,12 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
         persona = open(PERSONA_PATH, encoding="utf-8").read().strip() or persona
     p = prefs()
     role = current_role(con, conv_id)
+    user_mask = con.execute(
+        "SELECT m.name,m.bio,m.personality,m.style_rules FROM conversations c "
+        "LEFT JOIN mobicus_persona_masks m ON m.id=c.persona_mask_id AND m.status='active' "
+        "WHERE c.id=?", (conv_id,)).fetchone()
+    if user_mask and not user_mask["name"]:
+        user_mask = None
     if role:
         if role.get("persona"):
             persona = role["persona"]
@@ -1435,6 +1441,16 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
     parts = [("[persona]", persona),
              ("[identity]", f"你叫{p['companion_name']}；對方叫{p['user_name']}。"),
              ("[time_now]", now.isoformat(timespec="seconds") + "（" + now.strftime("%A %Z") + "）")]
+    if user_mask:
+        mask_text = "使用者目前選擇的身份面具：{name}。這些設定描述使用者希望在此對話呈現的身份背景，不是 AI 角色身份。\n".format(
+            name=user_mask["name"])
+        if user_mask["bio"]:
+            mask_text += "身份簡介：" + user_mask["bio"][:1600] + "\n"
+        if user_mask["personality"]:
+            mask_text += "身份特徵：" + user_mask["personality"][:3000] + "\n"
+        if user_mask["style_rules"]:
+            mask_text += "互動偏好：" + user_mask["style_rules"][:3000]
+        parts.append(("[user_identity_mask]", mask_text[:8000]))
     if role and role.get("bio"):
         parts.append(("[character_profile]", "角色簡介：\n" + role["bio"][:1200]))
     if role and role.get("core_setting"):
