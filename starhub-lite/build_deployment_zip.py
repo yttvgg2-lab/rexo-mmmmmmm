@@ -21,14 +21,15 @@ BASELINE = "ffd12cea76b61fbfa13b0bf07053f81bb78d4929"
 
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "__pycache__", "node_modules",
-    "uploads", "backups", ".backups", "logs", "dist", ".pytest_cache",
+    "uploads", "backup", "backups", ".backups", "logs", "certs", "dist", ".pytest_cache",
 }
 EXCLUDED_NAMES = {
     ".env", "memory.db", "app.log", "debug.log", ".DS_Store",
 }
 EXCLUDED_SUFFIXES = {
     ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3", ".log",
-    ".pem", ".key", ".crt", ".p12", ".pfx", ".zip",
+    ".pem", ".key", ".crt", ".p12", ".pfx", ".asc", ".gpg",
+    ".token", ".secret", ".zip",
 }
 
 
@@ -36,7 +37,7 @@ def excluded(path: Path) -> bool:
     rel = path.relative_to(APP_ROOT)
     if any(part in EXCLUDED_DIRS for part in rel.parts[:-1]):
         return True
-    if path.name in EXCLUDED_NAMES:
+    if path.name in EXCLUDED_NAMES or path.name in {"id_rsa", "id_ed25519", "authorized_keys"}:
         return True
     if path.name.startswith(".env") and path.name != ".env.example":
         return True
