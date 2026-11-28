@@ -80,10 +80,34 @@ def main() -> int:
         "Package type: code-only; no live database, uploads, or secrets\n"
     )
 
+    # Build from Git-tracked files only. A recursive filesystem walk could
+    # accidentally package an untracked .env, local config, or operator backup.
+    try:
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "starhub-lite"],
+            cwd=REPO_ROOT,
+        )
+    except Exception as exc:
+        raise SystemExit(
+            "Refusing to build without a Git checkout; use the CI package artifact."
+        ) from exc
+
+    source_paths: list[Path] = []
+    for raw_path in tracked.split(b"\\0"):
+        if not raw_path:
+            continue
+        path = REPO_ROOT / Path(os.fsdecode(raw_path))
+        if not path.is_file() or path.is_symlink() or excluded(path):
+            continue
+        try:
+            path.resolve(strict=True).relative_to(APP_ROOT.resolve())
+        except (OSError, ValueError):
+            continue
+        source_paths.append(path)
+    source_paths.sort(key=lambda item: item.as_posix())
+
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as zf:
-        for path in sorted(APP_ROOT.rglob("*")):
-            if not path.is_file() or excluded(path):
-                continue
+        for path in source_paths:
             arcname = Path("starhub-lite") / path.relative_to(APP_ROOT)
             zf.write(path, arcname.as_posix())
         zf.writestr("DEPLOYMENT-MANIFEST.txt", manifest)
@@ -114,7 +138,7 @@ def main() -> int:
     checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
     print(f"PACKAGE={archive}")
     print(f"SHA256={digest}")
-    print(f"FILES={sum(1 for p in APP_ROOT.rglob('*') if p.is_file() and not excluded(p))}")
+    print(f"FILES={len(source_paths)}")
     return 0
 
 
