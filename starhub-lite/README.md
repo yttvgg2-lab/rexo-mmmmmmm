@@ -421,6 +421,24 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 
 **注意**：這次改善了暫時性 API 讀取失敗及網絡恢復行為，但若仍然頻繁斷線，應查看 VPS systemd 日誌、瀏覽器 Network/Console 及反向代理記錄；不能單憑前端改善就保證所有卡頓已解決。
 
+### 安全資料庫遷移預演工具
+
+Release 1 加入 `release_migration_check.py`。它會以 SQLite backup API 將指定的既有資料庫複製到暫存目錄，只對暫存副本執行兩次 `app.init_db()`，並檢查：
+
+- SQLite integrity check。
+- 舊訊息筆數及內容指紋有否改變。
+- Release 1 所需新資料表是否建立。
+- 原有 settings（包括既有 Gateway／Serein 設定）是否保留。
+- 第二次啟動遷移是否仍然成功。
+
+執行方式（傳入既有資料庫路徑；工具不會對來源資料庫執行遷移）：
+
+```bash
+python3 release_migration_check.py /path/to/copied/memory.db
+```
+
+工具只輸出檢查結果、筆數及設定項目數，不會輸出對話內容、設定值或 API Key。CI 已用隔離測試資料庫驗證此工具；正式發布前仍須對 production database 的一致性副本執行同一預演，並另行完成備份還原演習。
+
 ## Mobicus Release 1 — 新功能開發狀態
 
 > **開發分支說明（2026-11-28）**：以下記錄目前開發分支的功能基礎與驗收限制。此段不代表功能已部署到正式網站。正式發布前仍須完成資料庫遷移演練、備份／回復測試及桌面與 iPhone 實機驗收。
@@ -479,7 +497,7 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 | Podcast 後端限制與測試 | 已加入；仍需端到端及 iPhone 驗收 |
 | Memory Compression 排程 | 有後端基礎；仍需冪等性、重啟及時區測試 |
 | Scheduled Interactions | 有後端基礎；仍需重複發送、Push 及實機測試 |
-| 隔離測試資料庫的舊 schema 升級／新表建立／既有設定保留／二次啟動 | 已通過；141 PASS / 0 FAIL |
+| 隔離測試資料庫的舊 schema 升級／新表建立／既有設定保留／二次啟動 | 已通過；141 PASS / 0 FAIL，新增 snapshot migration tool test PASS |
 | Production database migration（以正式資料庫副本演練） | 未完成 |
 | Production backup／rollback rehearsal | 未完成 |
 | Desktop／iPhone acceptance | 未完成 |
