@@ -794,7 +794,7 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
       <div class="home-section-title">今日任務</div><div id="dailyTaskList"><div class="empty">載入中…</div></div>
       <div class="home-section-title">待你批准的 AI 任務草案</div><div id="dailyProposalList"><div class="empty">目前沒有待批准草案。</div></div>
       <div class="home-section-title">Serein · Long-term Memory (optional)</div>
-      <p style="font-size:13px;line-height:1.6;color:var(--muted)">連接獨立的 Serein 記憶服務。Mob icus 會在每輪聊天前檢索相關記憶，並在成功回覆後同步雙方文字對話；Gateway Key 只保存在伺服器，不會回傳到頁面。</p>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">連接獨立的 Serein 記憶服務。Mobicus 會在每輪聊天前檢索相關記憶，並在成功回覆後同步雙方文字對話；Gateway Key 只保存在伺服器，不會回傳到頁面。</p>
       <label style="display:flex;align-items:center;gap:9px"><input id="sereinMemoryEnabled" type="checkbox"> 啟用 Serein 外部記憶</label>
       <label for="sereinMemoryUrl">Serein 網址（根網址，不加 /v1）</label><input id="sereinMemoryUrl" type="url" placeholder="https://your-serein-domain.example">
       <label for="sereinMemoryKey">Serein Gateway Key</label><input id="sereinMemoryKey" type="password" autocomplete="new-password" placeholder="貼上 Serein Gateway Key（留空保留原設定）">
@@ -4038,11 +4038,13 @@ async function handleDailyTaskProposal(reply,targetBody){
   try{
     items=JSON.parse(match[1]);
     if(!Array.isArray(items)||!items.length||items.length>12)throw new Error('草案必須為 1 至 12 項');
-    items=items.map(x=>({
-      title:String(x.title||'').trim(),description:String(x.description||''),
-      priority:['high','normal','low'].includes(x.priority)?x.priority:'normal',
-      due_at:dailyEpoch(x.due_at),reminder_at:dailyEpoch(x.reminder_at)
-    }));
+    items=items.map(x=>{
+      const due_at=dailyEpoch(x.due_at),reminder_at=dailyEpoch(x.reminder_at);
+      if(x.due_at!==null&&x.due_at!==undefined&&x.due_at!==''&&due_at===null)throw new Error('期限格式無效：'+String(x.due_at));
+      if(x.reminder_at!==null&&x.reminder_at!==undefined&&x.reminder_at!==''&&reminder_at===null)throw new Error('提醒時間格式無效：'+String(x.reminder_at));
+      return {title:String(x.title||'').trim(),description:String(x.description||''),
+        priority:['high','normal','low'].includes(x.priority)?x.priority:'normal',due_at,reminder_at};
+    });
     if(items.some(x=>!x.title))throw new Error('有任務草案缺少名稱');
   }catch(e){addNote('AI 任務草案格式無法解析，請讓 AI 重新整理：'+e.message);return reply;}
   try{
