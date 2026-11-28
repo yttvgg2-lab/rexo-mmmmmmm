@@ -431,6 +431,8 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 
 - 可建立自訂頻道及加入單集音訊來源。
 - 每日播放紀錄支援開始、保存進度及繼續播放。
+- Podcast GET 及所有播放動作使用伺服器設定的 `mobicus_timezone` 日期；前端先取得伺服器日期，避免瀏覽器時區不同導致開始／進度／完成請求被錯誤拒絕。
+- Media Session 的 Lock Screen actions 個別安全註冊，避免不支援的 action 令播放器初始化中斷。
 - 每個本地日期只允許完成一集；完成後當日不能再完成第二集。
 - 完成請求必須提供接近音訊結尾的播放位置；日期由伺服器按設定時區判定，不能只靠瀏覽器傳入日期。
 - 播放進度必須屬於當日已開始的同一集；拒絕非有限數值及越界數值。
