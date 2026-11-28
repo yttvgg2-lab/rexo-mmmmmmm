@@ -448,6 +448,7 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 - 以排程彙總前一日經驗，預設每日凌晨 4 時執行。
 - 將昨日摘要與今日經驗提供給後續對話使用。
 - 記錄實際處理的對話事件；不把模型隱藏的 Chain of Thought 當成可保存記憶。
+- 摘要模型暫時失敗時不推進訊息 watermark，保留錯誤紀錄並由後續 worker tick 重試；每日彙總完成後不會重複建立同日回顧。
 
 **尚待驗收**：重啟後補跑、重複執行冪等性、時區／夏令時間邊界、摘要失敗重試、低成本模型實際呼叫，以及正式資料庫遷移測試。
 
@@ -474,11 +475,12 @@ See `PHASE2-CHANGELOG.md` for implementation details and limitations. The Phase 
 
 | 項目 | 狀態 |
 |---|---|
-| 開發分支自動化測試 | 已通過目前已執行的 CI；每次更新仍須重新檢查 |
+| 開發分支自動化測試 | 最新 commit `f31b9862`：StarHub Lite self-test 141 PASS / 0 FAIL；Mobicus development checks PASS |
 | Podcast 後端限制與測試 | 已加入；仍需端到端及 iPhone 驗收 |
 | Memory Compression 排程 | 有後端基礎；仍需冪等性、重啟及時區測試 |
 | Scheduled Interactions | 有後端基礎；仍需重複發送、Push 及實機測試 |
-| Production database migration | 未完成 |
+| 隔離測試資料庫的舊 schema 升級／新表建立／既有設定保留／二次啟動 | 已通過；141 PASS / 0 FAIL |
+| Production database migration（以正式資料庫副本演練） | 未完成 |
 | Production backup／rollback rehearsal | 未完成 |
 | Desktop／iPhone acceptance | 未完成 |
 | Production deployment | 未發布；須經獨立發布批准 |
