@@ -384,7 +384,7 @@ def init_db():
     role_cols = {r["name"] for r in con.execute("PRAGMA table_info(roles)")}
     for col, ddl in (("avatar_url", "TEXT NOT NULL DEFAULT ''"),
                      ("bio", "TEXT NOT NULL DEFAULT ''"),
-                     ("context_limit", "INTEGER NOT NULL DEFAULT 12"),
+                     ("context_limit", "INTEGER NOT NULL DEFAULT 6"),
                      ("core_setting", "TEXT NOT NULL DEFAULT ''"),
                      ("long_term_memory", "TEXT NOT NULL DEFAULT ''")):
         if col not in role_cols:
@@ -1418,12 +1418,12 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
     context_limit = 12
     if role:
         try:
-            context_limit = max(2, min(60, int(role.get("context_limit") or 12)))
+            context_limit = max(2, min(30, int(role.get("context_limit") or 6)))
         except (TypeError, ValueError):
             context_limit = 12
     history = con.execute(
         "SELECT role, content, attachments FROM messages WHERE conversation_id=? AND archived=0 "
-        "AND id > ? ORDER BY id DESC LIMIT ?", (conv_id, ctx, context_limit)).fetchall()[::-1]
+        "AND id > ? ORDER BY id DESC LIMIT ?", (conv_id, ctx, context_limit * 2)).fetchall()[::-1]
     msgs = [{"role": "system", "content": system}]
     for h in history[:-1]:
         text = h["content"]
@@ -3131,10 +3131,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "要填角色名"}, 400)
             con = db()
             try:
-                context_limit = max(2, min(60, int(body.get("context_limit") or 12)))
+                context_limit = max(2, min(30, int(body.get("context_limit") or 6)))
             except (TypeError, ValueError):
                 con.close()
-                return self._json({"ok": False, "error": "上下文輪數必須是 2 至 60 的整數"}, 400)
+                return self._json({"ok": False, "error": "上下文輪數必須是 2 至 30 的整數"}, 400)
             avatar_url = str(body.get("avatar_url") or "").strip()[:500]
             if avatar_url and not (avatar_url.startswith("https://") or
                                    re.fullmatch(r"/uploads/[A-Za-z0-9._-]+", avatar_url)):
