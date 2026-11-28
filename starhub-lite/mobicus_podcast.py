@@ -178,14 +178,21 @@ def handle_post(handler, path, db):
                 return handler._json({"error": "Episode not found"}, 404)
             existing = con.execute(
                 "SELECT * FROM mobicus_podcast_daily WHERE local_date=?", (day,)).fetchone()
-            if existing and existing["episode_id"] != episode_id:
-                return handler._json({"error": "Today's episode is already selected; one episode per day"}, 409)
             if existing and existing["status"] == "completed":
                 return handler._json({"error": "Today's podcast is already completed"}, 409)
+            if existing and existing["episode_id"] != episode_id and action != "start":
+                return handler._json({"error": "This is not the episode selected for today"}, 409)
             if action == "start":
-                con.execute(
-                    "INSERT OR IGNORE INTO mobicus_podcast_daily(local_date,episode_id,duration_seconds) "
-                    "VALUES(?,?,?)", (day,episode_id,episode["duration_seconds"]))
+                if existing and existing["episode_id"] != episode_id:
+                    con.execute(
+                        "UPDATE mobicus_podcast_daily SET episode_id=?,position_seconds=0,"
+                        "duration_seconds=?,updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') "
+                        "WHERE local_date=? AND status='in_progress'",
+                        (episode_id,episode["duration_seconds"],day))
+                else:
+                    con.execute(
+                        "INSERT OR IGNORE INTO mobicus_podcast_daily(local_date,episode_id,duration_seconds) "
+                        "VALUES(?,?,?)", (day,episode_id,episode["duration_seconds"]))
             elif action == "progress":
                 try:
                     position = float(body.get("position_seconds", 0))
