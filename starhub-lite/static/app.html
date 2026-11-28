@@ -1051,6 +1051,54 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 }
 
 
+
+/* Personal workflow modules: Podcast, Companion Studio and Daily English */
+#podcastSheet #podcastDailyStatus{border-radius:15px}
+#podcastSheet #podcastPlayerArea{
+  margin:14px 0;padding:16px;border:1px solid var(--mio-line);border-radius:20px;
+  background:linear-gradient(145deg,#f2f8ff,#fbfaff)
+}
+#podcastSheet #podcastNowTitle{display:block;font-size:16px;font-weight:750;letter-spacing:-.02em}
+#podcastSheet audio{accent-color:#0a84ff}
+#podcastSheet #podcastEpisodeList .mem{
+  margin:9px 0;padding:14px;border:1px solid var(--mio-line);border-radius:17px;background:#fff
+}
+#podcastSheet details{
+  border:1px solid var(--mio-line);border-radius:16px;padding:13px;background:#fafbfe
+}
+#podcastSheet details summary{color:#4c5a70}
+#companionStudioSheet .mem{
+  margin:8px 0;padding:13px;border:1px solid var(--mio-line);border-radius:16px;background:#fff
+}
+#companionStudioSheet .home-section-title,
+#dailyEnglishSheet .home-section-title{
+  margin:23px 0 9px;padding-bottom:7px;border-bottom:1px solid rgba(40,50,70,.07);
+  color:#778397;font-size:10px;font-weight:780;letter-spacing:.12em
+}
+#companionStudioSheet .tag{border-radius:999px;padding:4px 9px}
+#companionStudioSheet .clock-item,
+#dailyEnglishSheet .clock-item{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:13px;margin:8px 0;border:1px solid var(--mio-line);border-radius:16px;background:#fff
+}
+#companionStudioSheet .clock-item>div:first-child,
+#dailyEnglishSheet .clock-item>div:first-child{flex:1;min-width:170px}
+#companionStudioSheet .srv-actions,
+#dailyEnglishSheet .srv-actions{display:flex;gap:6px;flex-wrap:wrap}
+#dailyEnglishSheet #dailyEnglishStatus{margin:10px 0 13px}
+#dailyEnglishSheet #sereinMemoryEnabled{accent-color:#0a84ff}
+#dailyEnglishSheet p{color:#70798a}
+#dailyEnglishSheet .result{border-radius:14px}
+#dailyEnglishSheet .btn,#companionStudioSheet .btn,#podcastSheet .btn{min-height:42px}
+#archiveSheet .phase2-sheet-intro,
+#trainingSheet .phase2-sheet-intro,
+#hubSheet .phase2-sheet-intro{padding:11px 13px;border-radius:14px;background:#f4f7fc;color:#737e91}
+@media(prefers-color-scheme:dark){
+  #podcastSheet #podcastPlayerArea,#podcastSheet details,
+  #dailyEnglishSheet .clock-item,#companionStudioSheet .clock-item,
+  #companionStudioSheet .mem{background:#242832;border-color:#414958;color:#e8ebf3}
+}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
