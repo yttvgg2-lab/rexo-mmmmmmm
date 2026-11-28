@@ -2461,17 +2461,17 @@ async function checkMioDevice(){
   return caps;
 }
 $('#checkMioDevice').onclick=checkMioDevice;
-$('#requestMioLocation').onclick=()=>{
-  const out=$('#mioDeviceStatus');
-  if(!navigator.geolocation){out.textContent='此瀏覽器不支援定位。';return;}
-  out.textContent='等待 iPhone 定位授權…';
-  navigator.geolocation.getCurrentPosition(pos=>{
-    out.textContent='定位授權成功；座標只在本機顯示（'+pos.coords.latitude.toFixed(4)+', '+pos.coords.longitude.toFixed(4)+'），未傳送到伺服器。';
-  },err=>{out.textContent='定位未成功：'+err.message;},{enableHighAccuracy:false,timeout:10000,maximumAge:60000});
+$('#requestMioLocation').onclick=async()=>{
+  const out=$('#mioDeviceStatus');out.textContent='等待 Mobicus 授權及 iPhone 定位提示…';
+  try{
+    const pos=await window.MobicusDevice.request('location',{reason:'Mobicus 想在你批准後讀取目前位置，以提供位置相關服務。'});
+    out.textContent='定位授權成功；座標只在本機顯示（'+Number(pos.latitude).toFixed(4)+', '+Number(pos.longitude).toFixed(4)+'），未傳送到伺服器。';
+  }catch(err){out.textContent='定位未成功：'+err.message;}
 };
-$('#testMioVibration').onclick=()=>{
-  if(navigator.vibrate){navigator.vibrate([80,50,80]);$('#mioDeviceStatus').textContent='已向瀏覽器發出震動請求；若 iPhone 沒反應，代表目前 iOS 瀏覽器不支援此功能。';}
-  else $('#mioDeviceStatus').textContent='目前瀏覽器不支援震動 API；需原生橋接。';
+$('#testMioVibration').onclick=async()=>{
+  const out=$('#mioDeviceStatus');
+  try{await window.MobicusDevice.request('haptics',{reason:'Mobicus 想測試一次短震動。',pattern:[80,50,80]});out.textContent='已發出震動請求；若 iPhone 沒反應，代表目前瀏覽器不支援此功能。';}
+  catch(err){out.textContent='震動測試未成功：'+err.message;}
 };
 $('#cfgBtn').addEventListener('click',()=>{loadMiniMaxTtsSettings();loadMioDevicePermissions();checkMioDevice();});
 async function loadGatewaySettings(){
