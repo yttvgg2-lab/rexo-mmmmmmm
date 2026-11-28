@@ -1239,3 +1239,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   .phone.home-mode[data-wall="night"] #home .home-dock{background:rgba(27,31,47,.94)}
 }
 
+
+#home .home-dock{background:rgba(255,255,255,.94)}
+@media(min-width:900px){
+  #home .home-dock{width:min(90%,680px)}
+  .phone.home-mode[data-wall="night"] #home .home-dock{background:rgba(27,31,47,.94)}
+}
+
