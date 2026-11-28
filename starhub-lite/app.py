@@ -3730,6 +3730,10 @@ class Handler(BaseHTTPRequestHandler):
              json.dumps({"reply_to_message_id": reply_to}, ensure_ascii=False) if reply_to else None))
         uid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
         mobicus_messaging.mark_delivered(con, uid)
+        mobicus_features.record_life_event(
+            con, "chat_wakeup", "Mobicus 開始處理對話",
+            "後端收到一輪新的聊天請求。", "chat",
+            {"conversation_id": conv, "user_message_id": uid})
         previous_assistant = con.execute(
             "SELECT id FROM messages WHERE conversation_id=? AND role='assistant' AND archived=0 ORDER BY id DESC LIMIT 1",
             (conv,)).fetchone()
@@ -3819,6 +3823,14 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 full = llm_stream(msgs, on_delta)
             except LLMError as e:
+                failed_con = db()
+                try:
+                    mobicus_features.record_life_event(
+                        failed_con, "chat_failed", "Mobicus 對話處理失敗",
+                        type(e).__name__, "chat", {"conversation_id": conv, "user_message_id": uid})
+                    failed_con.commit()
+                finally:
+                    failed_con.close()
                 send({"type": "error", "error": str(e)})
                 return
             mcp_calls = parse_tool_markers(full)
@@ -3869,6 +3881,11 @@ class Handler(BaseHTTPRequestHandler):
             " VALUES(?,?,?,?,?,?)", (conv, "assistant", clean, thought_out, model, tokens_out))
         mid = con.execute("SELECT last_insert_rowid() id").fetchone()["id"]
         mobicus_messaging.mark_delivered(con, mid)
+        mobicus_features.record_life_event(
+            con, "chat_completed", "Mobicus 完成一輪回覆",
+            "AI 回覆已保存至對話。", "chat",
+            {"conversation_id": conv, "user_message_id": uid, "assistant_message_id": mid,
+             "model": model, "tool_rounds": rounds})
         user_stamp = time.time()
         con.execute(
             "INSERT INTO mobicus_message_receipts(message_id,delivered_at,read_at) VALUES(?,?,?) "
