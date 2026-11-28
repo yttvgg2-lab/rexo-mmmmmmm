@@ -39,6 +39,7 @@ import mcp_client
 import mobicus_features
 import mobicus_messaging
 import mobicus_podcast
+import mobicus_compaction
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
@@ -353,6 +354,7 @@ def init_db():
     mobicus_features.init_db(con)
     mobicus_messaging.init_db(con)
     mobicus_podcast.init_db(con)
+    mobicus_compaction.init_db(con)
     # Optional FTS5 trigram index. Older SQLite builds must still start normally.
     fts_before = con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_fts'").fetchone()
@@ -1472,6 +1474,9 @@ def compose_prompt(con, conv_id, user_text, memories, tools_text="", thought_mar
         parts.append(("[world]", "世界書（命中先出現，當事實用，唔好背書名）：\n" + world))
     if memories:
         parts.append(("[magnet_memory]", "跟這句有關的舊事（只是背景，別硬提，別翻舊帳）：\n" + "\n".join(memories)))
+    experience_blocks = mobicus_compaction.context_experiences(con)
+    if experience_blocks:
+        parts.append(("[daily_experiences]", "以下是昨日回顧及今日已整理經驗，只作背景參考：\\n" + "\\n\\n".join(experience_blocks)))
     parts.append(("[style]", style + (" " + reasoning if reasoning else "")))
     if thought_marker:
         parts.append(("[human_thought]",
@@ -2199,6 +2204,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if mobicus_podcast.handle_get(self, p, db) is not False:
             return
+        if mobicus_compaction.handle_get(self, p, db) is not False:
+            return
         if p == "/api/device-permissions":
             defaults = {"location":"ask","haptics":"ask","microphone":"ask","notifications":"ask",
                         "audio":"ask","bluetooth":"ask","alarm":"ask","app_usage":"ask","screen_state":"ask"}
@@ -2860,6 +2867,8 @@ class Handler(BaseHTTPRequestHandler):
         if mobicus_messaging.handle_post(self, p, db) is not False:
             return
         if mobicus_podcast.handle_post(self, p, db) is not False:
+            return
+        if mobicus_compaction.handle_post(self, p, db) is not False:
             return
         if p == "/api/device-permissions":
             body = self._body()
@@ -4102,6 +4111,9 @@ def main():
         while True:
             try:
                 sent = mobicus_messaging.process_due_followups(db)
+                compacted = mobicus_compaction.process_compaction_tick(db, llm_chat)
+                if compacted.get('status') in ('segment_created','day_completed'):
+                    log(f"Mobicus memory compaction: {compacted}")
                 if sent:
                     log(f"Mobicus Knock follow-ups delivered={sent}")
                 if (os.environ.get("MOBICUS_VAPID_PUBLIC_KEY")
