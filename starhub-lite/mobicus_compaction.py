@@ -202,10 +202,11 @@ def process_compaction_tick(db, llm_chat, now=None):
                 "segments":len(segments),"timezone":timezone_name}
     except Exception as exc:
         try:
+            error_day = day_text or (now.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).date()-timedelta(days=1)).isoformat()
             con.execute(
                 "INSERT INTO mobicus_compaction_days(local_date,status,last_error) VALUES(?, 'processing', ?) "
                 "ON CONFLICT(local_date) DO UPDATE SET last_error=excluded.last_error",
-                ((day_text or (now.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).date()-timedelta(days=1)).isoformat(),str(exc)[:1000]))
+                (error_day, str(exc)[:1000]))
             con.commit()
         except Exception:
             pass
