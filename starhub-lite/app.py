@@ -537,7 +537,7 @@ def gateway_fallback_order(primary):
 
 def gateway_retryable(error):
     message = str(error or "").lower()
-    if any(x in message for x in ("http 408", "http 409", "http 425", "http 429",
+    if any(x in message for x in ("http 401", "http 403", "http 408", "http 409", "http 425", "http 429",
                                   "http 500", "http 502", "http 503", "http 504",
                                   "逾時", "timeout", "timed out", "連不上", "connection",
                                   "temporarily unavailable", "remote end closed")):
