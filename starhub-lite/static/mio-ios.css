@@ -1221,3 +1221,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   visibility:visible;pointer-events:auto;transition-delay:0s
 }
 
+
+@media(min-width:900px){
+  #home .app-group-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px}
+  #home .app-group .appicon{width:100%;min-width:0}
+  #home .app-group .appicon i{width:58px;height:58px;border-radius:18px}
+  #home .app-group .appicon span{
+    max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;
+    font-size:10.5px;line-height:1.25
+  }
+}
+
