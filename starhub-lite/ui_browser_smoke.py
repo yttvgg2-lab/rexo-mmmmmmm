@@ -150,6 +150,9 @@ def main() -> int:
                     f"Mobile horizontal overflow: {mobile}"
                 )
                 assert mobile["homeDock"] and mobile["appGroups"] == 4
+                assert mobile["viewport"] - 60 <= mobile["dockBottom"] <= mobile["viewport"] + 1, (
+                    f"Mobile dock should remain at the viewport bottom: {mobile}"
+                )
                 assert "0.94" in mobile["dockBackground"], f"Mobile dock should obscure scrolling content: {mobile['dockBackground']}"
                 page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=False)
                 results.append({"viewport": "mobile-390px", **mobile})
