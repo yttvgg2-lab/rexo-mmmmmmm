@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "mobicus_messaging.py", "persona.md", "static", "dev"]
+COPY = ["app.py", "mcp_client.py", "mobicus_features.py", "mobicus_messaging.py", "mobicus_podcast.py", "mobicus_compaction.py", "mobicus_schedules.py", "persona.md", "static", "dev"]
 
 passed, failed = [], []
 
