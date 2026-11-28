@@ -969,6 +969,30 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   .phone:not(.home-mode)>footer{padding-right:max(24px,calc((100% - 920px)/2));padding-left:max(24px,calc((100% - 920px)/2))}
 }
 
+
+#home .home-dock{
+  position:sticky;bottom:8px;z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:5px;width:min(100%,520px);margin:26px auto 12px;padding:8px;
+  border:1px solid rgba(255,255,255,.72);border-radius:23px;
+  background:rgba(255,255,255,.66);backdrop-filter:blur(24px) saturate(170%);
+  box-shadow:0 10px 30px rgba(45,57,88,.11),inset 0 1px 0 rgba(255,255,255,.8)
+}
+#home .home-dock button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-height:54px;border:0;border-radius:15px;background:transparent;color:#5d6678;cursor:pointer
+}
+#home .home-dock button:active{transform:scale(.95);background:rgba(10,132,255,.08)}
+#home .home-dock button span{font-size:19px;line-height:1.1}
+#home .home-dock button small{font-size:9.5px;font-weight:650;color:#7d8595}
+.phone.home-mode[data-wall="night"] #home .home-dock{
+  background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.17)
+}
+.phone.home-mode[data-wall="night"] #home .home-dock button{color:#f1f3fa}
+.phone.home-mode[data-wall="night"] #home .home-dock button small{color:#d0d5e3}
+@media(min-width:900px){
+  #home .home-dock{margin-top:30px}
+}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
@@ -1057,6 +1081,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       <button class="home-feature" data-go="hub"><span class="hf-icon" style="background:#e4f0e9">⌘</span><span><strong>Device Hub</strong><small>伺服器與工具連線狀態</small></span></button>
       <button class="home-feature" data-go="moments"><span class="hf-icon" style="background:#f8e5eb">🌸</span><span><strong>Moments</strong><small>生活動態與互動</small></span></button>
     </div>
+    <nav class="home-dock" aria-label="常用功能">
+      <button type="button" data-go="chat"><span>💬</span><small>對話</small></button>
+      <button type="button" data-go="roles"><span>🎭</span><small>角色</small></button>
+      <button type="button" data-go="memory"><span>❀</span><small>記憶</small></button>
+      <button type="button" data-go="cfg"><span>⚙</span><small>設定</small></button>
+    </nav>
     <div class="home-spacer"></div>
     <div class="home-note" id="homeNote">Mobicus · Your private AI workspace</div>
   </section>
