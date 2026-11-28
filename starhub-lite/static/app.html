@@ -4238,8 +4238,9 @@ async function decideCompanionProposal(id,action){
 }
 
 
-let podcastAudio=null, podcastCurrent=null, podcastProgressTimer=null, podcastLastSaved=0;
+let podcastAudio=null, podcastCurrent=null, podcastProgressTimer=null, podcastLastSaved=0, podcastServerDate='';
 function podcastLocalDate(){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(podcastServerDate))return podcastServerDate;
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
 }
@@ -4248,7 +4249,7 @@ async function podcastRequest(action,extra={}){
     headers:action==='load'?{}:{'Content-Type':'application/json'},
     credentials:'same-origin',cache:'no-store',
     body:action==='load'?undefined:JSON.stringify({action,...extra})});
-  const j=await r.json();if(!r.ok)throw new Error(j.error||'Podcast request failed');return j;
+  const j=await r.json();if(!r.ok){const e=new Error(j.error||'Podcast request failed');e.local_date=j.local_date||'';throw e;}return j;
 }
 function podcastEsc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function openMobicusPodcast(){
@@ -4258,7 +4259,8 @@ async function openMobicusPodcast(){
 async function loadMobicusPodcast(){
   const status=$('#podcastDailyStatus'),list=$('#podcastEpisodeList');
   try{
-    const j=await fetch('/api/mobicus/podcast?date='+encodeURIComponent(podcastLocalDate()),{cache:'no-store',credentials:'same-origin'}).then(async r=>{const x=await r.json();if(!r.ok)throw new Error(x.error||'Load failed');return x;});
+    const j=await podcastRequest('load');
+    podcastServerDate=j.date||'';
     const daily=j.daily;
     status.className=daily?.status==='completed'?'result ok':'result';
     status.textContent=daily?.status==='completed'
@@ -4294,10 +4296,10 @@ function preparePodcastPlayer(ep,position=0){
   $('#podcastPlayerHint').textContent='播放完畢會停止，不會自動播放下一集。iPhone 鎖定畫面控制視乎 Safari / iOS 支援情況。';
   if('mediaSession' in navigator){
     try{navigator.mediaSession.metadata=new MediaMetadata({title:ep.title,artist:ep.channel_title||'Mobicus Podcast',album:'Mobicus'});}catch(e){}
-    navigator.mediaSession.setActionHandler('play',()=>audio.play().catch(()=>{}));
-    navigator.mediaSession.setActionHandler('pause',()=>audio.pause());
-    navigator.mediaSession.setActionHandler('seekbackward',()=>audio.currentTime=Math.max(0,audio.currentTime-15));
-    navigator.mediaSession.setActionHandler('seekforward',()=>audio.currentTime=Math.min(audio.duration||Infinity,audio.currentTime+15));
+    try{navigator.mediaSession.setActionHandler('play',()=>audio.play().catch(()=>{}));}catch(e){}
+    try{navigator.mediaSession.setActionHandler('pause',()=>audio.pause());}catch(e){}
+    try{navigator.mediaSession.setActionHandler('seekbackward',()=>audio.currentTime=Math.max(0,audio.currentTime-15));}catch(e){}
+    try{navigator.mediaSession.setActionHandler('seekforward',()=>audio.currentTime=Math.min(Number.isFinite(audio.duration)?audio.duration:Infinity,audio.currentTime+15));}catch(e){}
   }
   audio.ontimeupdate=()=>{
     if(!podcastCurrent||!Number.isFinite(audio.currentTime))return;
@@ -4306,13 +4308,20 @@ function preparePodcastPlayer(ep,position=0){
   audio.onpause=()=>savePodcastProgress(false);
   audio.onended=async()=>{
     try{
+      const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:Number(ep.duration_seconds)||0;
+      const position=Number.isFinite(audio.currentTime)?audio.currentTime:duration;
       await podcastRequest('complete',{local_date:podcastLocalDate(),episode_id:ep.id,
-        position_seconds:audio.duration||audio.currentTime,duration_seconds:audio.duration||ep.duration_seconds||0});
+        position_seconds:position,duration_seconds:duration});
       $('#podcastDailyStatus').className='result ok';
       $('#podcastDailyStatus').textContent='今日已完成一集：'+ep.title+'。今日 Podcast 已鎖定。';
       audio.pause();audio.removeAttribute('src');$('#podcastPlayerArea').hidden=true;
       await loadMobicusPodcast();
-    }catch(e){$('#podcastDailyStatus').className='result bad';$('#podcastDailyStatus').textContent='完成紀錄失敗：'+e.message;}
+    }catch(e){
+      if(e.local_date)podcastServerDate=e.local_date;
+      $('#podcastDailyStatus').className='result bad';
+      $('#podcastDailyStatus').textContent='完成紀錄失敗：'+e.message;
+      if(e.local_date)await loadMobicusPodcast();
+    }
   };
 }
 async function savePodcastProgress(force){
@@ -4332,7 +4341,10 @@ async function startMobicusPodcast(id,data){
     await podcastAudio.play();
     $('#podcastDailyStatus').className='result';$('#podcastDailyStatus').textContent='今日已選定：'+ep.title+'。可暫停後繼續播放。';
     document.querySelectorAll('[data-podcast-play]').forEach(b=>{if(Number(b.dataset.podcastPlay)!==id)b.disabled=true;});
-  }catch(e){$('#podcastDailyStatus').className='result bad';$('#podcastDailyStatus').textContent=e.message;}
+  }catch(e){
+    if(e.local_date){podcastServerDate=e.local_date;await loadMobicusPodcast();}
+    $('#podcastDailyStatus').className='result bad';$('#podcastDailyStatus').textContent=e.message;
+  }
 }
 $('#podcastAddChannel').addEventListener('click',async()=>{
   const out=$('#podcastManageResult');try{
