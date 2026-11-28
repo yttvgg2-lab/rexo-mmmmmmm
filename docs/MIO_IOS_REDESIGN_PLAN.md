@@ -75,3 +75,14 @@ MioWatery is distributed under PolyForm Noncommercial 1.0.0. This project uses i
 - The Model sheet now shows provider readiness (configured key yes/no), primary/backup role, configured model, failover state, and fallback order. API keys are never returned to the browser.
 - MiniMax Speech 2.8 HD/Turbo remains a separate server-side TTS provider; its API key is stored server-side and only a configured/not-configured status is exposed.
 - Static checks confirm the new API fields and UI hooks are present. Full Python runtime, provider API, browser, and device tests remain pending.
+
+
+## Chat recovery and approved voice control
+
+- Chat client now checks whether the SSE stream ends without a terminal `done` or `error` event. It displays an explicit interrupted-response notice instead of leaving the turn looking indefinitely pending; the submitted user message remains saved.
+- The notice avoids automatically resubmitting the same turn, preventing duplicate assistant work.
+- Added an allow-listed built-in tool `minimax_edit_voice`. When the user explicitly supplies a Voice ID and requests a voice change, the agent may propose this tool.
+- The tool requires the existing per-call approval gate, validates the Voice ID/model/speed, updates only MiniMax voice settings, and never reads or changes the API key.
+- The existing general MCP approval flow remains in place. Website source-code editing is not implicitly granted by chat; it must use an explicitly configured GitHub/MCP integration and its per-action approval.
+- iPhone scheduled calling is not a PWA capability. A PWA can schedule reminders/notifications subject to iOS background limits; native VoIP calling requires a companion app with PushKit/CallKit and user answer, while PSTN calls require a separately configured telephony provider.
+- Runtime and browser acceptance tests remain pending.
