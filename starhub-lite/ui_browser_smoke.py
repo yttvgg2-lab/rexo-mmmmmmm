@@ -172,6 +172,18 @@ def main() -> int:
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.locator("#homeBtn").click()
                 page.locator("#home").wait_for(state="visible", timeout=8000)
+                page.locator('#appGrid [data-go="roles"]').click()
+                page.locator("#rolesSheet").wait_for(state="visible", timeout=8000)
+                layer_order = page.evaluate("""() => ({
+                    sheet: Number(getComputedStyle(document.querySelector('#rolesSheet')).zIndex),
+                    safeArea: Number(getComputedStyle(document.querySelector('.phone'), '::after').zIndex)
+                })""")
+                assert layer_order["sheet"] > layer_order["safeArea"], f"Feature sheet must stay above mobile safe-area layer: {layer_order}"
+                page.locator('#rolesSheet [data-close="rolesSheet"]').click()
+                page.wait_for_function(
+                    "() => getComputedStyle(document.querySelector('#rolesSheet')).visibility === 'hidden'",
+                    timeout=3000
+                )
                 mobile = page.evaluate("""() => ({
                     viewport: window.innerWidth,
                     viewportHeight: window.innerHeight,
@@ -195,7 +207,7 @@ def main() -> int:
                     f"Mobile safe area should hide content below the dock: {mobile}"
                 )
                 page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=False)
-                results.append({"viewport": "mobile-390px", **mobile})
+                results.append({"viewport": "mobile-390px", "sheet_layer_order": layer_order, **mobile})
                 browser.close()
 
             if errors:
