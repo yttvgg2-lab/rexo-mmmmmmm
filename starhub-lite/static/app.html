@@ -899,6 +899,76 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .phone.home-mode[data-wall="night"] #home .app-group-title{color:#c2c7d8}
 .phone.home-mode[data-wall="night"] #home .home-quick-chat-arrow{color:#cbd3e5}
 
+
+/* Chat experience v2: native-feeling iMessage rhythm and calmer reading surface */
+.phone:not(.home-mode) #feed{
+  background:linear-gradient(180deg,#f8f9fc 0%,#f4f6fa 100%)!important
+}
+#feed .day{
+  display:table;margin:10px auto 18px;padding:5px 11px;border-radius:999px;
+  background:rgba(255,255,255,.78);border:1px solid rgba(50,60,80,.055);
+  color:#9298a5;font-size:10px;font-weight:650;letter-spacing:.055em
+}
+#feed .row{gap:9px;margin-top:5px;margin-bottom:5px}
+#feed .avatar{
+  width:31px;height:31px;border-radius:12px;margin-top:3px;
+  background:linear-gradient(145deg,#9db8df,#728ab9)!important;
+  box-shadow:0 3px 9px rgba(64,83,125,.15)
+}
+#feed .row.me .avatar{background:linear-gradient(145deg,#c6d8f2,#8faedc)!important}
+#feed .bubbles{gap:4px;max-width:min(78%,720px)}
+#feed .bubble{
+  padding:10px 14px!important;border-radius:19px!important;
+  font-size:14.5px!important;line-height:1.58!important;
+  letter-spacing:.002em;box-shadow:0 1px 2px rgba(30,45,70,.035)!important;
+  overflow-wrap:anywhere
+}
+#feed .row:not(.me) .bubble{
+  background:#fff!important;border:1px solid rgba(43,54,75,.065)!important;
+  border-bottom-left-radius:6px!important;color:#282d39!important
+}
+#feed .row.me .bubble{
+  background:linear-gradient(155deg,#3d9bff 0%,#0878ed 100%)!important;
+  border:1px solid rgba(255,255,255,.12)!important;
+  border-bottom-right-radius:6px!important;color:#fff!important
+}
+#feed .meta{font-size:9.5px;color:#a0a6b2;margin:2px 5px 0}
+#feed .thinking-sum{
+  border-left:2px solid #b8c9e6;background:rgba(255,255,255,.62);
+  border-radius:0 10px 10px 0;padding:6px 9px;font-size:11.5px;color:#7d8799
+}
+#feed .act{
+  border:1px solid rgba(50,60,80,.09);background:rgba(255,255,255,.92);
+  color:#687386;border-radius:999px;padding:5px 10px;font-size:10.5px
+}
+#feed .act:hover{background:#eaf4ff;border-color:#c9e2ff;color:#0878e8}
+#feed .act.danger{background:#fff7f5;border-color:#f0d8d3;color:#b65349}
+#feed .sys{border-radius:14px;background:#fff5f2;border-color:#f3d9d3;color:#a94e43}
+#feed .note{border-radius:999px;background:#eef5ff;border-color:#d4e6ff;color:#4877ad}
+#feed .typing{margin-left:40px;width:max-content;border-radius:18px;background:#fff;padding:12px 15px;box-shadow:var(--mio-shadow-soft)}
+.phone:not(.home-mode)>footer{padding-top:10px!important}
+.phone:not(.home-mode) .composer2{gap:9px;align-items:flex-end}
+.phone:not(.home-mode) #input{
+  min-height:43px;max-height:132px;border-radius:21px!important;
+  padding:10px 15px!important;font-size:14px!important;line-height:1.5
+}
+.phone:not(.home-mode) .roundbtn{width:39px;height:39px;font-size:17px}
+.phone:not(.home-mode) .send{width:41px;height:41px;font-weight:750;font-size:19px}
+.phone:not(.home-mode) .attchip{border-radius:11px;padding:5px 9px}
+.im-sidebar-bottom button{font-weight:560}
+@media(max-width:700px){
+  #feed .bubbles{max-width:84%}
+  #feed .bubble{font-size:14px!important;padding:9px 12px!important}
+  #feed .avatar{width:28px;height:28px;border-radius:10px}
+  .phone:not(.home-mode)>header{gap:6px}
+  .phone:not(.home-mode)>header .title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(min-width:701px){
+  #feed .bubbles{max-width:min(74%,760px)}
+  #feed .bubble{font-size:15px!important}
+  .phone:not(.home-mode)>footer{padding-right:max(24px,calc((100% - 920px)/2));padding-left:max(24px,calc((100% - 920px)/2))}
+}
+
 </style>
 </head>
 <body><section id="adminLoginGate" aria-label="Administrator login"><form class="login-card" id="adminLoginForm"><div class="login-mark">✉</div><h1>Mobicus</h1><p>Sign in to your private space</p><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Administrator password" required autofocus><button type="submit" id="adminLoginSubmit">Sign in</button><div id="adminLoginError" role="alert" aria-live="polite"></div></form></section>
