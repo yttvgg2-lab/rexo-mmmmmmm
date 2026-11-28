@@ -833,6 +833,8 @@ html,body{width:100%;min-height:100%;overflow:hidden}body{display:block!importan
 
       <div class="home-section-title">Pending Thoughts · 待續話題</div>
       <p style="font-size:12px;line-height:1.6;color:var(--muted)">先由你記錄未完成或稍後想繼續的話題。下一階段才會接入 AI 的安全提案流程。</p>
+      <div class="home-section-title">AI 待批准的待續話題</div>
+      <div id="companionPendingProposalList"><div class="empty">目前沒有待批准草案。</div></div>
       <div id="companionPendingList"><div class="empty">載入中…</div></div>
       <label for="companionThoughtTitle">待續話題</label><input id="companionThoughtTitle" type="text" maxlength="200" placeholder="例如：下次繼續討論論文架構">
       <label for="companionThoughtDetail">補充內容</label><textarea id="companionThoughtDetail" rows="2" maxlength="4000"></textarea>
@@ -3742,6 +3744,7 @@ async function send(){
           userMeta.textContent = '已送達';
           let finalReply = (typeof evt.reply === 'string' ? evt.reply : acc).trim();
           finalReply = await handleDailyTaskProposal(finalReply, body);
+          finalReply = await handlePendingThoughtProposal(finalReply, body);
           bubble.textContent = finalReply || '（這次沒有文字回覆）';
           const modelMeta = el('div', 'meta', (evt.model || 'AI') + (evt.tokens ? ' · ' + evt.tokens + ' tokens' : ''));
           body.appendChild(modelMeta);
@@ -4007,6 +4010,11 @@ async function loadCompanionStudio(){
   document.querySelector('#companionRelationshipList').innerHTML=j.relationships.length?j.relationships.map(x=>
     '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">'+companionEscape(x.event_type)+'</span></p>'+
     '<div class="hint" style="text-align:left">'+companionEscape(x.event_date)+' · '+companionEscape(x.detail)+'</div></div>').join(''):'<div class="empty">尚未有關係紀錄。</div>';
+  document.querySelector('#companionPendingProposalList').innerHTML=(j.pending_thought_proposals||[]).length?j.pending_thought_proposals.map(x=>
+    '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong> <span class="tag">待批准</span></p>'+
+    '<div class="hint" style="text-align:left">'+companionEscape(x.detail)+'</div>'+
+    '<button class="act" data-companion-proposal-approve="'+Number(x.id)+'">批准</button>'+
+    '<button class="act danger" data-companion-proposal-reject="'+Number(x.id)+'">拒絕</button></div>').join(''):'<div class="empty">目前沒有待批准草案。</div>';
   document.querySelector('#companionPendingList').innerHTML=j.pending_thoughts.length?j.pending_thoughts.map(x=>
     '<div class="mem"><p><strong>'+companionEscape(x.title)+'</strong></p><div class="hint" style="text-align:left">'+companionEscape(x.detail)+'</div>'+
     '<button class="act" data-companion-complete="'+Number(x.id)+'">標記完成</button><button class="act danger" data-companion-cancel="'+Number(x.id)+'">取消</button></div>').join(''):'<div class="empty">目前沒有待續話題。</div>';
@@ -4060,6 +4068,12 @@ document.querySelector('#companionThoughtSave').onclick=async()=>{
     await loadCompanionStudio();
   }catch(e){out.className='result bad';out.textContent=e.message;}
 };
+document.querySelector('#companionPendingProposalList').addEventListener('click',async e=>{
+  const approve=e.target.closest('[data-companion-proposal-approve]'),reject=e.target.closest('[data-companion-proposal-reject]');
+  const item=approve||reject;if(!item)return;
+  await decideCompanionProposal(Number(item.dataset[approve?'companionProposalApprove':'companionProposalReject']),
+    approve?'approve_proposal':'reject_proposal');
+});
 document.querySelector('#companionPendingList').addEventListener('click',async e=>{
   const done=e.target.closest('[data-companion-complete]'),cancel=e.target.closest('[data-companion-cancel]');
   const item=done||cancel;if(!item)return;
@@ -4068,6 +4082,48 @@ document.querySelector('#companionPendingList').addEventListener('click',async e
   try{await companionPost('/api/mobicus/pending-thoughts',{action,id:Number(item.dataset[done?'companionComplete':'companionCancel'])});await loadCompanionStudio();}
   catch(err){alert(err.message);}
 });
+
+
+async function handlePendingThoughtProposal(reply,targetBody){
+  const match=reply.match(/\x60{3}mobicus_thoughts\\s*([\\s\\S]*?)\x60{3}/i);
+  if(!match)return reply;
+  let items;
+  try{
+    items=JSON.parse(match[1]);
+    if(!Array.isArray(items)||!items.length||items.length>3)throw new Error('草案必須為 1 至 3 項');
+    items=items.map(x=>({title:String(x.title||'').trim(),detail:String(x.detail||'').trim()}));
+    if(items.some(x=>!x.title))throw new Error('每項待續話題都需要標題');
+  }catch(e){addNote('AI 待續話題草案格式無效：'+e.message);return reply;}
+  try{
+    const conversations=await fetch('/api/conversations',{cache:'no-store'}).then(r=>r.json());
+    const conversationId=Number(conversations.active||0);
+    if(!conversationId)throw new Error('找不到目前對話');
+    const result=await companionPost('/api/mobicus/pending-thoughts',{action:'propose',conversation_id:conversationId,items});
+    const section=el('div','daily-proposal-chat');
+    section.appendChild(el('div','meta','AI 待續話題 · '+result.proposal_ids.length+' 項，等待你批准'));
+    result.proposal_ids.forEach(id=>{
+      const item=items[result.proposal_ids.indexOf(id)];
+      const card=el('div','mem');
+      card.appendChild(el('p','',item.title));
+      if(item.detail)card.appendChild(el('div','hint',item.detail));
+      const approve=el('button','act','批准加入'),reject=el('button','act danger','拒絕');
+      approve.type='button';reject.type='button';
+      approve.onclick=()=>decideCompanionProposal(id,'approve_proposal');
+      reject.onclick=()=>decideCompanionProposal(id,'reject_proposal');
+      card.append(approve,reject);section.appendChild(card);
+    });
+    targetBody.appendChild(section);
+    return reply.replace(match[0],'').trim();
+  }catch(e){addNote('儲存 AI 待續話題草案失敗：'+e.message);return reply;}
+}
+async function decideCompanionProposal(id,action){
+  if(!confirm(action==='approve_proposal'?'批准將這個話題加入 Pending Thoughts？':'拒絕這個待續話題草案？'))return;
+  try{
+    await companionPost('/api/mobicus/pending-thoughts',{action,id:Number(id),confirmed:true});
+    await loadCompanionStudio();
+    addNote(action==='approve_proposal'?'已加入 Pending Thoughts。':'已拒絕待續話題草案。');
+  }catch(e){alert(e.message);}
+}
 
 async function openDailyEnglish(){
   openSheet('dailyEnglishSheet');
