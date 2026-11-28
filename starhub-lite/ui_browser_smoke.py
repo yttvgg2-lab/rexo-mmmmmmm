@@ -92,6 +92,9 @@ def main() -> int:
                 assert page.evaluate(
                     "[...document.styleSheets].some(s => (s.href || '').includes('mio-ios.css'))"
                 )
+                preview_dir = ROOT.parent / "dist" / "ui-preview"
+                preview_dir.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(preview_dir / "mobicus-desktop.png"), full_page=True)
                 results.append({
                     "viewport": "desktop",
                     "app_groups": page.locator("#appGrid .app-group").count(),
@@ -135,6 +138,7 @@ def main() -> int:
                     f"Mobile horizontal overflow: {mobile}"
                 )
                 assert mobile["homeDock"] and mobile["appGroups"] == 4
+                page.screenshot(path=str(preview_dir / "mobicus-mobile-390px.png"), full_page=True)
                 results.append({"viewport": "mobile-390px", **mobile})
                 browser.close()
 
