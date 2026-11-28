@@ -11,6 +11,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -172,6 +173,45 @@ class Env:
                     pass
         if not self.keep:
             shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def test_frontend():
+    """Static checks for the Mio-inspired UI without starting or changing the live database."""
+    app_path = os.path.join(ROOT, "static", "app.html")
+    guide_path = os.path.join(ROOT, "static", "guide.html")
+    try:
+        with open(app_path, encoding="utf-8") as fh:
+            source = fh.read()
+    except OSError as exc:
+        check("Frontend: app.html readable", False, exc)
+        return
+    scripts = "\\n".join(re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", source, re.I))
+    destinations = set(re.findall(r'data-go="([^"]+)"', source))
+    missing = sorted(x for x in destinations
+                     if not re.search(r"if\\s*\\(go\\s*===\\s*['\\\"]" + re.escape(x) + r"['\\\"]\\s*\\)", scripts))
+    ids = re.findall(r'\\bid="([^"]+)"', source)
+    duplicates = sorted({x for x in ids if ids.count(x) > 1})
+    required = ("daily", "companion", "podcast", "memory", "lore", "roles",
+                "groups", "moments", "voice", "focus", "clock", "knock",
+                "meals", "mcp", "cfg", "archive", "training", "hub")
+    missing_features = [x for x in required if f'data-go="{x}"' not in source]
+    check("Frontend: Mio visual foundation present", 'id="mio-ui-foundation"' in source)
+    check("Frontend: grouped dashboard and home dock present",
+          'id="appGrid"' in source and 'class="home-dock"' in source and 'class="home-quick-chat"' in source)
+    check("Frontend: all dashboard destinations have handlers", not missing, missing)
+    check("Frontend: production feature shortcuts retained", not missing_features, missing_features)
+    check("Frontend: one primary role chat with active branch access",
+          "function conversationPresentation(c)" in scripts
+          and "c.role_id&&c.branch_of&&Number(c.id)!==Number(SH.conv)" in scripts)
+    check("Frontend: role directory uses existing API", "fetch('/api/roles'" in scripts)
+    check("Frontend: no duplicate HTML IDs", not duplicates, duplicates)
+    try:
+        with open(guide_path, encoding="utf-8") as fh:
+            guide = fh.read()
+        guide_ok = 'id="mio-guide-theme"' in guide
+    except OSError:
+        guide_ok = False
+    check("Frontend: user guide theme present", guide_ok)
 
 
 def test_chat_and_memory(env):
@@ -1041,6 +1081,8 @@ def main():
     env = Env(keep=args.keep)
     print(f"\n臨時環境：{env.dir}\n")
     try:
+        print("⓪ 前端 UI")
+        test_frontend()
         if not env.boot():
             print("❌ app 起唔到，以下係 app.log：")
             log_path = os.path.join(env.dir, "app.log")
